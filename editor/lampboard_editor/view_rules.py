@@ -98,7 +98,8 @@ def app_color(config: Config, layout: Layout, app: str) -> str:
 
 
 _NAMES = {
-    "lock_screen": "Lock", "shut_down": "Shut Down", "reboot": "Reboot", "volume": "Volume", "scroll": "Scroll",
+    "lock_screen": "Lock", "shut_down": "Shut Down", "reboot": "Reboot", "close_window": "Close",
+    "volume": "Volume", "scroll": "Scroll",
     "nothing": "Nothing", "broken": "Mistake", "run_command": "Command", "play_pause": "Play", "next": "Next",
     "previous": "Prev",
 }  # fmt: skip

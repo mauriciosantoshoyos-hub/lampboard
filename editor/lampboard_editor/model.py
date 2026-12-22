@@ -29,7 +29,7 @@ MAX_VERSION = 2**31 - 1
 
 PRESS_TYPES = (
     "launch_app", "send_shortcut", "open_url", "open_file", "run_command",
-    "media_control", "lock_screen", "shut_down", "reboot", "show_layer", "nothing",
+    "media_control", "lock_screen", "shut_down", "reboot", "show_layer", "close_window", "nothing",
 )  # fmt: skip
 PAD_TYPES = (*PRESS_TYPES, FROM_DEFAULT)
 FADER_TYPES = ("volume", "scroll", "nothing")

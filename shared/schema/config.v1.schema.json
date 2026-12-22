@@ -44,6 +44,7 @@
         { "$ref": "#/$defs/shut_down" },
         { "$ref": "#/$defs/reboot" },
         { "$ref": "#/$defs/show_layer" },
+        { "$ref": "#/$defs/close_window" },
         { "$ref": "#/$defs/volume" },
         { "$ref": "#/$defs/scroll" },
         { "$ref": "#/$defs/nothing" },
@@ -103,6 +104,10 @@
     "show_layer": {
       "type": "object", "additionalProperties": false, "required": ["type", "layer"],
       "properties": { "type": { "const": "show_layer" }, "layer": { "type": "string", "minLength": 1, "x-maxBytes": 256 } }
+    },
+    "close_window": {
+      "description": "Closes the window in front, the way its close button does.",
+      "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "close_window" } }
     },
     "dead_zone": {
       "description": "How far from the middle nothing happens: a percentage of the way to either end. Left out, it's 13.",

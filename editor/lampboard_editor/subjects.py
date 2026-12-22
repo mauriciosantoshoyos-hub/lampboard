@@ -26,11 +26,11 @@ from .outputs import Output
 from .scan import ScanResult
 from .view_rules import Look, World, app_name, label, look, lookup
 
-NEED_PERMISSION = ("send_shortcut", "media_control", "lock_screen", "scroll")
+NEED_PERMISSION = ("send_shortcut", "media_control", "lock_screen", "scroll", "close_window")
 FIXED_NOTES = {
     "clip_stop": "Press it to switch to the Default Layer, and its light comes on. Press it again to go back. "
     "It can't be mapped.",
-    "shift": "Hold Shift and press any control to open it in the Editor. Shift can't be mapped.",
+    "shift": "Press it to open this Editor, or bring it to the front, from any app. It can't be mapped.",
     "fader_button": "Over a Volume Fader, it mutes that Fader's output, and its light is on while it's muted.\n\n"
     "Over a Scroll Fader, it turns scrolling on or off. The light blinks while the Fader is scrolling, is solid when "
     "scrolling is turned off, and is off when the Fader is idle.",
@@ -101,7 +101,7 @@ def menu_for(
     return Menu(
         copy=does not in ("", BROKEN),
         paste=free and copied is not None and copied.action.type in (FADER_TYPES if fader else PRESS_TYPES),
-        test=connected and not fader and does not in ("", BROKEN, "nothing"),
+        test=connected and not fader and does not in ("", BROKEN, "nothing", "close_window"),
         delete=free and (mapping or config.layer(layer).find(control)) is not None,
     )
 

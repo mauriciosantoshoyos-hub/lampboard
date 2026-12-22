@@ -210,3 +210,22 @@ const char *lb_power(bool restart) {
     AEDisposeDesc(&event);
     return sent == noErr ? NULL : "service_failed";
 }
+
+// Closing a window. Accessibility gives the window in front and its close button.
+
+static CFTypeRef part(CFTypeRef of, CFStringRef name) {
+    CFTypeRef found = NULL;
+    return of && AXUIElementCopyAttributeValue((AXUIElementRef)of, name, &found) == kAXErrorSuccess ? found : NULL;
+}
+
+const char *lb_close_window(void) {
+    CFTypeRef system = AXUIElementCreateSystemWide();
+    CFTypeRef app = part(system, kAXFocusedApplicationAttribute);
+    CFTypeRef window = part(app, kAXFocusedWindowAttribute);
+    CFTypeRef close = part(window, kAXCloseButtonAttribute);
+    bool ok = close && AXUIElementPerformAction((AXUIElementRef)close, kAXPressAction) == kAXErrorSuccess;
+    CFTypeRef all[] = {close, window, app, system};
+    for (int i = 0; i < 4; i++)
+        if (all[i]) CFRelease(all[i]);
+    return ok ? NULL : "no_window";
+}

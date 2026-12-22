@@ -88,7 +88,7 @@ def load_layout(data: bytes) -> Layout:
 
 _FIXED = {
     "clip_stop": "Clip Stop: switches layers",
-    "shift": "Edit key",
+    "shift": "Opens the Editor",
     "fader_button": "Fader button: mute, or scrolling on and off",
     "scroll_switch": "Scroll switch",
 }

@@ -168,7 +168,7 @@ func ActionTypesFor(kind layout.Kind) []ActionType {
 	if kind == layout.Fader {
 		return []ActionType{Volume, Scroll, Nothing}
 	}
-	press := []ActionType{LaunchApp, SendShortcut, OpenURL, OpenFile, RunCommand, MediaControl, LockScreen, ShutDown, Reboot, ShowLayer, Nothing}
+	press := []ActionType{LaunchApp, SendShortcut, OpenURL, OpenFile, RunCommand, MediaControl, LockScreen, ShutDown, Reboot, ShowLayer, CloseWindow, Nothing}
 	if kind == layout.Pad {
 		return append(press, FromDefault)
 	}

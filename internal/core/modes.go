@@ -8,7 +8,6 @@ import (
 func controller(s State, e Controller) (State, []Effect) {
 	was := s.connected
 	s.connected = e.Connected
-	s.shift, s.shown = false, ""
 	s = disarmAll(s)
 	for id, f := range s.faders {
 		f.known, f.armed = false, false
@@ -97,7 +96,6 @@ func wake(s State, now Moment, byClock bool) (State, []Effect) {
 	}
 	s = clearInput(s)
 	s.asleep, s.woke, s.wokeAt = false, true, now
-	s.shift, s.shown = false, ""
 	how := "signal"
 	if byClock {
 		how = "clock"

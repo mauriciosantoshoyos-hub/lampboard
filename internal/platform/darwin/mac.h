@@ -32,6 +32,7 @@ char *lb_app_ids(void);
 
 /* These return NULL when it worked, or an error kind. */
 const char *lb_launch(const char *bundle);
+const char *lb_close_window(void);
 const char *lb_power(bool restart);
 const char *lb_volume(int steps);
 const char *lb_login_item(const char *what);

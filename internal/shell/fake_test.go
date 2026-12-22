@@ -102,6 +102,7 @@ func (f *fake) OpenURL(u string) platform.Result         { return f.note("url " 
 func (f *fake) OpenFile(p string) platform.Result        { return f.note("file " + p) }
 func (f *fake) Media(m string) platform.Result           { return f.note("media " + m) }
 func (f *fake) Lock() platform.Result                    { return f.note("lock") }
+func (f *fake) CloseWindow() platform.Result             { return f.note("close window") }
 func (f *fake) PowerOff() platform.Result                { return f.note("power off") }
 func (f *fake) Reboot() platform.Result                  { return f.note("reboot") }
 func (f *fake) ChangeVolume(string, int) platform.Result { return f.note("volume") }

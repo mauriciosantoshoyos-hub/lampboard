@@ -1133,17 +1133,10 @@ class MainWindow(QWidget):
         if control in self.shared.layout.by_id:
             self.pick(control)
 
-    def _show_requested(self, target: str, control: str, layer: str) -> None:
+    def _show_requested(self, target: str) -> None:
         self.come_forward()
         if target == "held_key_notice":
             self.ask_first(self._open_notice)
-        elif control in self.shared.layout.by_id:
-            self.ask_first(lambda: self._jump(control, layer))
-
-    def _jump(self, control: str, layer: str) -> None:
-        self.layer = layer if any(each.id == layer for each in self.draft.layers) else DEFAULT
-        self._select(control)
-        self.refresh()
 
     def _open_notice(self) -> None:
         self.settings_button.setChecked(True)

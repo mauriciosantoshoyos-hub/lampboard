@@ -36,6 +36,7 @@ const (
 	ShutDown     ActionType = "shut_down"
 	Reboot       ActionType = "reboot"
 	ShowLayer    ActionType = "show_layer"
+	CloseWindow  ActionType = "close_window" // the one in front
 	Volume       ActionType = "volume"
 	Scroll       ActionType = "scroll"
 	Nothing      ActionType = "nothing"

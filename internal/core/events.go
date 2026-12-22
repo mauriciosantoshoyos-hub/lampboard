@@ -18,8 +18,6 @@ type (
 		Control layout.ControlID
 		KeyHeld bool
 	}
-	// Release is a Pad or Button coming up. Only Shift's matters.
-	Release struct{ Control layout.ControlID }
 	// Move is a Fader reaching a value from 0 to 127.
 	Move struct {
 		Control layout.ControlID
@@ -103,7 +101,6 @@ type (
 
 func (OutputsChanged) event()       {}
 func (Press) event()                {}
-func (Release) event()              {}
 func (Move) event()                 {}
 func (ModeChanged) event()          {}
 func (Tick) event()                 {}

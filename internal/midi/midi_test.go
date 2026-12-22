@@ -62,8 +62,8 @@ func TestDecode(t *testing.T) {
 	}{
 		"bottom left Pad":  {Message{0x90, 0, 127}, []core.Event{core.Press{Control: "pad-8-1", KeyHeld: true}}},
 		"top right Pad":    {Message{0x90, 63, 1}, []core.Event{core.Press{Control: "pad-1-8", KeyHeld: true}}},
-		"velocity 0":       {Message{0x90, 122, 0}, []core.Event{core.Release{Control: "shift"}}},
-		"Note Off":         {Message{0x80, 122, 0}, []core.Event{core.Release{Control: "shift"}}},
+		"velocity 0":       {Message{0x90, 122, 0}, nil},
+		"Note Off":         {Message{0x80, 122, 0}, nil},
 		"Clip Stop":        {Message{0x90, 112, 127}, []core.Event{core.Press{Control: "side-1", KeyHeld: true}}},
 		"Fader Button":     {Message{0x90, 107, 127}, []core.Event{core.Press{Control: "fader-button-8", KeyHeld: true}}},
 		"Fader":            {Message{0xB0, 48, 64}, []core.Event{core.Move{Control: "fader-1", Value: 64, KeyHeld: true}}},

@@ -35,6 +35,7 @@ const goodConfig = `{"schema":1,"controller":"apc-mini-mk2","layers":[{"id":"def
 {"control":"pad-2-3","action":{"type":"run_command","command":"echo secret-command; exit 4"}},
 {"control":"pad-2-4","action":{"type":"media_control","media":"next"}},
 {"control":"pad-8-1","color":"sky","action":{"type":"send_shortcut","name":"Copy","keys":"C-c"}},
+{"control":"pad-8-7","action":{"type":"close_window"}},
 {"control":"pad-8-8","action":{"type":"lock_screen"}},
 {"control":"fader-1","action":{"type":"volume"}},{"control":"fader-2","action":{"type":"scroll"}}]}]}`
 
@@ -291,7 +292,7 @@ func TestLineLimit(t *testing.T) {
 	r.stop()
 }
 
-func TestShiftToEditStartsTheEditor(t *testing.T) {
+func TestShiftStartsTheEditor(t *testing.T) {
 	r := newRig(t, goodConfig, "")
 	shown := make(chan map[string]any, 1)
 	r.fake.editor = func() {
@@ -308,18 +309,14 @@ func TestShiftToEditStartsTheEditor(t *testing.T) {
 			}
 		}()
 	}
-	r.fake.Bytes([]byte{0x90, 122, 127})
-	r.press(56)
+	r.press(122)
 	select {
 	case m := <-shown:
-		if m["control_id"] != "pad-1-1" || m["layer"] != "default" || m["target"] != "control" {
+		if m["target"] != "editor" {
 			t.Fatalf("%v", m)
 		}
 	case <-time.After(5 * time.Second):
 		t.Fatal("no show message")
-	}
-	if slices.Contains(r.fake.history(), "launch firefox.desktop") {
-		t.Fatal("the Action must not run")
 	}
 	r.stop()
 }
@@ -392,6 +389,13 @@ func TestShadesAreOnlySentForShades(t *testing.T) {
 	r := newRig(t, strings.Replace(goodConfig, `"color":"purple"`, `"color":"purple-4"`, 1), "")
 	defer r.stop()
 	r.wait("the shade", func() bool { return r.fake.light(57) == [2]byte{6, 81} && r.fake.shades() == 1 })
+}
+
+func TestCloseWindow(t *testing.T) {
+	r := newRig(t, goodConfig, "")
+	defer r.stop()
+	r.press(6)
+	r.wait("the window closing", func() bool { return slices.Contains(r.fake.history(), "close window") })
 }
 
 func TestASetupIsAFolderOfFiles(t *testing.T) {

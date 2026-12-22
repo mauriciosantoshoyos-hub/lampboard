@@ -22,8 +22,6 @@ func step(s State, now Moment, e Event) (State, []Effect) {
 	switch e := e.(type) {
 	case Press:
 		return press(s, now, e)
-	case Release:
-		return release(s, e), nil
 	case Move:
 		return move(s, now, e)
 	case Tick:
@@ -166,13 +164,6 @@ func press(s State, now Moment, e Press) (State, []Effect) {
 	if !ok {
 		return s, nil
 	}
-	if c.Role == layout.Shift {
-		s.shift = true
-		if s.mapping.on {
-			return s, []Effect{controlEvent(c.ID, "press", 127)}
-		}
-		return s, nil
-	}
 	if s.woke && now < s.wokeAt {
 		return dropped(s, c.ID, "asleep")
 	}
@@ -189,23 +180,16 @@ func press(s State, now Moment, e Press) (State, []Effect) {
 	case why == "mapping_mode":
 		s, out := dropped(s, c.ID, why)
 		return s, append(out, controlEvent(c.ID, "press", 127))
-	case why != "" && (why != "paused" || !s.shift):
+	case why != "" && (why != "paused" || c.Role != layout.Shift):
 		return dropped(s, c.ID, why)
 	case e.KeyHeld:
 		return keyHeld(s, now, c.ID)
 	case s.confirm.open:
 		return answerConfirm(s, c.ID)
-	case s.shift:
-		return shiftToEdit(s, c)
+	case c.Role == layout.Shift:
+		return openEditor(s, c.ID, link.Show{Type: "show", Target: "editor"})
 	}
 	return runControl(s, now, c)
-}
-
-func release(s State, e Release) State {
-	if c, _ := s.env.Layout.Control(e.Control); c.Role == layout.Shift {
-		s.shift, s.shown = false, ""
-	}
-	return s
 }
 
 func controlEvent(id layout.ControlID, kind string, value int) Effect {
@@ -230,16 +214,6 @@ func answerConfirm(s State, id layout.ControlID) (State, []Effect) {
 	}
 	s, more := start(s, job{control: id, action: c.action, app: s.focus})
 	return s, append(out, more...)
-}
-
-// shiftToEdit opens the Editor on a Control. A System Row Pad is set only on the
-// Default Layer, so that's the Layer it opens on.
-func shiftToEdit(s State, c layout.Control) (State, []Effect) {
-	layer := s.activeLayer().ID
-	if c.SystemRow {
-		layer = config.DefaultLayer
-	}
-	return openEditor(s, c.ID, link.Show{Type: "show", Target: "control", ControlID: c.ID, Layer: layer})
 }
 
 func openEditor(s State, id layout.ControlID, show link.Show) (State, []Effect) {
@@ -302,6 +276,10 @@ func run(s State, now Moment, j job) (State, []Effect) {
 		return askFirst(s, now, j)
 	case config.ShowLayer:
 		return showLayer(s, j)
+	case config.CloseWindow:
+		if s.editorFocus {
+			return failed(s, j, "no_window", 0) // it isn't the window anyone means, and it may have unsaved edits
+		}
 	case config.MediaControl, config.LockScreen:
 		if s.env.Mac {
 			return enqueue(s, j, queued{kind: j.action.Type, media: j.action.Media})

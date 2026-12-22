@@ -89,19 +89,11 @@ func useFader(s State, now Moment, id layout.ControlID, keyDown bool) (State, []
 	switch {
 	case why == "mapping_mode":
 		return s, []Effect{controlEvent(id, "move", f.value)}
-	case why != "" && (why != "paused" || !s.shift):
+	case why != "":
 		return dropped(s, id, why)
 	case keyDown:
 		s, out := keyHeld(s, now, id)
 		return disarm(s, id, f), out
-	case s.shift:
-		s = disarm(s, id, f)
-		if s.shown == id {
-			return s, nil
-		}
-		s.shown = id
-		c, _ := s.env.Layout.Control(id)
-		return shiftToEdit(s, c)
 	}
 	f.moving = s.drives(id, f)
 	if !f.moving {
@@ -132,16 +124,10 @@ func moveSwitch(s State, now Moment, e Move) (State, []Effect) {
 	switch {
 	case why == "mapping_mode":
 		return s, []Effect{controlEvent(e.Control, "move", e.Value)}
-	case why != "" && (why != "paused" || !s.shift):
+	case why != "":
 		return dropped(s, e.Control, why)
 	case e.KeyHeld:
 		return keyHeld(s, now, e.Control)
-	case s.shift && s.shown == e.Control:
-		return s, nil
-	case s.shift:
-		s.shown = e.Control
-		c, _ := s.env.Layout.Control(e.Control)
-		return shiftToEdit(s, c)
 	case e.Value >= switchLow && e.Value <= switchHigh:
 		return s, nil
 	}

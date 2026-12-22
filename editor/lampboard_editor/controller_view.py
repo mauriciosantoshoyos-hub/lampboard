@@ -30,7 +30,7 @@ WIDTH, HEIGHT = 9.3, 12.1
 
 NOTES = {
     "clip_stop": "Switches to the Default Layer and back",
-    "shift": "Hold it and press any control to edit that one",
+    "shift": "Opens this Editor, from any app",
     "scroll_switch": "Turns scrolling on or off for all Faders",
 }
 """What the Controls that can't be mapped are for, written above the Buttons and under the Fader."""

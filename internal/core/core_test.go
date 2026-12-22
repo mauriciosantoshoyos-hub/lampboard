@@ -657,11 +657,9 @@ func TestKeyboardPriority(t *testing.T) {
 	if len(find[Notify](held("pad-3-1"))) != 1 {
 		t.Fatal("a new hold shows it again")
 	}
-	r.do(Press{Control: "shift"})
-	if len(find[OpenEditor](held("pad-3-2"))) != 0 {
-		t.Fatal("Shift to Edit is held back too")
+	if len(find[OpenEditor](held("shift"))) != 0 {
+		t.Fatal("Shift is held back too")
 	}
-	r.do(Release{Control: "shift"})
 	r.setting(func(s *config.Settings) { s.HeldKeyNotice = false })
 	r.run(300*ms, false)
 	if len(find[Notify](held("pad-3-1"))) != 0 {
@@ -749,6 +747,18 @@ func TestEmptyPadsOnAnAppsLayer(t *testing.T) {
 	}
 }
 
+func TestCloseWindow(t *testing.T) {
+	r := newRig(t, false)
+	r.load(`default|{"control":"pad-8-7","action":{"type":"close_window"}}`, emacsPlay)
+	r.do(Focus{Window: 1, App: "emacs.desktop"})
+	if got := find[Start](r.press("pad-8-7")); len(got) != 1 || got[0].Action.Type != config.CloseWindow {
+		t.Fatalf("it works from an app's Layer: %+v", got)
+	}
+	r.finish("")
+	r.do(Focus{Window: 2, Editor: true})
+	r.wantFail(r.press("pad-8-7"), "no_window")
+}
+
 func TestShowLayer(t *testing.T) {
 	const opener = `default|{"control":"pad-1-8","color":"white","action":{"type":"show_layer","layer":"i3"}}`
 	const space = `i3|{"control":"pad-2-1","color":"sky","action":{"type":"run_command","name":"Workspace 1","command":"i3-msg workspace number 1"}}`
@@ -810,28 +820,23 @@ func TestPadStatePriority(t *testing.T) {
 	}
 }
 
-func TestShiftToEdit(t *testing.T) {
+func TestShiftOpensTheEditor(t *testing.T) {
 	r := newRig(t, false)
 	r.load(padApp, padCopy, scroll2, emacsGit)
 	r.do(Focus{Window: 1, App: "emacs.desktop"})
-	r.do(Press{Control: "shift"})
-	out := r.press("pad-1-1")
-	if o := find[OpenEditor](out); len(o) != 1 || o[0].Show.Layer != "emacs.desktop" || o[0].Show.ControlID != "pad-1-1" || len(find[SendKeys](out)) != 0 {
-		t.Fatalf("%+v", out)
+	if o := find[OpenEditor](r.press("shift")); len(o) != 1 || o[0].Show.Target != "editor" {
+		t.Fatalf("%+v", o)
 	}
 	r.wantFail(r.finish("spawn_failed"), "spawn_failed")
-	if o := find[OpenEditor](r.press("pad-8-1")); o[0].Show.Layer != config.DefaultLayer {
-		t.Fatal("the System Row opens on the Default Layer")
+	if out := r.press("pad-1-1"); sent(out) != "C-x g" || len(find[OpenEditor](out)) != 0 {
+		t.Fatal("a Pad pressed while Shift is held does what it always does")
 	}
-	if n := len(find[OpenEditor](r.moveTo("fader-2", 64, 80, 90))); n != 1 {
-		t.Fatalf("a Fader opens the Editor once, got %d", n)
+	r.do(Tray{Pause: true})
+	if len(find[OpenEditor](r.press("shift"))) != 1 {
+		t.Fatal("it works while Paused")
 	}
-	r.do(Release{Control: "shift"})
-	if r.drain(200*ms) != 0 {
-		t.Fatal("and doesn't scroll afterwards")
-	}
-	r.do(Press{Control: "shift"}, Lock{true})
-	if len(find[OpenEditor](r.press("pad-1-1"))) != 0 {
+	r.do(Tray{Pause: false}, Lock{true})
+	if len(find[OpenEditor](r.press("shift"))) != 0 {
 		t.Fatal("not while Locked")
 	}
 }

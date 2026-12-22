@@ -115,7 +115,7 @@ func (d *display) connect() bool {
 
 func internAtoms(conn *xgb.Conn) (map[string]xproto.Atom, bool) {
 	atoms := map[string]xproto.Atom{}
-	for _, name := range []string{"_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING"} {
+	for _, name := range []string{"_NET_ACTIVE_WINDOW", "_NET_CLIENT_LIST_STACKING", "_NET_CLOSE_WINDOW"} {
 		reply, err := xproto.InternAtom(conn, false, uint16(len(name)), name).Reply()
 		if err != nil {
 			return nil, false
@@ -402,9 +402,33 @@ func (d *display) raise(app config.AppID) bool {
 }
 
 func activate(conn *xgb.Conn, root xproto.Window, atom xproto.Atom, window xproto.Window) bool {
-	const fromPager = 2 // window managers obey a pager without asking
-	message := xproto.ClientMessageEvent{Format: 32, Window: window, Type: atom,
-		Data: xproto.ClientMessageDataUnionData32New([]uint32{fromPager, 0, 0, 0, 0})}
+	return tellManager(conn, root, atom, window, []uint32{fromPager, 0, 0, 0, 0})
+}
+
+// closeActive has the window manager close the window in front, the way its close
+// button does. The app can still ask about unsaved work.
+func (d *display) closeActive() platform.Result {
+	d.mu.Lock()
+	conn, root, atoms := d.conn, d.root, d.atoms
+	d.mu.Unlock()
+	if conn == nil {
+		return displayFailed
+	}
+	active := windowProperty(conn, root, atoms["_NET_ACTIVE_WINDOW"])
+	if len(active) == 0 || active[0] == 0 {
+		return platform.Fail("no_window")
+	}
+	if !tellManager(conn, root, atoms["_NET_CLOSE_WINDOW"], active[0], []uint32{xproto.TimeCurrentTime, fromPager, 0, 0, 0}) {
+		return displayFailed
+	}
+	return platform.OK
+}
+
+const fromPager = 2 // window managers obey a pager without asking
+
+// tellManager sends the window manager a request about a window.
+func tellManager(conn *xgb.Conn, root xproto.Window, atom xproto.Atom, window xproto.Window, data []uint32) bool {
+	message := xproto.ClientMessageEvent{Format: 32, Window: window, Type: atom, Data: xproto.ClientMessageDataUnionData32New(data)}
 	return xproto.SendEventChecked(conn, false, root,
 		xproto.EventMaskSubstructureRedirect|xproto.EventMaskSubstructureNotify, string(message.Bytes())).Check() == nil
 }

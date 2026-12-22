@@ -114,12 +114,11 @@ type ControlEvent struct {
 	Value     int              `json:"value"`
 }
 
-// Show asks the Editor to come to the front and open something.
+// Show asks the Editor to come to the front. Target is "editor" for only that, or
+// "held_key_notice" to open that switch.
 type Show struct {
-	Type      string           `json:"type"`
-	Target    string           `json:"target"`
-	ControlID layout.ControlID `json:"control_id,omitempty"`
-	Layer     config.LayerID   `json:"layer,omitempty"`
+	Type   string `json:"type"`
+	Target string `json:"target"`
 }
 
 // Message is anything the Daemon sends.

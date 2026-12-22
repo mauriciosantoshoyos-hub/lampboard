@@ -84,13 +84,9 @@ func Decode(l layout.Layout, m Message, keyHeld bool) []core.Event {
 	}
 	number, value := int(m[1]), int(m[2])
 	switch kind := m[0] & 0xF0; {
-	case kind == 0x90 && value > 0:
+	case kind == 0x90 && value > 0: // letting go does nothing, so a Pad can't get stuck
 		if c, ok := l.ByNote(number); ok {
 			return []core.Event{core.Press{Control: c.ID, KeyHeld: keyHeld}}
-		}
-	case kind == 0x90 || kind == 0x80:
-		if c, ok := l.ByNote(number); ok {
-			return []core.Event{core.Release{Control: c.ID}}
 		}
 	case kind == 0xB0:
 		if c, ok := l.ByCC(number); ok {

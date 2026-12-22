@@ -29,6 +29,8 @@ TOPICS: Sequence[Topic] = (
         ("Set a Pad yourself", "Click it here, or press the real one while this window is in front. Pick an Action "
          "Type, then press Save."),
         ("Try it", "Press Test to run a Pad's action without leaving the Editor."),
+        ("Close a window with a Pad", "Give a Pad the Action Type Close Window. It closes whichever window is in "
+         "front. On the bottom row, it works in every app."),
         ("Close the Editor", "Your Pads keep working. The Daemon does the work in the background."),
     )),
     ("Pads", (
@@ -68,7 +70,7 @@ TOPICS: Sequence[Topic] = (
     )),
     ("Special buttons", (
         ("Clip Stop", "Switches to the Default Layer. Press it again to go back."),
-        ("Shift", "Hold it and press any control to open that one here, from any app."),
+        ("Shift", "Opens this Editor, or brings it to the front, from any app."),
     )),
     ("Terminal commands", (
         ("lampboard start, stop, restart", "Controls the Daemon. Restart it after an update."),

@@ -367,6 +367,8 @@ func (d *Daemon) act(a config.Action) platform.Result {
 		return p.Media(a.Media)
 	case config.LockScreen:
 		return p.Lock()
+	case config.CloseWindow:
+		return p.CloseWindow()
 	case config.ShutDown:
 		return p.PowerOff()
 	case config.Reboot:

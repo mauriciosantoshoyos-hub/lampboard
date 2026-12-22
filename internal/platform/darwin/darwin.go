@@ -380,6 +380,9 @@ func (p *Platform) Media(media string) platform.Result { return p.SendMediaKey(m
 // Lock isn't used on the Mac, where the lock shortcut goes through the Action Queue.
 func (p *Platform) Lock() platform.Result { return p.SendLockKeys() }
 
+// CloseWindow presses the close button of the window in front.
+func (p *Platform) CloseWindow() platform.Result { return answer(C.lb_close_window()) }
+
 // PowerOff shuts the Mac down.
 func (p *Platform) PowerOff() platform.Result { return answer(C.lb_power(false)) }
 

@@ -193,6 +193,9 @@ func (p *Platform) Lock() platform.Result {
 	return platform.OK
 }
 
+// CloseWindow asks the window in front to close.
+func (p *Platform) CloseWindow() platform.Result { return p.display.closeActive() }
+
 // PowerOff shuts the computer down.
 func (p *Platform) PowerOff() platform.Result { return p.system.power("PowerOff") }
 

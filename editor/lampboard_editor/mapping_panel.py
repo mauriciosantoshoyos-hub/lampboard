@@ -32,8 +32,8 @@ from .widgets import button, fit, labelled, row, swatches, words
 TITLES: Mapping[str, str] = {
     "launch_app": "Launch App", "send_shortcut": "Send Shortcut", "open_url": "Open URL", "open_file": "Open File",
     "run_command": "Run Command", "media_control": "Media Control", "lock_screen": "Lock Screen",
-    "shut_down": "Shut Down", "reboot": "Reboot", "show_layer": "Show Layer", "volume": "Volume",
-    "scroll": "Scroll", "nothing": "Nothing", FROM_DEFAULT: "Same as the Default Layer",
+    "shut_down": "Shut Down", "reboot": "Reboot", "show_layer": "Show Layer", "close_window": "Close Window",
+    "volume": "Volume", "scroll": "Scroll", "nothing": "Nothing", FROM_DEFAULT: "Same as the Default Layer",
 }  # fmt: skip
 MEDIA: Mapping[str, str] = {"play_pause": "Play/Pause", "next": "Next", "previous": "Previous"}
 NEEDS: Mapping[str, tuple[str, str]] = {
@@ -62,6 +62,8 @@ HINTS: Mapping[str, str] = {
     "Max speed: how fast it scrolls when it's all the way up or down. One step is one click of a mouse wheel.",
     "nothing": "Does nothing. On an app's layer, this stops what it does on the Default Layer.",
     "show_layer": "Shows another layer's Pads, whatever window is in front. Press it again, or Clip Stop, to go back.",
+    "close_window": "Closes the window in front, the same as its close button. An app with unsaved work can still ask "
+    "first. It can't be tested here, because the window in front is this one.",
     "run_command": "Runs in your home folder and stops after 30 seconds. For a program that keeps running, "
     "use Launch App.",
 }
@@ -163,8 +165,7 @@ class MappingPanel(QFrame):
         column.addWidget(self._line())
         column.addWidget(
             words(
-                "Click a control here, or press the real one, to select it. Drag one to move it, or to swap "
-                "two. Away from the Editor, hold Shift and press a control to open it here.",
+                "Click a control here, or press the real one, to select it. Drag one to move it, or to swap two.",
                 "quiet",
             )
         )
@@ -199,7 +200,8 @@ class MappingPanel(QFrame):
         """Turn the Test button on or off, such as when the Daemon goes away."""
         self._can_test = can
         fader = self._subject is not None and self._subject.control.kind == "fader"
-        self.test_button.setEnabled(can and not fader)
+        closes = self.action is not None and self.action.type == "close_window"
+        self.test_button.setEnabled(can and not fader and not closes)
 
     def say(self, text: str) -> None:
         """Show how a save or a test went."""

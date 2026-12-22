@@ -183,6 +183,31 @@ func TestOnARealXServer(t *testing.T) {
 	}
 	d.hideConfirm()
 
+	// Closing asks the window in front, and leaves the others alone.
+	if !d.raise("first.desktop") {
+		t.Fatal("the open app should be raised")
+	}
+	eventually(t, "focus moving back", func() bool { drain(); return last.App == "first.desktop" })
+	gone := make(chan struct{})
+	go func() { _ = first.Wait(); close(gone) }()
+	if got := d.closeActive(); got.Kind != "" {
+		t.Fatal(got)
+	}
+	eventually(t, "the window closing", func() bool {
+		select {
+		case <-gone:
+			return true
+		default:
+			return false
+		}
+	})
+	eventually(t, "the other window getting focus", func() bool { drain(); return last.Editor })
+	_ = second.Process.Kill()
+	eventually(t, "no window being left", func() bool { drain(); return last.Window == 0 })
+	if got := d.closeActive(); got.Kind != "no_window" {
+		t.Error(got)
+	}
+
 	stop()
 	stopped = true
 	eventually(t, "noticing X is gone", func() bool { drain(); return !up })

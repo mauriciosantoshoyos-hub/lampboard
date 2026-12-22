@@ -150,7 +150,7 @@ def test_unfinished_edits_are_kept_from_the_daemon(qtbot: QtBot, daemon: FakeDae
 def test_fixed_controls_open_no_panel(daemon: FakeDaemon, open_window: Open) -> None:
     window = open_window()
     for control, title in {
-        "side-1": "Clip Stop: switches layers", "shift": "Edit key", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
+        "side-1": "Clip Stop: switches layers", "shift": "Opens the Editor", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
     }.items():  # fmt: skip
         window.pick(control)
         assert title in [w.text() for w in window.panel.findChildren(type(window.hint))]
@@ -545,11 +545,13 @@ def test_the_held_key_reminder_opens_its_switch(qtbot: QtBot, daemon: FakeDaemon
     assert window.settings_panel.notice_box.isChecked(), "it only opens the switch, and changes nothing"
 
 
-def test_shift_to_edit(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+def test_shift_brings_the_editor_forward(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
     window = open_window()
-    window.draft = window.saved = model.with_layer(window.saved, "emacs.desktop")
-    daemon.send({"type": "show", "target": "control", "control_id": "pad-6-6", "layer": "emacs.desktop"})
-    qtbot.waitUntil(lambda: window.selected == "pad-6-6" and window.layer == "emacs.desktop")
+    window.pick("pad-3-3")
+    window.showMinimized()
+    daemon.send({"type": "show", "target": "editor"})
+    qtbot.waitUntil(lambda: not window.isMinimized())
+    assert window.selected == "pad-3-3" and window.layer == DEFAULT, "and changes nothing in it"
 
 
 def test_profiles(
@@ -1207,3 +1209,13 @@ def test_help(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
     assert window.logs is not None and window.logs.isVisible()
     window.logs.close()
     page.close()
+
+
+def test_a_pad_that_closes_the_window_in_front(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.pick("pad-8-7")
+    pick_type(window, "close_window", qtbot)
+    assert window._looks(window.draft, DEFAULT)["pad-8-7"].label == "Close"
+    assert not window.panel.test_button.isEnabled() and not window._menu_for("pad-8-7").test
+    assert window.save()
+    assert saved_config(window).layer(DEFAULT).find("pad-8-7") == Mapping_("pad-8-7", Action("close_window"), "white")

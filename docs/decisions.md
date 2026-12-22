@@ -11,6 +11,8 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 - **Four new log events on Linux,** for when the controller can't be used: `midi.unavailable`, `controller.not_found`, `controller.busy` and `controller.send_failed`. The middle two list MIDI port names.
 
 - **A new Action, Show Layer,** opens a layer until its Pad or Clip Stop is pressed. i3 needs it: it's never the app in front, so its layer, `i3`, can't open by itself.
+- **Shift by itself opens the Editor,** or brings it to the front. In the spec it's held while pressing a control, to open the Editor on that one. Held or not, it changes nothing about the other controls.
+- **A new Action, Close Window,** has the window manager close the window in front, the way its close button does, so an app can still ask about unsaved work. It never closes the Editor. On the Mac it presses the close button through Accessibility.
 - **Run Command can have a `name`,** which is what the Pad shows. i3's Pads run `i3-msg`, so they don't depend on your own key bindings.
 - **Starter Mappings** keep apps of the same kind together and can use two rows. Browsers, kitty, Alacritty, Emacs, Blender and i3 get ready-made layers. The other apps get an empty layer. Reset to Defaults puts them in place of a setup that's already there.
 - **A Help window** is new, opened with Help or F1. It says what everything does, one topic at a time. The spec has none.
@@ -48,8 +50,6 @@ The spec won each time.
 
 - **A small schema checker of our own,** once in Go and once in Python, instead of a library. The spec wants reasons in file order, without values, and lengths in bytes. The schema files are still real JSON Schema, and both checkers run on `shared/samples/cases.json`.
 - **A Fader that's resting in the middle is ready at once** after it's disarmed. Otherwise a quick push right after switching apps would do nothing.
-- **Shift and a Fader** opens the Editor once per hold, and leaves the Fader disarmed.
-- **Shift and a System Row Pad** opens it on the Default Layer, the only place it can be set.
 - **`C-/` can be typed with the character.** It's stored as `C-slash`.
 - **Only keys that work alone or with Shift** count as on your keyboard on Linux. Ones that need AltGr don't.
 - **More built-in shortcuts and translations** than the spec lists, for kitty and a few other terminals, GIMP and LibreOffice.

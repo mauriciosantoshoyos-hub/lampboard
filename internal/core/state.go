@@ -162,8 +162,6 @@ type State struct {
 	editorFocus bool
 	clipStop    bool
 	opened      config.LayerID // the Layer a Show Layer Pad opened, or ""
-	shift       bool
-	shown       layout.ControlID // the Fader Shift to Edit already opened in this hold
 	faders      map[layout.ControlID]fader
 	nextTick    Moment
 	ticking     bool
@@ -337,7 +335,7 @@ func (s State) needsPermission(t config.ActionType) bool {
 	if !s.env.Mac || s.permission != Missing {
 		return false
 	}
-	return t == config.SendShortcut || t == config.MediaControl || t == config.LockScreen || t == config.Scroll
+	return t == config.SendShortcut || t == config.MediaControl || t == config.LockScreen || t == config.Scroll || t == config.CloseWindow
 }
 
 // LinkState returns the state message for the Editor.

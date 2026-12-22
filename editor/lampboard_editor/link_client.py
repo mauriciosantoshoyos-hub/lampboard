@@ -34,7 +34,7 @@ class Link(QObject):
     connection_changed = Signal()
     state_changed = Signal()
     control_used = Signal(str, str, int)
-    show_requested = Signal(str, str, str)
+    show_requested = Signal(str)
     reload_finished = Signal(bool, str)
     bad_input = Signal()
 
@@ -162,7 +162,7 @@ class Link(QObject):
                     text_of(doc, "control_id"), text_of(doc, "kind"), (whole_number(value) if value else None) or 0
                 )
             case "show":
-                self.show_requested.emit(text_of(doc, "target"), text_of(doc, "control_id"), text_of(doc, "layer"))
+                self.show_requested.emit(text_of(doc, "target"))
             case "config_result":
                 accepted = doc.get("accepted")
                 self.reload_finished.emit(accepted.truth if accepted else False, text_of(doc, "reason"))

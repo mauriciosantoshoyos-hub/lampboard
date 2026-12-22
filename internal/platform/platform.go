@@ -91,6 +91,8 @@ type Platform interface {
 	OpenFile(path string) Result
 	Media(media string) Result
 	Lock() Result
+	// CloseWindow asks the window in front to close, the way its close button does.
+	CloseWindow() Result
 	PowerOff() Result
 	Reboot() Result
 	ChangeVolume(device string, steps int) Result

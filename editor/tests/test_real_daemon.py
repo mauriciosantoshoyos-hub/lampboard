@@ -45,11 +45,11 @@ class Desk:
         self.wire.connect(str(self.home / "run/controller.sock"))
         self.wire.setblocking(False)
 
-    def press(self, note: int, *, hold: bool = False) -> None:
+    def press(self, note: int) -> None:
         """Press a Pad or Button."""
         assert self.wire is not None
         time.sleep(0.2)
-        self.wire.send(bytes((0x90, note, 127)) + (b"" if hold else bytes((0x80, note, 0))))
+        self.wire.send(bytes((0x90, note, 127, 0x80, note, 0)))
 
     def light(self, note: int) -> tuple[int, int]:
         """Return a light's MIDI channel and velocity."""
@@ -159,12 +159,9 @@ def test_the_whole_thing(desk: Desk) -> None:
     desk.press(0)
     until("typing in Notes", lambda: (desk.home / "Notes").read_text() == "hi\n")
 
-    # Shift to Edit starts the Editor on that Pad, and the Pad's own Action doesn't run.
-    desk.press(122, hold=True)
-    desk.press(56)
+    # Shift starts the Editor.
+    desk.press(122)
     until("the Editor", lambda: focused(desk) == "lampboard-editor", 20)
-    assert desk.wire is not None
-    desk.wire.send(bytes((0x80, 122, 0)))
     until("Mapping Mode", lambda: '"ev":"mapping_mode.on"' in desk.log("daemon"))
     assert focused(desk) == "lampboard-editor"
 
