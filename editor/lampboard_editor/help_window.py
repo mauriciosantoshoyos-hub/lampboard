@@ -44,7 +44,7 @@ TOPICS: Sequence[Topic] = (
         ("Copy or swap a whole row", "Right-click the swatch to its left. Paste Row puts the copied row there, and the "
          "row that was there goes on the clipboard, ready to paste somewhere else. Clear Row "
          "empties it."),
-        ("The clipboard", "It's above the controller, and shows what you copied last."),
+        ("The clipboard", "It's above the controller, and shows what you copied last. Clear empties it."),
         ("Get around with the keyboard", "The arrow keys move from one control to the next."),
         ("Nothing is kept until you press Save", "You can make several changes first. Cancel undoes all of them, "
          "back to the last save."),

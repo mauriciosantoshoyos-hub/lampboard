@@ -1407,3 +1407,7 @@ def test_copying_and_pasting_rows(qtbot: QtBot, daemon: FakeDaemon, open_window:
     window.edit_control("copy", "pad-6-5")
     assert window.clipboard.accessibleName() == "Clipboard: Reboot" and can(6) == [True, False, True]
     window.clipboard.grab()
+    assert window.clipboard.clear_button.isVisible()
+    window.clipboard.clear_button.click()
+    assert window.clip is None and window.clipboard.accessibleName() == "Clipboard: empty"
+    assert not window.clipboard.clear_button.isVisible() and not window._menu_for("pad-1-1").paste

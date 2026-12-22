@@ -229,6 +229,7 @@ class MainWindow(QWidget):
         self.row_panel.save_clicked.connect(self._save_rows)
         self.view.key_wanted.connect(self._edit_by_key)
         self.view.row_menu_wanted.connect(self._show_row_menu)
+        self.clipboard.clear_clicked.connect(lambda: self._keep(None))
         self.panel.off_wanted.connect(lambda: self.edit_control("delete", self.selected))
         self.panel.default_wanted.connect(lambda: self.pick_layer(DEFAULT))
         self.panel.layer_wanted.connect(self._layer_wanted)
@@ -897,7 +898,7 @@ class MainWindow(QWidget):
             self.menu(control).exec(place)
             self.view.select(self.selected)
 
-    def _keep(self, clip: Clip) -> None:
+    def _keep(self, clip: Clip | None) -> None:
         self.clip = clip
         self.clipboard.show_clip(clip)
 

@@ -5,8 +5,8 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPaintEvent, QPen
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPaintEvent, QPen, QResizeEvent
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from .drawing import draw_words, ink_on
@@ -15,6 +15,7 @@ from .model import FROM_DEFAULT, Config, Mapping_, put_on, with_mapping, without
 from .rows import row_of
 from .theme import DARK, Theme
 from .view_rules import Look, lookup
+from .widgets import button
 
 HEIGHT, GAP, TITLE = 44, 5, 82
 
@@ -72,7 +73,9 @@ def with_row_pasted(config: Config, layout: Layout, layer: str, row: int, clip: 
 
 
 class ClipboardStrip(QWidget):
-    """Shows what's on the clipboard, drawn like the Pads below it."""
+    """Shows what's on the clipboard, drawn like the Pads below it, with a button beside it that empties it."""
+
+    clear_clicked = Signal()
 
     def __init__(self, layout: Layout) -> None:
         super().__init__()
@@ -81,6 +84,8 @@ class ClipboardStrip(QWidget):
         self._theme = DARK
         self.setFixedHeight(HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.clear_button = button("Clear", self.clear_clicked.emit, tip="Empty the clipboard")
+        self.clear_button.setParent(self)
         self.show_clip(None)
 
     def show_clip(self, clip: Clip | None) -> None:
@@ -88,6 +93,8 @@ class ClipboardStrip(QWidget):
         self._clip = clip
         names = ", ".join(look.label or "empty" for look in clip.looks) if clip else "empty"
         self.setAccessibleName(f"Clipboard: {names}")
+        self.clear_button.setVisible(clip is not None)
+        self._place_button()
         self.setToolTip(f"{'A row' if clip.row else 'One control'}: {names}" if clip else "")
         self.update()
 
@@ -95,6 +102,24 @@ class ClipboardStrip(QWidget):
         """Use a theme's colors."""
         self._theme = theme
         self.update()
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Keep the button beside what's shown."""
+        super().resizeEvent(event)
+        self._place_button()
+
+    def _cells(self) -> list[QRectF]:
+        """Return where each Pad is drawn, leaving room for the button."""
+        room = self.width() - TITLE - self.clear_button.sizeHint().width() - GAP
+        width = min(room / 8 - GAP, 68.0)
+        count = len(self._clip.slots) if self._clip else 0
+        return [QRectF(TITLE + i * (width + GAP), 3, width, HEIGHT - 6) for i in range(count)]
+
+    def _place_button(self) -> None:
+        size, cells = self.clear_button.sizeHint(), self._cells()
+        if cells:
+            self.clear_button.resize(size)
+            self.clear_button.move(int(cells[-1].right()) + 2 * GAP, (HEIGHT - size.height()) // 2)
 
     def paintEvent(self, event: QPaintEvent) -> None:
         """Draw it."""
@@ -111,10 +136,8 @@ class ClipboardStrip(QWidget):
             wrapped = middle | Qt.TextFlag.TextWordWrap
             painter.drawText(rest, wrapped, "Empty. Right-click a Pad, or the swatch beside a row, and pick Copy.")
             return
-        width = min((rest.width() + GAP) / 8 - GAP, 68.0)
-        for i, look in enumerate(self._clip.looks):
-            cell = QRectF(TITLE + i * (width + GAP), 3, width, HEIGHT - 6)
-            self._draw_cell(painter, cell.adjusted(0.5, 0.5, -0.5, -0.5), look, self._clip.slots[i] is None)
+        for cell, look, slot in zip(self._cells(), self._clip.looks, self._clip.slots, strict=True):
+            self._draw_cell(painter, cell.adjusted(0.5, 0.5, -0.5, -0.5), look, slot is None)
 
     def _draw_cell(self, painter: QPainter, cell: QRectF, look: Look, empty: bool) -> None:
         rgb = self._layout.rgb(look.color) if look.color else ""
