@@ -265,7 +265,11 @@ func runControl(s State, now Moment, c layout.Control) (State, []Effect) {
 	switch c.Role {
 	case layout.ClipStop:
 		before := s
-		s.clipStop = !s.clipStop
+		if _, ok := s.openedLayer(); ok {
+			s.opened = "" // the way out of a Layer that a Pad opened
+		} else {
+			s.clipStop = !s.clipStop
+		}
 		return changedLayer(before, s)
 	case layout.FaderButton:
 		f := s.faders[c.Fader]
@@ -293,6 +297,8 @@ func run(s State, now Moment, j job) (State, []Effect) {
 		return command(s, j)
 	case config.ShutDown, config.Reboot:
 		return askFirst(s, now, j)
+	case config.ShowLayer:
+		return showLayer(s, j)
 	case config.MediaControl, config.LockScreen:
 		if s.env.Mac {
 			return enqueue(s, j, queued{kind: j.action.Type, media: j.action.Media})
@@ -301,6 +307,22 @@ func run(s State, now Moment, j job) (State, []Effect) {
 		return answered(s, j, "")
 	}
 	return start(s, j)
+}
+
+// showLayer opens a Layer, or closes it if it's the one that's open.
+func showLayer(s State, j job) (State, []Effect) {
+	if s.missing(j.action) {
+		return failed(s, j, "layer_not_found", 0)
+	}
+	before := s
+	if s.opened == j.action.Layer {
+		s.opened = ""
+	} else {
+		s.opened, s.clipStop = j.action.Layer, false
+	}
+	s, out := changedLayer(before, s)
+	s, more := answered(s, j, "")
+	return s, append(out, more...)
 }
 
 func launch(s State, now Moment, j job) (State, []Effect) {

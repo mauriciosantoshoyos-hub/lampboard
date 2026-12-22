@@ -171,7 +171,7 @@ class ControllerView(QWidget):
             painter.setBrush(QColor(self._theme.unlit))
             painter.drawRoundedRect(rect, 0.1 * unit, 0.1 * unit)
             fill.setAlphaF(0.4 if self._dim else 0.45)
-            ink = "#FFFFFF"
+            ink = self._theme.on_faded
         painter.setBrush(fill)
         painter.drawRoundedRect(rect, 0.1 * unit, 0.1 * unit)
         words = {"clip_stop": "CLIP STOP", "shift": "SHIFT"}.get(control.role, look.label)
@@ -182,12 +182,16 @@ class ControllerView(QWidget):
 
     def _draw_words(self, painter: QPainter, rect: QRectF, words: str, ink: str, size: float) -> None:
         font = QFont(self.font())
-        font.setPixelSize(max(int(size), 8))
         font.setWeight(QFont.Weight.DemiBold)
-        painter.setFont(font)
         painter.setPen(QColor(ink))
         inner = rect.adjusted(3, 3, -3, -4)
-        fits = QFontMetricsF(font)
+        smallest = max(int(size * 0.7), 8)
+        for pixels in range(max(int(size), smallest), smallest - 1, -1):  # a long word gets smaller before it's cut
+            font.setPixelSize(pixels)
+            fits = QFontMetricsF(font)
+            if all(fits.horizontalAdvance(w) <= inner.width() for w in words.split()):
+                break
+        painter.setFont(font)
         if any(fits.horizontalAdvance(w) > inner.width() for w in words.split()):
             words = fits.elidedText(words, Qt.TextElideMode.ElideRight, inner.width())
         painter.drawText(inner, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, words)
@@ -219,7 +223,7 @@ class ControllerView(QWidget):
             painter.drawRoundedRect(rect.adjusted(-grow, -0.05 * unit, grow, 0.45 * unit), 0.1 * unit, 0.1 * unit)
         words = look.label or ("Scroll switch" if control.role == "scroll_switch" else "\u2014")
         below = QRectF(rect.center().x() - 0.5 * unit, rect.bottom() + 0.02 * unit, unit, 0.4 * unit)
-        self._draw_words(painter, below, words, "#C9CCD2", unit * 0.15)
+        self._draw_words(painter, below, words, self._theme.on_body, unit * 0.15)
 
     def _draw_note(self, painter: QPainter, words: str, unit: float) -> None:
         font = QFont(self.font())

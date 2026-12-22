@@ -31,7 +31,8 @@ from .link_client import Link
 from .logbook import Logbook
 from .logs_panel import LogsPanel
 from .mapping_panel import MappingPanel, Subject, missing_part
-from .model import DEFAULT, Action, Config, Layer, Mapping_, Profile, Rejected, Settings
+from .model import DEFAULT, I3, Action, Config, Layer, Mapping_, Profile, Rejected, Settings
+from .printout import Page, pdf
 from .scan import ScanResult, summary
 from .settings_panel import Facts, SettingsPanel
 from .setup_screen import SetupScreen, Step, done_by_daemon, make_step, steps_for
@@ -39,7 +40,7 @@ from .status import Status, message, status
 from .store import Missing, Problem, Store
 from .theme import DARK, LIGHT, style_sheet
 from .tools import LoginFacts, Tools, scan_system
-from .view_rules import World, app_name, look
+from .view_rules import Look, World, app_name, look
 from .widgets import Notices, words
 
 TEST_DELAY = 2
@@ -182,6 +183,8 @@ class MainWindow(QWidget):
         s.logs_wanted.connect(self.open_logs)
         s.export_wanted.connect(lambda: self.ask_first(self.export_profile))
         s.import_wanted.connect(lambda: self.ask_first(self.import_profile))
+        s.pdf_wanted.connect(lambda: self.ask_first(self.save_pdf))
+        s.suggested_wanted.connect(lambda: self.ask_first(self.use_suggested))
         self.link.connection_changed.connect(self._link_changed)
         self.link.state_changed.connect(self._state_changed)
         self.link.control_used.connect(self._control_used)
@@ -307,19 +310,24 @@ class MainWindow(QWidget):
         tabs = [(n, "Default Layer" if n == DEFAULT else app_name(n, world)) for n in names]
         self.header.show_tabs(tabs, self.layer, can_edit=not self.read_only)
 
-    def _show_view(self) -> None:
-        shared, world = self.tools.shared, self.world
-        looks = {
+    def _looks(self, config: Config, layer: str) -> Mapping[str, Look]:
+        """Return how every Control that can be mapped is drawn on a Layer."""
+        shared, world, mine = self.tools.shared, self.world, self.settings.translations
+        return {
             c.id: subjects.with_permission(
-                look(self.draft, shared.layout, self.layer, c, world, self.settings.translations, shared.translations),
-                self.draft,
-                self.layer,
+                look(config, shared.layout, layer, c, world, mine, shared.translations),
+                config,
+                layer,
                 c.id,
                 no_permission=self.no_permission,
             )
             for c in shared.layout.controls
             if c.mappable
         }
+
+    def _show_view(self) -> None:
+        shared, world = self.tools.shared, self.world
+        looks = self._looks(self.draft, self.layer)
         names = {c.id: subjects.describe_look(c, looks.get(c.id)) for c in shared.layout.controls}
         self.view.show_looks(looks, names)
         self.view.select(self.selected)
@@ -328,6 +336,9 @@ class MainWindow(QWidget):
             "Every Pad has its own color. A Pad that launches an app also sets that app's color. "
             "A red Pad always means something's wrong."
             if self.layer == DEFAULT
+            else "Open these Pads with the i3 Pad on the Default Layer. The same Pad, or Clip Stop, goes back. "
+            "Faded Pads use their Default Layer action."
+            if self.layer == I3
             else f"{name}'s layer: its Pads start in {name}'s app color, and any of them can have its own. "
             "Faded Pads use their Default Layer action."
         )
@@ -341,7 +352,8 @@ class MainWindow(QWidget):
         if fixed := fixed_job(control):
             self.panel.show_text(fixed, subjects.FIXED_NOTES[control.role])
             return
-        choices = subjects.choices(shared, self.scan, self.keyboard, mac=self.tools.system == "mac")
+        layers = [(each.id, app_name(each.id, self.world)) for each in self.draft.layers if each.id != DEFAULT]
+        choices = subjects.choices(shared, self.scan, self.keyboard, layers, mac=self.tools.system == "mac")
         subject, connected = self._subject(control), self.link.is_connected
         self.panel.show_subject(subject, choices, dirty=self.can_save, can_test=connected)
 
@@ -443,10 +455,45 @@ class MainWindow(QWidget):
         own = APP_ID_MAC if self.tools.system == "mac" else APP_ID_LINUX
         taken = {own, *(each.id for each in self.draft.layers)}
         apps = [(a.id, a.name) for a in self.scan.apps if a.id not in taken] if self.scan else []
+        if I3 not in taken and self._has_i3():
+            apps = [(I3, "i3 (window manager)"), *apps]
         dialog = AppPicker(apps, taken, scanned=self.scan is not None, parent=self)
         if dialog.exec() and dialog.chosen:
-            self.draft = model.with_layer(self.draft, dialog.chosen)
+            self.draft = starter.add_layer(self.draft, self.tools.shared.ready, dialog.chosen)
             self._switch_layer(dialog.chosen)
+            if self.draft.layer(dialog.chosen).mappings:
+                self.panel.say("These Pads are a start. Change any you like, then press Save.")
+
+    def _has_i3(self) -> bool:
+        return self.tools.runner(("i3-msg", "-t", "get_version"))[0] == 0
+
+    def _suggested(self, scan: ScanResult) -> Config:
+        apps = {a.id for a in scan.apps}
+        return starter.starter_config(self.tools.shared, self.tools.system, apps, i3=self._has_i3())
+
+    def use_suggested(self) -> None:
+        """Scan, then ask before putting the Starter Mappings in place of this setup."""
+        if self.read_only:
+            self.settings_panel.say("The Config is broken. Fix it first, with Start fresh or Restore last backup.")
+            return
+
+        def ask() -> None:
+            if self.scan is None:
+                return
+            config = self._suggested(self.scan)
+            names = ", ".join(app_name(layer.id, self.world) for layer in config.layers[1:]) or "none"
+            lines = [f"Layers: {names}.", "Your setup is replaced. A backup of it goes in the Config folder."]
+            if not Confirm("Use the suggested Pads?", lines, "Replace My Setup", self).exec():
+                return
+            if failure := self.store.save_config(config):
+                self.settings_panel.say(self._why(failure))
+                return
+            self.settings_button.setChecked(False)
+            self.side.setCurrentWidget(self.panel)
+            self.load()
+            self.reload_daemon()
+
+        self.run_scan(ask)
 
     def delete_layer(self) -> None:
         """Ask, then delete the current App Layer along with its Mappings."""
@@ -853,6 +900,32 @@ class MainWindow(QWidget):
         self.log.write("info", "profile.exported", "A Profile was exported")
         return f"Saved {path.name}."
 
+    def save_pdf(self) -> None:
+        """Ask where to save the saved setup as a PDF."""
+        name = stamped_name(
+            self.tools.now(), f"{self.tools.shared.layout.id}-layout.pdf", lambda n: (self.tools.home / n).exists()
+        )
+        path = QFileDialog.getSaveFileName(self, "Save Layout as PDF", str(self.tools.home / name), "PDF (*.pdf)")[0]
+        if path:
+            self.settings_panel.say(self.write_pdf(Path(path)))
+
+    def write_pdf(self, path: Path) -> str:
+        """Write the PDF and return what to tell the person."""
+        pages = [
+            Page("Default Layer", self._looks(self.saved, DEFAULT), "What the Pads do when an app has none of its own.")
+            if layer.id == DEFAULT
+            else Page(
+                app_name(layer.id, self.world),
+                self._looks(self.saved, layer.id),
+                "Faded Pads do the same as on the Default Layer.",
+            )
+            for layer in self.saved.layers
+        ]
+        failure = write_atomic(path, pdf(pages, self.tools.shared.layout, self.tools.now().date().isoformat()))
+        if failure:
+            return f"The PDF couldn't be saved: {self._plain(failure.kind)}."
+        return f"Saved {path.name}."
+
     def import_profile(self) -> None:
         """Ask for a Profile, check it, and put it in place of this setup."""
         path = QFileDialog.getOpenFileName(self, "Import Profile", str(self.tools.home), "Lampboard Profile (*.json)")[
@@ -1015,10 +1088,7 @@ class MainWindow(QWidget):
             if self.setup:
                 self.setup.refresh()
             return
-        shared = self.tools.shared
-        apps = {a.id for a in self.scan.apps}
-        config = starter.starter_config(shared.layout, self.tools.system, shared.shortcuts, shared.starters, apps)
-        if self.store.save_config(config) is None:
+        if self.store.save_config(self._suggested(self.scan)) is None:
             self.load()
             self.reload_daemon()
         if self.setup:

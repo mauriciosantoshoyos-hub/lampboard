@@ -24,6 +24,12 @@ Lampboard is two programs. The **Daemon** (`lampboard-daemon`) runs in the backg
 
 It walks you through setup. Press **Start It Now** to start the Daemon, then **Scan System** to set up a few pads.
 
+**Ready-made pads:** in the Editor, open Settings and press **Use Suggested Pads**. It puts your apps on the pads by kind, and gives i3, browsers, kitty, Alacritty, Emacs and Blender their own pads. It replaces your setup, and keeps a backup.
+
+- **App layers** show by themselves when that app is in front.
+- **i3's layer** opens with the i3 pad. Press it again, or Clip Stop, to go back.
+- **Save Layout as PDF**, also in Settings, makes one page per layer to print.
+
 **Control the Daemon:**
 
     lampboard start

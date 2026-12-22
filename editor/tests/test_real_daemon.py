@@ -175,3 +175,55 @@ def test_the_whole_thing(desk: Desk) -> None:
     assert focused(desk) == "lampboard-editor", "in Mapping Mode a press only selects"
     log = desk.log("daemon")
     assert '"ev":"action.failed"' not in log and "panic" not in log and "h i" not in log
+
+
+RECORD = """
+import sys
+from PySide6.QtCore import QTimer
+from PySide6.QtWidgets import QApplication
+from lampboard_editor.keyboard import Keyboard
+from lampboard_editor.recorder import Recorder
+app = QApplication(["recording"])
+field = Recorder(Keyboard(), False)
+field.recorded.connect(lambda keys: open(sys.argv[1], "w").write(keys))
+field.show()
+QTimer.singleShot(500, field.start)
+app.exec()
+"""
+
+
+def test_recording_a_combo_that_i3_uses(desk: Desk) -> None:
+    """Super+Shift+Q closes the window in this i3. While recording, it has to be recorded instead."""
+    heard = desk.home / "heard"
+    env = {**desk.env, "PYTHONPATH": str(ROOT / "editor")}
+    window = subprocess.Popen(["python3", "-c", RECORD, str(heard)], env=env)
+    desk.running.append(window)
+    until("the window", lambda: desk.run("xdotool", "getactivewindow", "getwindowname") == "recording")
+    time.sleep(1)
+    desk.run("xdotool", "key", "super+shift+q")
+    until("the held combo", lambda: heard.exists() and heard.read_text() == "S-s-q")
+
+    desk.run("xdotool", "key", "--delay", "60", "Super_L", "Shift_L", "q")
+    until("the same, one key at a time", lambda: heard.read_text() == "S-s-q S-s-q")
+    assert window.poll() is None, "i3 closed the window"
+
+
+def test_the_i3_layer(desk: Desk) -> None:
+    """A Show Layer Pad opens i3's Pads, and they move between workspaces."""
+    folder = desk.home / "config/lampboard"
+    folder.mkdir(exist_ok=True)
+    (folder / "apc-mini-mk2.json").write_text(
+        '{"schema":1,"controller":"apc-mini-mk2","layers":['
+        '{"id":"default","mappings":[{"control":"pad-1-8","color":"white","action":{"type":"show_layer","layer":"i3"}}]},'
+        '{"id":"i3","mappings":[{"control":"pad-2-3","color":"sky",'
+        '"action":{"type":"run_command","name":"Workspace 3","command":"i3-msg workspace number 3"}}]}]}'
+    )
+    assert desk.run("lampboard", "reload") == "Accepted."
+    until("the opener", lambda: desk.light(63) == (6, 3))
+    assert desk.light(50) == (6, 0)
+    desk.press(63)
+    until("i3's Pads", lambda: desk.light(50) == (6, 36))
+    desk.press(50)
+    until("workspace 3", lambda: '"num":3' in desk.run("i3-msg", "-t", "get_workspaces"))
+    desk.press(63)
+    until("the way back", lambda: desk.light(50) == (6, 0))

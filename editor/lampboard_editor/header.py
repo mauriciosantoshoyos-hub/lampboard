@@ -5,8 +5,10 @@ from __future__ import annotations
 from collections.abc import Sequence
 from functools import partial
 
-from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QButtonGroup, QHBoxLayout, QPushButton, QWidget
+from PySide6.QtCore import Qt, QTimer, Signal
+from PySide6.QtGui import QResizeEvent
+from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QPushButton, QScrollArea, QVBoxLayout, QWidget
+from shiboken6 import isValid
 
 from .model import DEFAULT
 from .status import Status
@@ -47,14 +49,33 @@ class Header(QWidget):
         self.settings_button.setCheckable(True)
         brand = words("Lampboard", "brand")
         brand.setWordWrap(False)
-        line = QHBoxLayout(self)
-        line.setContentsMargins(20, 12, 20, 12)
+        both = QVBoxLayout(self)
+        both.setContentsMargins(20, 12, 20, 8)
+        both.setSpacing(10)
+        line = QHBoxLayout()
         line.setSpacing(12)
+        both.addLayout(line)
         line.addWidget(brand)
-        line.addWidget(self._tabs)
         line.addStretch(1)
         for widget in (self.scan_button, self._pill, self.start_button, self.pause_button, self.settings_button):
             line.addWidget(widget)
+        self._room = QScrollArea()  # with many Layers the tabs scroll, instead of making the window wider
+        self._room.setObjectName("tabs")
+        self._room.setWidget(self._tabs)
+        self._room.setWidgetResizable(True)
+        self._room.setFrameShape(QFrame.Shape.NoFrame)
+        self._room.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        both.addWidget(self._room)
+
+    def resizeEvent(self, event: QResizeEvent) -> None:
+        """Keep the open Layer's tab in sight."""
+        super().resizeEvent(event)
+        self._follow()
+
+    def _follow(self) -> None:
+        chosen = self._group.checkedButton()
+        if chosen is not None and isValid(chosen):
+            self._room.ensureWidgetVisible(chosen, 80, 0)
 
     def show_tabs(self, tabs: Sequence[tuple[str, str]], current: str, *, can_edit: bool) -> None:
         """Show the Layer picker.
@@ -80,6 +101,15 @@ class Header(QWidget):
         for each in extra:
             each.setEnabled(can_edit)
             self._tab_line.addWidget(each)
+        self._tab_line.addStretch(1)
+
+        def settle() -> None:
+            if isValid(self):
+                bar = self._room.horizontalScrollBar().sizeHint().height()
+                self._room.setFixedHeight(self._tab_line.sizeHint().height() + bar)
+                self._follow()
+
+        QTimer.singleShot(0, settle)  # the new tabs have no size until they're shown
 
     def show_status(self, status: Status) -> None:
         """Show the Status Light. Hovering over it lists every cause."""

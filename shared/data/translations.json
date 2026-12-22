@@ -306,6 +306,44 @@
    "Redo": {
     "keys": "C-y"
    }
+  },
+  "firefox.desktop": {
+   "Downloads": {
+    "keys": "C-S-y"
+   },
+   "Private Window": {
+    "keys": "C-S-p"
+   }
+  },
+  "icecat.desktop": {
+   "Downloads": {
+    "keys": "C-S-y"
+   },
+   "Private Window": {
+    "keys": "C-S-p"
+   }
+  },
+  "librewolf.desktop": {
+   "Downloads": {
+    "keys": "C-S-y"
+   },
+   "Private Window": {
+    "keys": "C-S-p"
+   }
+  },
+  "blender.desktop": {
+   "Select All": {
+    "keys": "a"
+   },
+   "Cut": {
+    "unavailable": true
+   },
+   "New Tab": {
+    "unavailable": true
+   },
+   "Close Tab": {
+    "unavailable": true
+   }
   }
  },
  "mac": {

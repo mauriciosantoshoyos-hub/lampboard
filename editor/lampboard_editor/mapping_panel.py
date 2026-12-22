@@ -29,13 +29,14 @@ from .widgets import button, labelled, row, words
 TITLES: Mapping[str, str] = {
     "launch_app": "Launch App", "send_shortcut": "Send Shortcut", "open_url": "Open URL", "open_file": "Open File",
     "run_command": "Run Command", "media_control": "Media Control", "lock_screen": "Lock Screen",
-    "shut_down": "Shut Down", "reboot": "Reboot", "volume": "Volume", "scroll": "Scroll", "nothing": "Nothing",
+    "shut_down": "Shut Down", "reboot": "Reboot", "show_layer": "Show Layer", "volume": "Volume",
+    "scroll": "Scroll", "nothing": "Nothing",
 }  # fmt: skip
 MEDIA: Mapping[str, str] = {"play_pause": "Play/Pause", "next": "Next", "previous": "Previous"}
 NEEDS: Mapping[str, tuple[str, str]] = {
     "launch_app": ("app", "an app"), "send_shortcut": ("keys", "a shortcut"), "open_url": ("url", "a link"),
     "open_file": ("path", "a file or folder"), "run_command": ("command", "a command"),
-    "media_control": ("media", "a control"),
+    "media_control": ("media", "a control"), "show_layer": ("layer", "a layer"),
 }  # fmt: skip
 """The field each Action Type can't do without, and what to call it."""
 
@@ -47,6 +48,7 @@ HINTS: Mapping[str, str] = {
     "scroll": "Works like a joystick. Push up or down to scroll. The further you push, the faster it goes. "
     "The middle does nothing.",
     "nothing": "Does nothing. On an app's layer, this also stops the Default Layer's action from running.",
+    "show_layer": "Shows another layer's Pads, whatever window is in front. Press it again, or Clip Stop, to go back.",
     "run_command": "Runs in your home folder and stops after 30 seconds. For a program that keeps running, "
     "use Launch App.",
 }
@@ -61,6 +63,7 @@ class Choices:
     palette: Sequence[Color]
     keyboard: Keyboard
     mac: bool
+    layers: Sequence[tuple[str, str]] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -230,7 +233,22 @@ class MappingPanel(QFrame):
                 )
                 return [labelled("File or folder", field), browse]
             case "run_command":
-                return [labelled("Command", self._text(action.command, "", lambda t: self._edit(command=t)))]
+                return [
+                    labelled("Command", self._text(action.command, "", lambda t: self._edit(command=t))),
+                    labelled("Name on the Pad", self._text(action.name, "Optional", lambda t: self._edit(name=t))),
+                ]
+            case "show_layer":
+                layers = QComboBox()
+                for name, title in choices.layers:
+                    layers.addItem(title, name)
+                layers.setCurrentIndex(layers.findData(action.layer))
+                layers.setPlaceholderText(
+                    "Pick a layer. + App Layer makes new ones"
+                    if choices.layers
+                    else "Make a layer first, with + App Layer"
+                )
+                layers.activated.connect(lambda i: self._edit(layer=layers.itemData(i)))
+                return [labelled("Layer", layers)]
             case "media_control":
                 box = QComboBox()
                 for value, title in MEDIA.items():

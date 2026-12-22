@@ -1,0 +1,413 @@
+{
+ "linux": {
+  "apps": [
+   {
+    "apps": [
+     "firefox.desktop",
+     "chromium.desktop",
+     "google-chrome.desktop",
+     "icecat.desktop",
+     "librewolf.desktop",
+     "brave-browser.desktop"
+    ],
+    "rows": [
+     {
+      "color": "sky",
+      "shortcuts": [
+       "New Tab",
+       "Close Tab",
+       "Reopen Closed Tab",
+       "Previous Tab",
+       "Next Tab",
+       "New Window",
+       "Private Window"
+      ]
+     },
+     {
+      "color": "green",
+      "shortcuts": [
+       "Back",
+       "Forward",
+       "Reload",
+       "Address Bar",
+       "Find",
+       "Bookmark",
+       "History",
+       "Downloads"
+      ]
+     },
+     {
+      "color": "purple",
+      "shortcuts": [
+       "Zoom Out",
+       "Reset Zoom",
+       "Zoom In",
+       "Full Screen",
+       "Print",
+       "Developer Tools"
+      ]
+     }
+    ]
+   },
+   {
+    "apps": [
+     "kitty.desktop"
+    ],
+    "rows": [
+     {
+      "color": "sky",
+      "shortcuts": [
+       "New Tab",
+       "Close Tab",
+       "Previous Tab",
+       "Next Tab"
+      ]
+     },
+     {
+      "color": "green",
+      "shortcuts": [
+       "New Window",
+       "kitty: Close Pane",
+       "kitty: Previous Pane",
+       "kitty: Next Pane",
+       "kitty: Next Layout",
+       "kitty: Scrollback"
+      ]
+     },
+     {
+      "color": "purple",
+      "shortcuts": [
+       "Zoom Out",
+       "Reset Zoom",
+       "Zoom In"
+      ]
+     },
+     {
+      "color": "yellow",
+      "shortcuts": [
+       "Terminal: Interrupt",
+       "Terminal: Clear",
+       "Terminal: Search History",
+       "Terminal: Exit"
+      ]
+     }
+    ]
+   },
+   {
+    "apps": [
+     "Alacritty.desktop"
+    ],
+    "rows": [
+     {
+      "color": "purple",
+      "shortcuts": [
+       "Zoom Out",
+       "Reset Zoom",
+       "Zoom In",
+       "Find"
+      ]
+     },
+     {
+      "color": "yellow",
+      "shortcuts": [
+       "Terminal: Interrupt",
+       "Terminal: Clear",
+       "Terminal: Search History",
+       "Terminal: Exit"
+      ]
+     }
+    ]
+   },
+   {
+    "apps": [
+     "emacs.desktop"
+    ],
+    "rows": [
+     {
+      "color": "sky",
+      "shortcuts": [
+       "Emacs: Split Right",
+       "Emacs: Split Below",
+       "Emacs: Other Window",
+       "Emacs: Close Split",
+       "Emacs: One Window"
+      ]
+     },
+     {
+      "color": "green",
+      "shortcuts": [
+       "Open",
+       "Save",
+       "Emacs: Switch Buffer",
+       "Emacs: List Buffers",
+       "Emacs: Kill Buffer",
+       "Emacs: Folder"
+      ]
+     },
+     {
+      "color": "purple",
+      "shortcuts": [
+       "Emacs: Run Command",
+       "Find",
+       "Replace",
+       "Emacs: Comment",
+       "Emacs: Magit"
+      ]
+     },
+     {
+      "color": "yellow",
+      "shortcuts": [
+       "Emacs: Start Macro",
+       "Emacs: Run Macro",
+       "Zoom Out",
+       "Reset Zoom",
+       "Zoom In",
+       "Escape"
+      ]
+     }
+    ]
+   },
+   {
+    "apps": [
+     "blender.desktop"
+    ],
+    "rows": [
+     {
+      "color": "sky",
+      "shortcuts": [
+       "Blender: Move",
+       "Blender: Rotate",
+       "Blender: Scale",
+       "Blender: Extrude",
+       "Blender: Inset",
+       "Blender: Bevel",
+       "Blender: Loop Cut",
+       "Blender: Knife"
+      ]
+     },
+     {
+      "color": "green",
+      "shortcuts": [
+       "Blender: Edit Mode",
+       "Blender: Vertices",
+       "Blender: Edges",
+       "Blender: Faces",
+       "Blender: Add",
+       "Blender: Duplicate",
+       "Blender: Delete",
+       "Blender: Hide"
+      ]
+     },
+     {
+      "color": "purple",
+      "shortcuts": [
+       "Blender: Shading",
+       "Blender: X-Ray",
+       "Blender: View Menu",
+       "Blender: View All",
+       "Blender: Local View",
+       "Blender: Sidebar",
+       "Blender: Toolbar",
+       "Blender: Maximize"
+      ]
+     },
+     {
+      "color": "yellow",
+      "shortcuts": [
+       "Blender: Play",
+       "Blender: Keyframe",
+       "Blender: Render",
+       "Blender: Search",
+       "Blender: Repeat Last",
+       "Blender: Favorites"
+      ]
+     }
+    ]
+   }
+  ],
+  "i3": [
+   {
+    "color": "sky",
+    "commands": [
+     [
+      "Workspace 1",
+      "i3-msg workspace number 1"
+     ],
+     [
+      "Workspace 2",
+      "i3-msg workspace number 2"
+     ],
+     [
+      "Workspace 3",
+      "i3-msg workspace number 3"
+     ],
+     [
+      "Workspace 4",
+      "i3-msg workspace number 4"
+     ],
+     [
+      "Workspace 5",
+      "i3-msg workspace number 5"
+     ],
+     [
+      "Workspace 6",
+      "i3-msg workspace number 6"
+     ],
+     [
+      "Workspace 7",
+      "i3-msg workspace number 7"
+     ],
+     [
+      "Workspace 8",
+      "i3-msg workspace number 8"
+     ]
+    ]
+   },
+   {
+    "color": "blue",
+    "commands": [
+     [
+      "Move to 1",
+      "i3-msg move container to workspace number 1"
+     ],
+     [
+      "Move to 2",
+      "i3-msg move container to workspace number 2"
+     ],
+     [
+      "Move to 3",
+      "i3-msg move container to workspace number 3"
+     ],
+     [
+      "Move to 4",
+      "i3-msg move container to workspace number 4"
+     ],
+     [
+      "Move to 5",
+      "i3-msg move container to workspace number 5"
+     ],
+     [
+      "Move to 6",
+      "i3-msg move container to workspace number 6"
+     ],
+     [
+      "Move to 7",
+      "i3-msg move container to workspace number 7"
+     ],
+     [
+      "Move to 8",
+      "i3-msg move container to workspace number 8"
+     ]
+    ]
+   },
+   {
+    "color": "green",
+    "commands": [
+     [
+      "Focus Left",
+      "i3-msg focus left"
+     ],
+     [
+      "Focus Down",
+      "i3-msg focus down"
+     ],
+     [
+      "Focus Up",
+      "i3-msg focus up"
+     ],
+     [
+      "Focus Right",
+      "i3-msg focus right"
+     ],
+     [
+      "Last Space",
+      "i3-msg workspace back_and_forth"
+     ],
+     [
+      "Next Space",
+      "i3-msg workspace next"
+     ],
+     [
+      "Show Scratchpad",
+      "i3-msg scratchpad show"
+     ]
+    ]
+   },
+   {
+    "color": "yellow",
+    "commands": [
+     [
+      "Move Left",
+      "i3-msg move left"
+     ],
+     [
+      "Move Down",
+      "i3-msg move down"
+     ],
+     [
+      "Move Up",
+      "i3-msg move up"
+     ],
+     [
+      "Move Right",
+      "i3-msg move right"
+     ],
+     [
+      "To Scratchpad",
+      "i3-msg move scratchpad"
+     ]
+    ]
+   },
+   {
+    "color": "purple",
+    "commands": [
+     [
+      "Full Screen",
+      "i3-msg fullscreen toggle"
+     ],
+     [
+      "Float",
+      "i3-msg floating toggle"
+     ],
+     [
+      "Split Right",
+      "i3-msg split h"
+     ],
+     [
+      "Split Below",
+      "i3-msg split v"
+     ],
+     [
+      "Tabs",
+      "i3-msg layout tabbed"
+     ],
+     [
+      "Stack",
+      "i3-msg layout stacking"
+     ],
+     [
+      "Tile",
+      "i3-msg layout toggle split"
+     ]
+    ]
+   },
+   {
+    "color": "amber",
+    "commands": [
+     [
+      "Close Window",
+      "i3-msg kill"
+     ],
+     [
+      "Reload i3",
+      "i3-msg reload"
+     ]
+    ]
+   }
+  ]
+ },
+ "mac": {
+  "apps": [],
+  "i3": []
+ }
+}

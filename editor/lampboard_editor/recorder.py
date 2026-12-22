@@ -19,6 +19,12 @@ _NAMED = {
     Qt.Key.Key_Super_L: "Super_L", Qt.Key.Key_Super_R: "Super_R",
 }  # fmt: skip
 
+LETTERS = {
+    "Control_L": "C", "Control_R": "C", "Alt_L": "M", "Alt_R": "M", "Meta_L": "M", "Meta_R": "M",
+    "Shift_L": "S", "Shift_R": "S", "Super_L": "s", "Super_R": "s",
+}  # fmt: skip
+"""How each modifier key is written in a combo."""
+
 
 def key_name(event: QKeyEvent, keyboard: Keyboard, mac: bool) -> str:
     """Return the key that was pressed, without Shift, or "" if it can't be named."""
@@ -50,7 +56,10 @@ def held_modifiers(event: QKeyEvent, mac: bool) -> frozenset[str]:
 
 
 class Recorder(QLineEdit):
-    """A field that shows a key sequence. While recording, every key goes into it, Tab and Escape included."""
+    """A field that shows a key sequence. While recording, every key goes into it, Tab and Escape included.
+
+    A combo can be pressed as usual, or one key at a time: a modifier that's pressed and let go waits for the next key.
+    """
 
     recorded = Signal(str)
     stopped = Signal()
@@ -60,21 +69,27 @@ class Recorder(QLineEdit):
         self._keyboard, self._mac = keyboard, mac
         self._combos: tuple[Combo, ...] = ()
         self._alone = ""  # a modifier that's down with nothing pressed since
+        self._waiting: tuple[str, ...] = ()  # modifiers that were pressed and let go, for the next key
         self.recording = False
         self.setReadOnly(True)
         self.setPlaceholderText("Pick a shortcut, or record your own")
 
     def start(self) -> None:
         """Begin a new recording."""
-        self.recording, self._combos, self._alone = True, (), ""
+        self.recording, self._combos, self._alone, self._waiting = True, (), "", ()
         self.setText("")
-        self.setPlaceholderText("Type the keys, as many in a row as you need")
+        self.setPlaceholderText("Press keys together, or one at a time")
         self.setFocus()
+        self.grabKeyboard()  # so the window manager can't act on a combo that's being recorded
 
     def stop(self) -> None:
         """Finish recording."""
         if self.recording:
             self.recording = False
+            self.releaseKeyboard()
+            waiting, self._waiting = self._waiting, ()
+            for name in waiting:  # no key came after them, so they're meant by themselves
+                self._add(Combo(frozenset(), name))
             self.stopped.emit()
 
     def event(self, event: QEvent) -> bool:
@@ -97,18 +112,29 @@ class Recorder(QLineEdit):
         name = key_name(event, self._keyboard, self._mac)
         if event.isAutoRepeat() or not name:
             return
-        combo = combo_from_press(name, held_modifiers(event, self._mac))
+        waiting = frozenset(LETTERS[each] for each in self._waiting)
+        combo = combo_from_press(name, held_modifiers(event, self._mac) | waiting)
         self._alone = name if combo is None else ""
         if combo:
+            self._waiting = ()
             self._add(combo)
 
     def _up(self, event: QKeyEvent) -> None:
         name = key_name(event, self._keyboard, self._mac)
         if name and name == self._alone and not event.isAutoRepeat():
-            self._add(Combo(frozenset(), name))
             self._alone = ""
+            if name in LETTERS:
+                self._waiting = tuple(dict.fromkeys((*self._waiting, name)))
+                self._show()
+            else:
+                self._add(Combo(frozenset(), name))
+
+    def _show(self) -> None:
+        letters = frozenset(LETTERS[each] for each in self._waiting)
+        ahead = [format_sequence((Combo(letters, "x"),)).removesuffix("x") + "\u2026"] if letters else []
+        self.setText(" ".join([format_sequence(self._combos), *ahead]).strip())
 
     def _add(self, combo: Combo) -> None:
         self._combos = (*self._combos, combo)
-        self.setText(format_sequence(self._combos))
-        self.recorded.emit(self.text())
+        self._show()
+        self.recorded.emit(format_sequence(self._combos))

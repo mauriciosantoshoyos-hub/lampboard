@@ -13,17 +13,20 @@ from .layout import Layout
 from .schema import Checker, Problem, check, in_order, join
 
 DEFAULT = "default"
+I3 = "i3"
+"""The Layer for the window manager. It isn't an app, so only a Show Layer Pad opens it."""
+
 MAX_VERSION = 2**31 - 1
 
 PRESS_TYPES = (
     "launch_app", "send_shortcut", "open_url", "open_file", "run_command",
-    "media_control", "lock_screen", "shut_down", "reboot", "nothing",
+    "media_control", "lock_screen", "shut_down", "reboot", "show_layer", "nothing",
 )  # fmt: skip
 FADER_TYPES = ("volume", "scroll", "nothing")
 
 FIELDS: Mapping[str, tuple[str, ...]] = {
     "launch_app": ("app",), "send_shortcut": ("name", "keys"), "open_url": ("url",), "open_file": ("path",),
-    "run_command": ("command",), "media_control": ("media",),
+    "run_command": ("name", "command"), "media_control": ("media",), "show_layer": ("layer",),
 }  # fmt: skip
 """The fields each Action Type has besides its type."""
 
@@ -40,6 +43,7 @@ class Action:
     path: str = ""
     command: str = ""
     media: str = ""
+    layer: str = ""
 
 
 @dataclass(frozen=True, slots=True)
@@ -53,7 +57,7 @@ class Mapping_:
 
 @dataclass(frozen=True, slots=True)
 class Layer:
-    """A set of Mappings. id is "default" or an App ID."""
+    """A set of Mappings. id is "default", an App ID or "i3"."""
 
     id: str
     mappings: tuple[Mapping_, ...] = ()
@@ -249,7 +253,9 @@ def _decode_layer(doc: Node) -> Layer:
 
 
 def _decode_action(doc: Node) -> Action:
-    return Action(*(text_of(doc, name) for name in ("type", "app", "keys", "name", "url", "path", "command", "media")))
+    return Action(
+        *(text_of(doc, name) for name in ("type", "app", "keys", "name", "url", "path", "command", "media", "layer"))
+    )
 
 
 def parse_settings(data: bytes, file: str, book: Rulebook) -> Settings | Rejected:
@@ -410,11 +416,11 @@ def _with_layer(config: Config, layer: Layer) -> Config:
     return replace(config, layers=tuple(layer if each.id == layer.id else each for each in config.layers))
 
 
-def with_layer(config: Config, app: str) -> Config:
-    """Return the Config with an empty App Layer added, unless the app has one."""
+def with_layer(config: Config, app: str, mappings: tuple[Mapping_, ...] = ()) -> Config:
+    """Return the Config with a Layer added, unless there's one already. mappings are the ones it starts with."""
     if any(each.id == app for each in config.layers):
         return config
-    return replace(config, layers=(*config.layers, Layer(app)))
+    return replace(config, layers=(*config.layers, Layer(app, mappings)))
 
 
 def without_layer(config: Config, app: str) -> Config:

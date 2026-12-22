@@ -17,6 +17,20 @@
    "xfce4-terminal.desktop",
    "xterm.desktop"
   ],
+  "editor": [
+   "emacs.desktop",
+   "code.desktop",
+   "codium.desktop",
+   "org.gnome.TextEditor.desktop",
+   "org.kde.kate.desktop",
+   "gvim.desktop"
+  ],
+  "graphics": [
+   "blender.desktop",
+   "gimp.desktop",
+   "org.inkscape.Inkscape.desktop",
+   "org.kde.krita.desktop"
+  ],
   "files": [
    "thunar.desktop",
    "org.gnome.Nautilus.desktop",
@@ -27,14 +41,6 @@
    "thunderbird.desktop",
    "org.gnome.Evolution.desktop",
    "org.gnome.Geary.desktop"
-  ],
-  "editor": [
-   "emacs.desktop",
-   "code.desktop",
-   "codium.desktop",
-   "org.gnome.TextEditor.desktop",
-   "org.kde.kate.desktop",
-   "gvim.desktop"
   ],
   "music": [
    "spotify.desktop",

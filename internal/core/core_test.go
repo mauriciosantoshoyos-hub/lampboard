@@ -621,6 +621,49 @@ func TestLayersAndColors(t *testing.T) {
 	}
 }
 
+func TestShowLayer(t *testing.T) {
+	const opener = `default|{"control":"pad-1-8","color":"white","action":{"type":"show_layer","layer":"i3"}}`
+	const space = `i3|{"control":"pad-2-1","color":"sky","action":{"type":"run_command","name":"Workspace 1","command":"i3-msg workspace number 1"}}`
+	r := newRig(t, false)
+	r.load(padApp, padEmacs, padCopy, emacsGit, opener, space)
+	r.do(Focus{Window: 1, App: "emacs.desktop"})
+	active := func(want config.LayerID, why string) {
+		t.Helper()
+		if got := r.s.activeLayer().ID; got != want {
+			t.Fatalf("%s: got %s, want %s", why, got, want)
+		}
+	}
+	r.press("pad-1-8")
+	active("i3", "a press opens it, whatever is in front")
+	if got := find[Start](r.press("pad-2-1")); len(got) != 1 || got[0].Action.Command != "i3-msg workspace number 1" {
+		t.Fatalf("its Pads work: %+v", got)
+	}
+	r.do(Focus{Window: 2, App: "other.desktop"}, Focus{Window: 1, App: "emacs.desktop"})
+	active("i3", "it stays when the window changes")
+	if got := sent(r.press("pad-8-1")); got != "M-w" {
+		t.Fatalf("the System Row is still for the app in front, got %q", got)
+	}
+	r.press("pad-1-8")
+	active("emacs.desktop", "the same Pad closes it")
+	r.press("side-1")
+	active(config.DefaultLayer, "Clip Stop")
+	r.press("pad-1-8")
+	active("i3", "from Clip Stop's Default Layer")
+	r.press("side-1")
+	active("emacs.desktop", "Clip Stop closes it")
+	r.press("side-1")
+	active(config.DefaultLayer, "and works as before")
+	r.press("side-1")
+
+	r.press("pad-1-8")
+	r.load(padEmacs, padCopy, emacsGit, opener)
+	active("emacs.desktop", "a Layer that's gone")
+	if r.s.Lights()["pad-1-8"].Color != "red" {
+		t.Fatal("its Pad turns red")
+	}
+	r.wantFail(r.press("pad-1-8"), "layer_not_found")
+}
+
 func TestPadStatePriority(t *testing.T) {
 	r := newRig(t, false)
 	r.load(padApp, sideOff)

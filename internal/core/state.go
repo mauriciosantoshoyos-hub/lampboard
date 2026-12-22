@@ -160,6 +160,7 @@ type State struct {
 	window      uint32
 	editorFocus bool
 	clipStop    bool
+	opened      config.LayerID // the Layer a Show Layer Pad opened, or ""
 	shift       bool
 	shown       layout.ControlID // the Fader Shift to Edit already opened in this hold
 	faders      map[layout.ControlID]fader
@@ -197,6 +198,9 @@ func (s State) activeLayer() config.Layer {
 	if s.mapping.on {
 		return s.mapping.layer
 	}
+	if l, ok := s.openedLayer(); ok && !s.editorFocus {
+		return l
+	}
 	if s.focus != "" && !s.clipStop && !s.editorFocus {
 		if l, ok := s.config.Layer(config.LayerID(s.focus)); ok {
 			return l
@@ -204,6 +208,15 @@ func (s State) activeLayer() config.Layer {
 	}
 	l, _ := s.config.Layer(config.DefaultLayer)
 	return l
+}
+
+// openedLayer returns the Layer that a Show Layer Pad opened. It stays, whatever
+// window is in front, until that Pad or Clip Stop is pressed.
+func (s State) openedLayer() (config.Layer, bool) {
+	if s.opened == "" {
+		return config.Layer{}, false
+	}
+	return s.config.Layer(s.opened)
 }
 
 // translationApp returns the app that Shortcuts are translated for.
@@ -266,6 +279,9 @@ func (s State) missing(a config.Action) bool {
 	switch a.Type {
 	case config.LaunchApp:
 		return s.world.Apps != nil && !s.world.Apps[a.App]
+	case config.ShowLayer:
+		_, ok := s.config.Layer(a.Layer)
+		return !ok
 	case config.SendShortcut:
 		combos, _ := keys.ParseSequence(s.env.Table, a.Keys)
 		imported := a.Name != "" && !s.env.Shortcuts[a.Name]

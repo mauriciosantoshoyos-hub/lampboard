@@ -43,6 +43,7 @@
         { "$ref": "#/$defs/lock_screen" },
         { "$ref": "#/$defs/shut_down" },
         { "$ref": "#/$defs/reboot" },
+        { "$ref": "#/$defs/show_layer" },
         { "$ref": "#/$defs/volume" },
         { "$ref": "#/$defs/scroll" },
         { "$ref": "#/$defs/nothing" }
@@ -85,7 +86,11 @@
     },
     "run_command": {
       "type": "object", "additionalProperties": false, "required": ["type", "command"],
-      "properties": { "type": { "const": "run_command" }, "command": { "type": "string", "minLength": 1, "x-maxBytes": 4096 } }
+      "properties": {
+        "type": { "const": "run_command" },
+        "command": { "type": "string", "minLength": 1, "x-maxBytes": 4096 },
+        "name": { "type": "string", "minLength": 1, "x-maxBytes": 512 }
+      }
     },
     "media_control": {
       "type": "object", "additionalProperties": false, "required": ["type", "media"],
@@ -94,6 +99,10 @@
     "lock_screen": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "lock_screen" } } },
     "shut_down": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "shut_down" } } },
     "reboot": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "reboot" } } },
+    "show_layer": {
+      "type": "object", "additionalProperties": false, "required": ["type", "layer"],
+      "properties": { "type": { "const": "show_layer" }, "layer": { "type": "string", "minLength": 1, "x-maxBytes": 256 } }
+    },
     "volume": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "volume" } } },
     "scroll": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "scroll" } } },
     "nothing": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "nothing" } } }

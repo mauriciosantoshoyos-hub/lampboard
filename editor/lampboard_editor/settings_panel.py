@@ -102,6 +102,8 @@ class SettingsPanel(QFrame):
     logs_wanted = Signal()
     export_wanted = Signal()
     import_wanted = Signal()
+    suggested_wanted = Signal()
+    pdf_wanted = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -325,6 +327,10 @@ class SettingsPanel(QFrame):
                 button("Import Profile\u2026", self.import_wanted.emit),
             )
         )
+        column.addWidget(row(button("Save Layout as PDF\u2026", self.pdf_wanted.emit)))
+        column.addWidget(words("One page per layer, to print and keep next to the controller.", "quiet"))
+        column.addWidget(row(button("Use Suggested Pads\u2026", self.suggested_wanted.emit)))
+        column.addWidget(words("Your apps by kind, with ready-made layers. It replaces your setup.", "quiet"))
         for title, path, folder in (
             ("Config folder", facts.config, facts.config),
             ("Socket", facts.socket, facts.socket.parent),

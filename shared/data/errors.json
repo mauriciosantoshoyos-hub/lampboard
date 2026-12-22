@@ -1,5 +1,6 @@
 {
  "app_not_found": "Couldn't find the app {app}",
+ "layer_not_found": "The layer this Pad shows doesn't exist any more",
  "file_not_found": "The file or folder for this Control doesn't exist",
  "key_not_on_keyboard": "This key isn't on your keyboard",
  "no_audio_output": "Didn't find an audio output to connect to",

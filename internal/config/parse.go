@@ -162,7 +162,7 @@ func ActionTypesFor(kind layout.Kind) []ActionType {
 	if kind == layout.Fader {
 		return []ActionType{Volume, Scroll, Nothing}
 	}
-	return []ActionType{LaunchApp, SendShortcut, OpenURL, OpenFile, RunCommand, MediaControl, LockScreen, ShutDown, Reboot, Nothing}
+	return []ActionType{LaunchApp, SendShortcut, OpenURL, OpenFile, RunCommand, MediaControl, LockScreen, ShutDown, Reboot, ShowLayer, Nothing}
 }
 
 func text(n jsondoc.Node, name string) string { v, _ := n.Get(name); return v.Text }
@@ -183,6 +183,7 @@ func decodeAction(n jsondoc.Node) Action {
 	return Action{
 		Type: ActionType(text(n, "type")), App: AppID(text(n, "app")), Keys: text(n, "keys"), Name: text(n, "name"),
 		URL: text(n, "url"), Path: text(n, "path"), Command: text(n, "command"), Media: text(n, "media"),
+		Layer: LayerID(text(n, "layer")),
 	}
 }
 

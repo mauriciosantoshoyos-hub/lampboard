@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
+import re
 from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from .keys import on_keyboard, parse_sequence
 from .layout import Control, Layout
-from .model import DEFAULT, Action, Config, Layer, Mapping_, Override, Translations
+from .model import DEFAULT, I3, Action, Config, Layer, Mapping_, Override, Translations
 
 PLAIN = "white"
 
@@ -92,8 +93,14 @@ _NAMES = {
 }  # fmt: skip
 
 
+_PREFIX = re.compile(r"^(i3|kitty|Blender|Emacs|Terminal): ")
+"""What a Shortcut's name starts with when only one program has it. A Pad on that program's Layer doesn't need it."""
+
+
 def app_name(app: str, world: World) -> str:
     """Return an app's name, or a readable form of its App ID if the Scan doesn't have it."""
+    if app == I3:
+        return I3
     known = (world.apps or {}).get(app)
     if known:
         return known
@@ -107,7 +114,7 @@ def label(action: Action, world: World) -> str:
         case "launch_app":
             return app_name(action.app, world)
         case "send_shortcut":
-            return action.name.removeprefix("i3: ") or action.keys
+            return _PREFIX.sub("", action.name) or action.keys
         case "open_url":
             return action.url.split("://", 1)[-1].removeprefix("www.").split("/", 1)[0].removeprefix("mailto:")
         case "open_file":
@@ -115,7 +122,11 @@ def label(action: Action, world: World) -> str:
         case "media_control":
             return _NAMES.get(action.media, action.media)
         case "run_command":
+            if action.name:
+                return action.name
             return "Mute" if "set-sink-mute" in action.command else _NAMES["run_command"]
+        case "show_layer":
+            return app_name(action.layer, world)
     return _NAMES.get(action.type, "")
 
 
@@ -138,7 +149,8 @@ def look(
     unavailable = action.type == "send_shortcut" and translate(action, app, overrides, built_in).unavailable
     if action.type == "nothing" or unavailable:
         return Look(words, "", inherited, unavailable=unavailable)
-    if is_missing(action, world):
+    no_layer = action.type == "show_layer" and all(each.id != action.layer for each in config.layers)
+    if no_layer or is_missing(action, world):
         return Look(words, "red", inherited, missing=True)
     fallback = PLAIN if source == DEFAULT else app_color(config, layout, source)
     return Look(words, mapping.color or fallback, inherited)

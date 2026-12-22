@@ -158,6 +158,47 @@ def test_layers(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, monkeypatch
     assert [layer.id for layer in window.draft.layers] == [DEFAULT]
 
 
+def test_ready_made_layers(
+    qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = open_window()
+    window.save()
+    asked: list[str] = []
+
+    def agree(self: Confirm) -> int:
+        asked.append(self.windowTitle())
+        return 1
+
+    monkeypatch.setattr(Confirm, "exec", agree)
+    window.use_suggested()
+    qtbot.waitUntil(lambda: len(window.saved.layers) > 1)
+    assert asked and [layer.id for layer in window.saved.layers] == [
+        DEFAULT, "firefox.desktop", "kitty.desktop", "emacs.desktop",
+    ]  # fmt: skip
+    assert list(tools.places.config.glob("*.bak")), "the old setup is backed up"
+    monkeypatch.setattr(window, "_has_i3", lambda: True)
+
+    def choose(self: AppPicker) -> int:
+        assert self.list.item(0).text() == "i3 (window manager)"
+        self.chosen = "i3"
+        return 1
+
+    monkeypatch.setattr(AppPicker, "exec", choose)
+    window.add_layer()
+    assert window.layer == "i3" and window.save()
+    tab = next(b for b in window.header.findChildren(QPushButton) if b.text() == "i3")
+    qtbot.waitUntil(lambda: tab.visibleRegion().boundingRect().height() >= tab.height() > 20)
+    base = window.saved.layer(DEFAULT)
+    assert base.find("pad-1-8") == Mapping_("pad-1-8", Action("show_layer", layer="i3"), "white")
+    window._switch_layer(DEFAULT)
+    window._select("pad-1-8")
+    assert window.panel.type_box.currentText() == "Show Layer"
+    path = tools.home / "layout.pdf"
+    assert window.write_pdf(path) == "Saved layout.pdf."
+    data = path.read_bytes()
+    assert data.startswith(b"%PDF") and data.count(b"/Type /Page\n") == 5
+
+
 def test_the_app_picker(qtbot: QtBot) -> None:
     picker = AppPicker([("a.desktop", "Ann"), ("b.desktop", "Bob")], {"lampboard-editor.desktop"}, scanned=True)
     qtbot.addWidget(picker)
@@ -209,10 +250,28 @@ def test_recording(qtbot: QtBot) -> None:
     qtbot.keyClick(field, Qt.Key.Key_Tab)
     qtbot.keyClick(field, Qt.Key.Key_Escape)
     qtbot.keyClick(field, Qt.Key.Key_Control)
-    assert field.text() == "C-x M-S-a r e Tab Escape Control_L"
+    assert field.text() == "C-x M-S-a r e Tab Escape C-\u2026"
     field.stop()
+    assert field.text() == "C-x M-S-a r e Tab Escape Control_L", "with no key after it, a modifier stands alone"
     qtbot.keyClick(field, Qt.Key.Key_Z)
     assert field.text().endswith("Control_L")
+
+
+def test_recording_one_key_at_a_time(qtbot: QtBot) -> None:
+    field = Recorder(Keyboard(), mac=False)
+    qtbot.addWidget(field)
+    field.show()
+    field.start()
+    heard: list[str] = []
+    field.recorded.connect(heard.append)
+    for key in (Qt.Key.Key_Super_L, Qt.Key.Key_Shift):
+        qtbot.keyClick(field, key)
+    assert field.text() == "S-s-\u2026" and not heard
+    qtbot.keyClick(field, Qt.Key.Key_Q)
+    assert field.text() == "S-s-q"
+    qtbot.keyClick(field, Qt.Key.Key_G)
+    field.stop()
+    assert heard == ["S-s-q", "S-s-q g"]
 
 
 def test_record_button(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:

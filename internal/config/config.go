@@ -15,7 +15,7 @@ const MaxVersion = 1<<31 - 1
 // AppID is a desktop ID on Linux, or a bundle ID on Mac.
 type AppID string
 
-// LayerID is "default" or an App ID.
+// LayerID is "default", an App ID, or "i3" for the window manager's own Layer.
 type LayerID string
 
 // DefaultLayer is the Layer that's always active underneath.
@@ -35,6 +35,7 @@ const (
 	LockScreen   ActionType = "lock_screen"
 	ShutDown     ActionType = "shut_down"
 	Reboot       ActionType = "reboot"
+	ShowLayer    ActionType = "show_layer"
 	Volume       ActionType = "volume"
 	Scroll       ActionType = "scroll"
 	Nothing      ActionType = "nothing"
@@ -45,11 +46,12 @@ type Action struct {
 	Type    ActionType
 	App     AppID
 	Keys    string // the stored combo or sequence
-	Name    string // the Shortcut's name, empty for a recorded one
+	Name    string // the Shortcut's name, empty for a recorded one, or what a command is called
 	URL     string
 	Path    string
 	Command string
 	Media   string
+	Layer   LayerID // the Layer to show
 }
 
 // Mapping links a Control to an Action. Color is empty when none was picked.

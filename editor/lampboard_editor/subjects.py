@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import replace
 
 from .data import Shared
@@ -65,7 +66,7 @@ def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str,
     if mapping is None:
         return ""
     if shown.missing:
-        what = "app" if mapping.action.type == "launch_app" else "shortcut or key"
+        what = {"launch_app": "app", "show_layer": "layer"}.get(mapping.action.type, "shortcut or key")
         lit = "so its Pad lights red. " if control.kind == "pad" else "so it can't run. "
         return f"Missing: this {what} wasn't found on this computer, {lit}Pick another, or scan again."
     if shown.inherited:
@@ -117,8 +118,10 @@ def subject_for(
     )
 
 
-def choices(shared: Shared, scan: ScanResult | None, keyboard: Keyboard, *, mac: bool) -> Choices:
-    """Return what the Mapping panel's drop-downs offer."""
+def choices(
+    shared: Shared, scan: ScanResult | None, keyboard: Keyboard, layers: Sequence[tuple[str, str]], *, mac: bool
+) -> Choices:
+    """Return what the Mapping panel's drop-downs offer. layers are the IDs and names a Show Layer Pad can open."""
     imported = [(s.name, s.keys) for s in scan.shortcuts if s.name not in shared.shortcuts] if scan else []
     apps = [(a.id, a.name if a.in_menus else f"{a.name} (not in menus)") for a in scan.apps] if scan else None
-    return Choices(apps, (*shared.shortcuts.items(), *imported), shared.layout.palette, keyboard, mac)
+    return Choices(apps, (*shared.shortcuts.items(), *imported), shared.layout.palette, keyboard, mac, layers)

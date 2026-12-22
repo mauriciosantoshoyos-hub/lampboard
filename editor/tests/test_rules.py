@@ -241,17 +241,44 @@ def test_typed_translations() -> None:
 def test_starter_mappings() -> None:
     installed = {"kitty.desktop", "firefox.desktop", "chromium.desktop", "emacs.desktop"}
     assert starter.pick_apps(SHARED.starters, installed) == (
-        "firefox.desktop", "kitty.desktop", "emacs.desktop", "chromium.desktop",
-    )  # fmt: skip
+        "firefox.desktop", "chromium.desktop", "kitty.desktop", "emacs.desktop",
+    ), "the same kind next to each other"  # fmt: skip
+    assert starter.pick_apps(SHARED.starters, installed, 3) == ("firefox.desktop", "kitty.desktop", "emacs.desktop")
     for system in ("linux", "mac"):
         shared = data.load(SHARED.folder, system)
         everything = {a for apps in shared.starters.values() for a in apps}
-        config = starter.starter_config(shared.layout, system, shared.shortcuts, shared.starters, everything)
+        config = starter.starter_config(shared, system, everything, i3=False)
         assert model.parse_config(model.config_bytes(config), "f", shared.book) == config
         base = config.layer(DEFAULT)
-        assert sum(m.action.type == "launch_app" for m in base.mappings) == 8
+        assert sum(m.action.type == "launch_app" for m in base.mappings) == min(len(everything), 16)
         mute = base.find("pad-8-7")
         assert mute and mute.action.type == ("run_command" if system == "linux" else "send_shortcut")
+
+
+def test_ready_made_layers() -> None:
+    known = {a for apps in SHARED.starters.values() for a in apps}
+    assert set(SHARED.ready.apps) <= known
+    for app in SHARED.ready.apps:
+        config = starter.starter_config(SHARED, "linux", {app}, i3=True)
+        assert model.parse_config(model.config_bytes(config), "f", SHARED.book) == config
+        assert [layer.id for layer in config.layers] == [DEFAULT, "i3", app]
+        world = World(apps={app: "X"}, builtin_shortcuts=SHARED.shortcuts, table=SHARED.keysyms)
+        for layer in config.layers:
+            for m in layer.mappings:
+                shown = look(
+                    config, SHARED.layout, layer.id, SHARED.layout.by_id[m.control], world, {}, SHARED.translations
+                )
+                assert shown.label and not shown.missing, m
+                if layer.id not in (DEFAULT, "i3"):
+                    assert not shown.unavailable, f"{m.action.name} can't be used in {app}"
+    base = config.layer(DEFAULT)
+    assert base.find("pad-1-8") == Mapping_("pad-1-8", Action("show_layer", layer="i3"), "white")
+    assert starter.add_layer(config, SHARED.ready, "i3") == config
+    gone = model.without_layer(config, "i3")
+    control = SHARED.layout.by_id["pad-1-8"]
+    assert look(gone, SHARED.layout, DEFAULT, control, World(), {}, {}).missing
+    assert starter.add_layer(gone, SHARED.ready, "i3").layer(DEFAULT) == base, "it keeps the Pad that's there"
+    assert starter.add_layer(gone, SHARED.ready, "other.desktop").layers[-1].mappings == ()
 
 
 def test_status_light() -> None:
