@@ -1,0 +1,7 @@
+{
+  "name": "Kate",
+  "kind": "editor",
+  "linux": {
+    "id": "org.kde.kate.desktop"
+  }
+}

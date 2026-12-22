@@ -1,0 +1,7 @@
+{
+  "name": "Ardour",
+  "kind": "music",
+  "linux": {
+    "id": "ardour.desktop"
+  }
+}

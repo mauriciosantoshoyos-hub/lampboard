@@ -1,0 +1,10 @@
+{
+  "name": "LibreOffice Calc",
+  "kind": "office",
+  "linux": {
+    "id": "libreoffice-calc.desktop",
+    "translations": {
+      "Redo": { "keys": "C-y" }
+    }
+  }
+}

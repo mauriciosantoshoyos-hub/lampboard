@@ -1,0 +1,7 @@
+{
+  "name": "Thunar",
+  "kind": "files",
+  "linux": {
+    "id": "thunar.desktop"
+  }
+}

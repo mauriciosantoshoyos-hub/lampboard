@@ -1,0 +1,12 @@
+{
+  "name": "iTerm2",
+  "kind": "terminal",
+  "mac": {
+    "id": "com.googlecode.iterm2",
+    "translations": {
+      "Undo": { "unavailable": true },
+      "Redo": { "unavailable": true },
+      "Cut": { "unavailable": true }
+    }
+  }
+}

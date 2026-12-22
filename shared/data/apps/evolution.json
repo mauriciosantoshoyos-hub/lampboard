@@ -1,0 +1,7 @@
+{
+  "name": "Evolution",
+  "kind": "mail",
+  "linux": {
+    "id": "org.gnome.Evolution.desktop"
+  }
+}

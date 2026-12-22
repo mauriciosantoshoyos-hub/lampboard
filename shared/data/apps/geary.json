@@ -1,0 +1,7 @@
+{
+  "name": "Geary",
+  "kind": "mail",
+  "linux": {
+    "id": "org.gnome.Geary.desktop"
+  }
+}

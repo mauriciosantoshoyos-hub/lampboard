@@ -1,0 +1,7 @@
+{
+  "name": "GNOME Text Editor",
+  "kind": "editor",
+  "linux": {
+    "id": "org.gnome.TextEditor.desktop"
+  }
+}

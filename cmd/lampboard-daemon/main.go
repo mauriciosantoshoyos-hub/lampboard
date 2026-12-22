@@ -100,11 +100,7 @@ func load(simulate, home string) (loaded, core.Env, error) {
 	if isMac {
 		system = "mac"
 	}
-	translations, err := config.LoadTranslations(shared.Files, system)
-	if err != nil {
-		return loaded{}, core.Env{}, err
-	}
-	names, err := config.LoadShortcutNames(shared.Files, system)
+	builtIn, err := config.LoadBuiltIn(shared.Files, system)
 	if err != nil {
 		return loaded{}, core.Env{}, err
 	}
@@ -116,7 +112,7 @@ func load(simulate, home string) (loaded, core.Env, error) {
 	if err != nil {
 		return loaded{}, core.Env{}, err
 	}
-	env := core.Env{Layout: rules.Layout, Table: rules.Table, Mac: isMac, Builtin: translations, Shortcuts: names, StartedBy: startedBy}
+	env := core.Env{Layout: rules.Layout, Table: rules.Table, Mac: isMac, Builtin: builtIn.Translations, Shortcuts: builtIn.Shortcuts, StartedBy: startedBy}
 	return loaded{rules, made}, env, nil
 }
 

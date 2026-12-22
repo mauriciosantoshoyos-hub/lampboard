@@ -10,7 +10,7 @@ from typing import TypeAlias
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QLineEdit, QPushButton
+from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton
 from pytestqt.qtbot import QtBot
 
 from lampboard_editor import model
@@ -345,6 +345,9 @@ def test_settings(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: To
     window.settings_button.click()
     panel = window.settings_panel
     panel.notice_box.click()
+    apps = next(b for b in panel.findChildren(QComboBox) if b.findData("emacs.desktop") >= 0)
+    apps.setCurrentIndex(apps.findData("emacs.desktop"))
+    qtbot.wait(1)  # the last app's fields are deleted once the event loop runs
     copy = next(f for f in panel.keys_grid.findChildren(QLineEdit) if f.accessibleName() == "Copy in this app")
     assert copy.text() == "M-w"
     copy.clear()

@@ -1,0 +1,120 @@
+{
+  "name": "Emacs",
+  "kind": "editor",
+  "linux": {
+    "id": "emacs.desktop",
+    "shortcuts": {
+      "Emacs: Run Command": "M-x",
+      "Emacs: Split Right": "C-x 3",
+      "Emacs: Split Below": "C-x 2",
+      "Emacs: Other Window": "C-x o",
+      "Emacs: Close Split": "C-x 0",
+      "Emacs: One Window": "C-x 1",
+      "Emacs: Switch Buffer": "C-x b",
+      "Emacs: List Buffers": "C-x C-b",
+      "Emacs: Kill Buffer": "C-x k",
+      "Emacs: Folder": "C-x d",
+      "Emacs: Comment": "M-semicolon",
+      "Emacs: Magit": "C-x g",
+      "Emacs: Start Macro": "F3",
+      "Emacs: Run Macro": "F4"
+    },
+    "translations": {
+      "Copy": { "keys": "M-w" },
+      "Cut": { "keys": "C-w" },
+      "Paste": { "keys": "C-y" },
+      "Undo": { "keys": "C-slash" },
+      "Save": { "keys": "C-x C-s" },
+      "Find": { "keys": "C-s" },
+      "Select All": { "keys": "C-x h" },
+      "Redo": { "unavailable": true },
+      "New Tab": { "unavailable": true },
+      "Close Tab": { "unavailable": true },
+      "Close Window": { "unavailable": true },
+      "Open": { "keys": "C-x C-f" },
+      "Find Next": { "keys": "C-s" },
+      "Replace": { "keys": "M-S-5" },
+      "Go to Top": { "keys": "M-S-comma" },
+      "Go to Bottom": { "keys": "M-S-period" },
+      "Page Up": { "keys": "M-v" },
+      "Page Down": { "keys": "C-v" },
+      "New Window": { "keys": "C-x 5 2" },
+      "Zoom In": { "keys": "C-x C-equal" },
+      "Zoom Out": { "keys": "C-x C-minus" },
+      "Reset Zoom": { "keys": "C-x C-0" },
+      "Escape": { "keys": "C-g" }
+    },
+    "layer": [
+      {
+        "color": "sky",
+        "shortcuts": [
+          "Emacs: Split Right",
+          "Emacs: Split Below",
+          "Emacs: Other Window",
+          "Emacs: Close Split",
+          "Emacs: One Window"
+        ]
+      },
+      {
+        "color": "green",
+        "shortcuts": [
+          "Open",
+          "Save",
+          "Emacs: Switch Buffer",
+          "Emacs: List Buffers",
+          "Emacs: Kill Buffer",
+          "Emacs: Folder"
+        ]
+      },
+      {
+        "color": "purple",
+        "shortcuts": [
+          "Emacs: Run Command",
+          "Find",
+          "Replace",
+          "Emacs: Comment",
+          "Emacs: Magit"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
+          "Emacs: Start Macro",
+          "Emacs: Run Macro",
+          "Zoom Out",
+          "Reset Zoom",
+          "Zoom In",
+          "Escape"
+        ]
+      }
+    ]
+  },
+  "mac": {
+    "id": "org.gnu.Emacs",
+    "translations": {
+      "Copy": { "keys": "M-w" },
+      "Cut": { "keys": "C-w" },
+      "Paste": { "keys": "C-y" },
+      "Undo": { "keys": "C-slash" },
+      "Save": { "keys": "C-x C-s" },
+      "Find": { "keys": "C-s" },
+      "Select All": { "keys": "C-x h" },
+      "Redo": { "unavailable": true },
+      "New Tab": { "unavailable": true },
+      "Close Tab": { "unavailable": true },
+      "Close Window": { "unavailable": true },
+      "Open": { "keys": "C-x C-f" },
+      "Find Next": { "keys": "C-s" },
+      "Replace": { "keys": "M-S-5" },
+      "Go to Top": { "keys": "M-S-comma" },
+      "Go to Bottom": { "keys": "M-S-period" },
+      "Page Up": { "keys": "M-v" },
+      "Page Down": { "keys": "C-v" },
+      "New Window": { "keys": "C-x 5 2" },
+      "Zoom In": { "keys": "C-x C-equal" },
+      "Zoom Out": { "keys": "C-x C-minus" },
+      "Reset Zoom": { "keys": "C-x C-0" },
+      "Escape": { "keys": "C-g" }
+    }
+  }
+}

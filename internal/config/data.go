@@ -1,7 +1,6 @@
 package config
 
 import (
-	"encoding/json"
 	"fmt"
 	"io/fs"
 
@@ -37,35 +36,59 @@ func LoadRules(files fs.FS, controller string) (Rules, error) {
 	return rules, nil
 }
 
-// LoadTranslations reads the built-in Translations for one OS ("linux" or "mac").
-func LoadTranslations(files fs.FS, os string) (Translations, error) {
-	data, err := fs.ReadFile(files, "data/translations.json")
+// BuiltIn is what Lampboard knows about shortcuts on one OS.
+type BuiltIn struct {
+	Shortcuts    map[string]bool // the names of the built-in Shortcuts
+	Translations Translations
+}
+
+// LoadBuiltIn reads the everyday Shortcuts for one OS ("linux" or "mac"), and
+// what every file in data/apps adds to them. There's one file per app.
+func LoadBuiltIn(files fs.FS, os string) (BuiltIn, error) {
+	out := BuiltIn{Shortcuts: map[string]bool{}, Translations: Translations{}}
+	common, err := loadDoc(files, "data/shortcuts-"+os+".json")
 	if err != nil {
-		return nil, fmt.Errorf("read translations: %w", err)
+		return BuiltIn{}, err
+	}
+	addNames(out.Shortcuts, common)
+	names, err := fs.Glob(files, "data/apps/*.json")
+	if err != nil {
+		return BuiltIn{}, fmt.Errorf("list apps: %w", err)
+	}
+	for _, name := range names {
+		app, err := loadDoc(files, name)
+		if err != nil {
+			return BuiltIn{}, err
+		}
+		mine, ok := app.Get(os)
+		if !ok {
+			continue
+		}
+		own, _ := mine.Get("shortcuts")
+		addNames(out.Shortcuts, own)
+		if translations, ok := mine.Get("translations"); ok {
+			out.Translations[AppID(text(mine, "id"))] = decodeOverrides(translations)
+		}
+	}
+	return out, nil
+}
+
+func loadDoc(files fs.FS, name string) (jsondoc.Node, error) {
+	data, err := fs.ReadFile(files, name)
+	if err != nil {
+		return jsondoc.Node{}, fmt.Errorf("read %s: %w", name, err)
 	}
 	doc, err := jsondoc.Parse(data)
 	if err != nil {
-		return nil, fmt.Errorf("parse translations: %w", err)
+		return jsondoc.Node{}, fmt.Errorf("parse %s: %w", name, err)
 	}
-	mine, _ := doc.Get(os)
-	return decodeTranslations(mine), nil
+	return doc, nil
 }
 
-// LoadShortcutNames returns the names of the built-in Shortcuts for one OS.
-func LoadShortcutNames(files fs.FS, os string) (map[string]bool, error) {
-	data, err := fs.ReadFile(files, "data/shortcuts-"+os+".json")
-	if err != nil {
-		return nil, fmt.Errorf("read shortcuts: %w", err)
+func addNames(names map[string]bool, shortcuts jsondoc.Node) {
+	for _, s := range shortcuts.Fields {
+		names[s.Name] = true
 	}
-	var shortcuts map[string]string
-	if err := json.Unmarshal(data, &shortcuts); err != nil {
-		return nil, fmt.Errorf("parse shortcuts: %w", err)
-	}
-	names := map[string]bool{}
-	for name := range shortcuts {
-		names[name] = true
-	}
-	return names, nil
 }
 
 // ParseScanNames returns the Shortcut names listed in scan.json. ok is false if

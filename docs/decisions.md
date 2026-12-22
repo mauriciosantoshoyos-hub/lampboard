@@ -12,7 +12,9 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 
 - **A new Action, Show Layer,** opens a layer until its Pad or Clip Stop is pressed. i3 needs it: it's never the app in front, so its layer, `i3`, can't open by itself.
 - **Run Command can have a `name`,** which is what the Pad shows. i3's Pads run `i3-msg`, so they don't depend on your own key bindings.
-- **Starter Mappings** keep apps of the same kind together and can use two rows. Browsers, kitty, Alacritty, Emacs, Blender and i3 get ready-made layers from `shared/data/starter-layers.json`. Use Suggested Pads in Settings puts them in place of a setup that's already there.
+- **Starter Mappings** keep apps of the same kind together and can use two rows. Browsers, kitty, Alacritty, Emacs, Blender and i3 get ready-made layers. Use Suggested Pads in Settings puts them in place of a setup that's already there.
+- **Every app has its own file** in `shared/data/apps`, with its kind, shortcuts, translations and ready-made Pads. The spec has one `starter-apps.json` and one `translations.json` for all of them. A file only uses the everyday shortcuts and its own, so it can be changed without looking at any other. For the same reason there's no order of preference to keep up: in each kind, apps with ready-made Pads come first, then by name.
+- **LibreOffice** can get Pads that launch it too, as the kind `office`.
 - **Record takes over the keyboard,** so i3 can't act on a combo that's being recorded. A combo can also be pressed one key at a time. Because of that, a modifier on its own is only recorded once Done is pressed.
 - **Save Layout as PDF** is new, in Settings.
 - **The Layer tabs have their own row,** and scroll when there are many.

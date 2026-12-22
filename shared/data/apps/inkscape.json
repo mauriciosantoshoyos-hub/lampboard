@@ -1,0 +1,7 @@
+{
+  "name": "Inkscape",
+  "kind": "graphics",
+  "linux": {
+    "id": "org.inkscape.Inkscape.desktop"
+  }
+}

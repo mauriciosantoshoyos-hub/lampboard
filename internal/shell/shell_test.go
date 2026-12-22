@@ -51,18 +51,14 @@ func newRig(t *testing.T, configText, settingsText string) *rig {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tr, err := config.LoadTranslations(shared.Files, "linux")
-	if err != nil {
-		t.Fatal(err)
-	}
-	names, err := config.LoadShortcutNames(shared.Files, "linux")
+	builtIn, err := config.LoadBuiltIn(shared.Files, "linux")
 	if err != nil {
 		t.Fatal(err)
 	}
 	f := newFake()
 	r := &rig{t: t, fake: f, done: make(chan error, 1), Daemon: New(Options{
 		Paths: p, Rules: rules, Platform: f, Home: dir, Clean: true,
-		Env: core.Env{Layout: rules.Layout, Table: rules.Table, Builtin: tr, Shortcuts: names, StartedBy: "none"},
+		Env: core.Env{Layout: rules.Layout, Table: rules.Table, Builtin: builtIn.Translations, Shortcuts: builtIn.Shortcuts, StartedBy: "none"},
 	})}
 	r.save("apc-mini-mk2.json", configText)
 	r.save("settings.json", settingsText)

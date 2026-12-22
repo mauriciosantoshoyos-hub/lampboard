@@ -1,0 +1,10 @@
+{
+  "name": "Spotify",
+  "kind": "music",
+  "linux": {
+    "id": "spotify.desktop"
+  },
+  "mac": {
+    "id": "com.spotify.client"
+  }
+}

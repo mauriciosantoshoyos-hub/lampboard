@@ -1,0 +1,10 @@
+{
+  "name": "VS Code",
+  "kind": "editor",
+  "linux": {
+    "id": "code.desktop"
+  },
+  "mac": {
+    "id": "com.microsoft.VSCode"
+  }
+}

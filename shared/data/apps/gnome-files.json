@@ -1,0 +1,7 @@
+{
+  "name": "GNOME Files",
+  "kind": "files",
+  "linux": {
+    "id": "org.gnome.Nautilus.desktop"
+  }
+}

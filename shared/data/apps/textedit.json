@@ -1,0 +1,7 @@
+{
+  "name": "TextEdit",
+  "kind": "editor",
+  "mac": {
+    "id": "com.apple.TextEdit"
+  }
+}

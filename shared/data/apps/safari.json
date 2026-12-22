@@ -1,0 +1,7 @@
+{
+  "name": "Safari",
+  "kind": "browser",
+  "mac": {
+    "id": "com.apple.Safari"
+  }
+}

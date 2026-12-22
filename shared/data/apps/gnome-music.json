@@ -1,0 +1,7 @@
+{
+  "name": "GNOME Music",
+  "kind": "music",
+  "linux": {
+    "id": "org.gnome.Music.desktop"
+  }
+}

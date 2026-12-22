@@ -1,0 +1,7 @@
+{
+  "name": "VLC",
+  "kind": "music",
+  "linux": {
+    "id": "vlc.desktop"
+  }
+}

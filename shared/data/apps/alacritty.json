@@ -1,0 +1,39 @@
+{
+  "name": "Alacritty",
+  "kind": "terminal",
+  "linux": {
+    "id": "Alacritty.desktop",
+    "translations": {
+      "Copy": { "keys": "C-S-c" },
+      "Paste": { "keys": "C-S-v" },
+      "Cut": { "unavailable": true },
+      "Undo": { "unavailable": true },
+      "Redo": { "unavailable": true },
+      "Select All": { "unavailable": true },
+      "Save": { "unavailable": true },
+      "New Tab": { "unavailable": true },
+      "Close Tab": { "unavailable": true },
+      "Find": { "keys": "C-S-f" }
+    },
+    "layer": [
+      {
+        "color": "purple",
+        "shortcuts": [
+          "Zoom Out",
+          "Reset Zoom",
+          "Zoom In",
+          "Find"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
+          "Terminal: Interrupt",
+          "Terminal: Clear",
+          "Terminal: Search History",
+          "Terminal: Exit"
+        ]
+      }
+    ]
+  }
+}

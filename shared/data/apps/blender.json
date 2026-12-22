@@ -1,0 +1,97 @@
+{
+  "name": "Blender",
+  "kind": "graphics",
+  "linux": {
+    "id": "blender.desktop",
+    "shortcuts": {
+      "Blender: Move": "g",
+      "Blender: Rotate": "r",
+      "Blender: Scale": "s",
+      "Blender: Extrude": "e",
+      "Blender: Inset": "i",
+      "Blender: Bevel": "C-b",
+      "Blender: Loop Cut": "C-r",
+      "Blender: Knife": "k",
+      "Blender: Edit Mode": "Tab",
+      "Blender: Vertices": "1",
+      "Blender: Edges": "2",
+      "Blender: Faces": "3",
+      "Blender: Add": "S-a",
+      "Blender: Duplicate": "S-d",
+      "Blender: Delete": "x",
+      "Blender: Hide": "h",
+      "Blender: Shading": "z",
+      "Blender: X-Ray": "M-z",
+      "Blender: View Menu": "grave",
+      "Blender: View All": "Home",
+      "Blender: Local View": "slash",
+      "Blender: Sidebar": "n",
+      "Blender: Toolbar": "t",
+      "Blender: Maximize": "C-space",
+      "Blender: Play": "space",
+      "Blender: Keyframe": "i",
+      "Blender: Render": "F12",
+      "Blender: Search": "F3",
+      "Blender: Repeat Last": "S-r",
+      "Blender: Favorites": "q"
+    },
+    "translations": {
+      "Select All": { "keys": "a" },
+      "Cut": { "unavailable": true },
+      "New Tab": { "unavailable": true },
+      "Close Tab": { "unavailable": true }
+    },
+    "layer": [
+      {
+        "color": "sky",
+        "shortcuts": [
+          "Blender: Move",
+          "Blender: Rotate",
+          "Blender: Scale",
+          "Blender: Extrude",
+          "Blender: Inset",
+          "Blender: Bevel",
+          "Blender: Loop Cut",
+          "Blender: Knife"
+        ]
+      },
+      {
+        "color": "green",
+        "shortcuts": [
+          "Blender: Edit Mode",
+          "Blender: Vertices",
+          "Blender: Edges",
+          "Blender: Faces",
+          "Blender: Add",
+          "Blender: Duplicate",
+          "Blender: Delete",
+          "Blender: Hide"
+        ]
+      },
+      {
+        "color": "purple",
+        "shortcuts": [
+          "Blender: Shading",
+          "Blender: X-Ray",
+          "Blender: View Menu",
+          "Blender: View All",
+          "Blender: Local View",
+          "Blender: Sidebar",
+          "Blender: Toolbar",
+          "Blender: Maximize"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
+          "Blender: Play",
+          "Blender: Keyframe",
+          "Blender: Render",
+          "Blender: Search",
+          "Blender: Repeat Last",
+          "Blender: Favorites"
+        ]
+      }
+    ]
+  }
+}

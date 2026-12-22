@@ -1,0 +1,19 @@
+{
+  "name": "xterm",
+  "kind": "terminal",
+  "linux": {
+    "id": "xterm.desktop",
+    "translations": {
+      "Copy": { "unavailable": true },
+      "Paste": { "keys": "S-Insert" },
+      "Cut": { "unavailable": true },
+      "Undo": { "unavailable": true },
+      "Redo": { "unavailable": true },
+      "Select All": { "unavailable": true },
+      "Save": { "unavailable": true },
+      "New Tab": { "unavailable": true },
+      "Close Tab": { "unavailable": true },
+      "Find": { "unavailable": true }
+    }
+  }
+}

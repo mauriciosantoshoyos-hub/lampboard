@@ -96,7 +96,8 @@ Google Drive doesn't keep the mark that makes a script runnable. After downloadi
 | `internal/core` | every rule of the Daemon, as one pure function over a State |
 | `internal/shell`, `internal/platform` | the outer layer, and each system's code |
 | `editor/` | the Editor |
-| `shared/` | schemas, layout, shortcuts and translations, used by both programs |
+| `shared/` | schemas, layout and everyday shortcuts, used by both programs |
+| `shared/data/apps/` | one file for each app Lampboard knows. [How to add one](shared/data/apps/README.md) |
 | `packaging/` | Guix, Linux and Mac packaging |
 
 License: MIT.

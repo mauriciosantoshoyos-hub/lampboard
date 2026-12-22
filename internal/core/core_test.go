@@ -37,12 +37,10 @@ func newRig(t *testing.T, mac bool) *rig {
 	rules, err := config.LoadRules(shared.Files, "apc-mini-mk2")
 	must(t, 0, err)
 	os := map[bool]string{false: "linux", true: "mac"}[mac]
-	tr, err := config.LoadTranslations(shared.Files, os)
-	must(t, 0, err)
-	names, err := config.LoadShortcutNames(shared.Files, os)
+	builtIn, err := config.LoadBuiltIn(shared.Files, os)
 	must(t, 0, err)
 	r := &rig{t: t, rules: rules, now: time.Hour}
-	r.s = New(Env{Layout: rules.Layout, Table: rules.Table, Mac: mac, Builtin: tr, Shortcuts: names, StartedBy: "none"})
+	r.s = New(Env{Layout: rules.Layout, Table: rules.Table, Mac: mac, Builtin: builtIn.Translations, Shortcuts: builtIn.Shortcuts, StartedBy: "none"})
 	r.do(Controller{Connected: true, Matches: 1})
 	return r
 }

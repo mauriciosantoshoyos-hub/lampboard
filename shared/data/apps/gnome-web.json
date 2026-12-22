@@ -1,0 +1,7 @@
+{
+  "name": "GNOME Web",
+  "kind": "browser",
+  "linux": {
+    "id": "org.gnome.Epiphany.desktop"
+  }
+}

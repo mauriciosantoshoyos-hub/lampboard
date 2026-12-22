@@ -1,0 +1,76 @@
+{
+  "name": "i3",
+  "kind": "window_manager",
+  "linux": {
+    "id": "i3",
+    "layer": [
+      {
+        "color": "sky",
+        "commands": {
+          "Workspace 1": "i3-msg workspace number 1",
+          "Workspace 2": "i3-msg workspace number 2",
+          "Workspace 3": "i3-msg workspace number 3",
+          "Workspace 4": "i3-msg workspace number 4",
+          "Workspace 5": "i3-msg workspace number 5",
+          "Workspace 6": "i3-msg workspace number 6",
+          "Workspace 7": "i3-msg workspace number 7",
+          "Workspace 8": "i3-msg workspace number 8"
+        }
+      },
+      {
+        "color": "blue",
+        "commands": {
+          "Move to 1": "i3-msg move container to workspace number 1",
+          "Move to 2": "i3-msg move container to workspace number 2",
+          "Move to 3": "i3-msg move container to workspace number 3",
+          "Move to 4": "i3-msg move container to workspace number 4",
+          "Move to 5": "i3-msg move container to workspace number 5",
+          "Move to 6": "i3-msg move container to workspace number 6",
+          "Move to 7": "i3-msg move container to workspace number 7",
+          "Move to 8": "i3-msg move container to workspace number 8"
+        }
+      },
+      {
+        "color": "green",
+        "commands": {
+          "Focus Left": "i3-msg focus left",
+          "Focus Down": "i3-msg focus down",
+          "Focus Up": "i3-msg focus up",
+          "Focus Right": "i3-msg focus right",
+          "Last Space": "i3-msg workspace back_and_forth",
+          "Next Space": "i3-msg workspace next",
+          "Show Scratchpad": "i3-msg scratchpad show"
+        }
+      },
+      {
+        "color": "yellow",
+        "commands": {
+          "Move Left": "i3-msg move left",
+          "Move Down": "i3-msg move down",
+          "Move Up": "i3-msg move up",
+          "Move Right": "i3-msg move right",
+          "To Scratchpad": "i3-msg move scratchpad"
+        }
+      },
+      {
+        "color": "purple",
+        "commands": {
+          "Full Screen": "i3-msg fullscreen toggle",
+          "Float": "i3-msg floating toggle",
+          "Split Right": "i3-msg split h",
+          "Split Below": "i3-msg split v",
+          "Tabs": "i3-msg layout tabbed",
+          "Stack": "i3-msg layout stacking",
+          "Tile": "i3-msg layout toggle split"
+        }
+      },
+      {
+        "color": "amber",
+        "commands": {
+          "Close Window": "i3-msg kill",
+          "Reload i3": "i3-msg reload"
+        }
+      }
+    ]
+  }
+}

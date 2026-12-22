@@ -1,0 +1,7 @@
+{
+  "name": "Arc",
+  "kind": "browser",
+  "mac": {
+    "id": "company.thebrowser.Browser"
+  }
+}

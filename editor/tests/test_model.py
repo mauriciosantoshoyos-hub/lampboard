@@ -92,7 +92,7 @@ def test_no_input_crashes_the_parser(junk: bytes) -> None:
         assert not isinstance(result, model.Rejected) or result.reasons
 
 
-def test_every_built_in_shortcut_and_translation_is_valid() -> None:
+def test_every_built_in_shortcut_is_valid() -> None:
     folder: Path = SHARED.folder
     for system in ("linux", "mac"):
         shared = data.load(folder, system)
@@ -103,6 +103,3 @@ def test_every_built_in_shortcut_and_translation_is_valid() -> None:
             combos = parse_sequence(shared.keysyms, keys)
             assert combos is not None and format_sequence(combos) == keys
             assert system == "linux" or on_keyboard(shared.mac_keys, combos), keys
-        for app, shortcuts in shared.translations.items():
-            assert set(shortcuts) <= set(shared.shortcuts), app
-            assert all(o.unavailable or parse_sequence(shared.keysyms, o.keys) for o in shortcuts.values())

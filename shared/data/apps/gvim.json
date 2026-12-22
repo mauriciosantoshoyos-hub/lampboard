@@ -1,0 +1,7 @@
+{
+  "name": "gVim",
+  "kind": "editor",
+  "linux": {
+    "id": "gvim.desktop"
+  }
+}

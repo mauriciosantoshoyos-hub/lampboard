@@ -1,0 +1,7 @@
+{
+  "name": "mpv",
+  "kind": "music",
+  "linux": {
+    "id": "mpv.desktop"
+  }
+}

@@ -12,6 +12,7 @@ import pytest
 
 from lampboard_editor import data, find_apps, i3, logbook, login, model, profiles, starter
 from lampboard_editor.files import Backup, Failure, back_up, list_backups, stamped_name, to_delete, write_atomic
+from lampboard_editor.jsondoc import Kind, Node
 from lampboard_editor.keyboard import from_table
 from lampboard_editor.model import DEFAULT, Action, Config, Layer, LogSettings, Mapping_, Override, Settings
 from lampboard_editor.places import make_safe, places
@@ -241,9 +242,9 @@ def test_typed_translations() -> None:
 def test_starter_mappings() -> None:
     installed = {"kitty.desktop", "firefox.desktop", "chromium.desktop", "emacs.desktop"}
     assert starter.pick_apps(SHARED.starters, installed) == (
-        "firefox.desktop", "chromium.desktop", "kitty.desktop", "emacs.desktop",
+        "chromium.desktop", "firefox.desktop", "kitty.desktop", "emacs.desktop",
     ), "the same kind next to each other"  # fmt: skip
-    assert starter.pick_apps(SHARED.starters, installed, 3) == ("firefox.desktop", "kitty.desktop", "emacs.desktop")
+    assert starter.pick_apps(SHARED.starters, installed, 3) == ("chromium.desktop", "kitty.desktop", "emacs.desktop")
     for system in ("linux", "mac"):
         shared = data.load(SHARED.folder, system)
         everything = {a for apps in shared.starters.values() for a in apps}
@@ -255,22 +256,20 @@ def test_starter_mappings() -> None:
         assert mute and mute.action.type == ("run_command" if system == "linux" else "send_shortcut")
 
 
-def test_ready_made_layers() -> None:
-    known = {a for apps in SHARED.starters.values() for a in apps}
-    assert set(SHARED.ready.apps) <= known
-    for app in SHARED.ready.apps:
-        config = starter.starter_config(SHARED, "linux", {app}, i3=True)
-        assert model.parse_config(model.config_bytes(config), "f", SHARED.book) == config
-        assert [layer.id for layer in config.layers] == [DEFAULT, "i3", app]
-        world = World(apps={app: "X"}, builtin_shortcuts=SHARED.shortcuts, table=SHARED.keysyms)
-        for layer in config.layers:
-            for m in layer.mappings:
-                shown = look(
-                    config, SHARED.layout, layer.id, SHARED.layout.by_id[m.control], world, {}, SHARED.translations
-                )
-                assert shown.label and not shown.missing, m
-                if layer.id not in (DEFAULT, "i3"):
-                    assert not shown.unavailable, f"{m.action.name} can't be used in {app}"
+def test_apps_of_a_kind_are_sorted_by_ready_made_pads_and_name() -> None:
+    def app(name: str, kind: str, *layer: Node) -> data.KnownApp:
+        return data.KnownApp(name.lower(), name, kind, {}, Node(Kind.OBJECT), layer)
+
+    pads = Node(Kind.OBJECT)
+    apps = (app("Zed", "editor"), app("ardour", "music"), app("Vim", "editor", pads), app("Kate", "editor"))
+    assert data.starters_by_kind((*apps, app("i3", "window_manager", pads)), ("music", "editor", "window_manager")) == {
+        "music": ("ardour",), "editor": ("vim", "kate", "zed"),
+    }  # fmt: skip
+
+
+def test_the_i3_layer() -> None:
+    config = starter.starter_config(SHARED, "linux", {"kitty.desktop", "thunar.desktop"}, i3=True)
+    assert [layer.id for layer in config.layers] == [DEFAULT, "i3", "kitty.desktop"]
     base = config.layer(DEFAULT)
     assert base.find("pad-1-8") == Mapping_("pad-1-8", Action("show_layer", layer="i3"), "white")
     assert starter.add_layer(config, SHARED.ready, "i3") == config

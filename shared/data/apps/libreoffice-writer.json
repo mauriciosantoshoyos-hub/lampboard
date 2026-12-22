@@ -1,0 +1,10 @@
+{
+  "name": "LibreOffice Writer",
+  "kind": "office",
+  "linux": {
+    "id": "libreoffice-writer.desktop",
+    "translations": {
+      "Redo": { "keys": "C-y" }
+    }
+  }
+}

@@ -1,0 +1,78 @@
+{
+  "name": "kitty",
+  "kind": "terminal",
+  "linux": {
+    "id": "kitty.desktop",
+    "shortcuts": {
+      "kitty: Next Pane": "C-S-bracketright",
+      "kitty: Previous Pane": "C-S-bracketleft",
+      "kitty: Close Pane": "C-S-w",
+      "kitty: Next Layout": "C-S-l",
+      "kitty: Scrollback": "C-S-h"
+    },
+    "translations": {
+      "Copy": { "keys": "C-S-c" },
+      "Paste": { "keys": "C-S-v" },
+      "Cut": { "unavailable": true },
+      "Undo": { "unavailable": true },
+      "Redo": { "unavailable": true },
+      "Select All": { "unavailable": true },
+      "Save": { "unavailable": true },
+      "New Tab": { "keys": "C-S-t" },
+      "Close Tab": { "keys": "C-S-q" },
+      "New Window": { "keys": "C-S-Return" },
+      "Next Tab": { "keys": "C-S-Right" },
+      "Previous Tab": { "keys": "C-S-Left" },
+      "Zoom In": { "keys": "C-S-equal" },
+      "Zoom Out": { "keys": "C-S-minus" },
+      "Reset Zoom": { "keys": "C-S-BackSpace" }
+    },
+    "layer": [
+      {
+        "color": "sky",
+        "shortcuts": [
+          "New Tab",
+          "Close Tab",
+          "Previous Tab",
+          "Next Tab"
+        ]
+      },
+      {
+        "color": "green",
+        "shortcuts": [
+          "New Window",
+          "kitty: Close Pane",
+          "kitty: Previous Pane",
+          "kitty: Next Pane",
+          "kitty: Next Layout",
+          "kitty: Scrollback"
+        ]
+      },
+      {
+        "color": "purple",
+        "shortcuts": [
+          "Zoom Out",
+          "Reset Zoom",
+          "Zoom In"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
+          "Terminal: Interrupt",
+          "Terminal: Clear",
+          "Terminal: Search History",
+          "Terminal: Exit"
+        ]
+      }
+    ]
+  },
+  "mac": {
+    "id": "net.kovidgoyal.kitty",
+    "translations": {
+      "Undo": { "unavailable": true },
+      "Redo": { "unavailable": true },
+      "Cut": { "unavailable": true }
+    }
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Outlook",
+  "kind": "mail",
+  "mac": {
+    "id": "com.microsoft.Outlook"
+  }
+}

@@ -6,5 +6,5 @@ import "embed"
 
 // Files holds schema/ and data/.
 //
-//go:embed schema/*.json data/*.json data/layouts/*.json
+//go:embed schema/*.json data/*.json data/apps/*.json data/layouts/*.json
 var Files embed.FS

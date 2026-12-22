@@ -1,0 +1,7 @@
+{
+  "name": "Krita",
+  "kind": "graphics",
+  "linux": {
+    "id": "org.kde.krita.desktop"
+  }
+}

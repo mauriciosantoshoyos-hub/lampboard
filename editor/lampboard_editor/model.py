@@ -296,17 +296,18 @@ def _decode_log(doc: Node) -> LogSettings:
 
 def decode_translations(doc: Node) -> Translations:
     """Turn a checked translations block into Translations."""
+    return {app: decode_overrides(shortcuts) for app, shortcuts in doc.fields}
+
+
+def decode_overrides(doc: Node) -> Mapping[str, Override]:
+    """Turn one app's checked translations into Overrides, by Shortcut name."""
 
     def flag(node: Node, name: str) -> bool:
         value = node.get(name)
         return value.truth if value else False
 
     return {
-        app: {
-            name: Override(text_of(o, "keys"), flag(o, "unavailable"), flag(o, "use_default"))
-            for name, o in shortcuts.fields
-        }
-        for app, shortcuts in doc.fields
+        name: Override(text_of(o, "keys"), flag(o, "unavailable"), flag(o, "use_default")) for name, o in doc.fields
     }
 
 

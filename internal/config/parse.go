@@ -255,13 +255,17 @@ func decodeLog(n jsondoc.Node) LogSettings {
 func decodeTranslations(n jsondoc.Node) Translations {
 	out := Translations{}
 	for _, app := range n.Fields {
-		shortcuts := map[string]Override{}
-		for _, s := range app.Value.Fields {
-			unavailable, _ := s.Value.Get("unavailable")
-			useDefault, _ := s.Value.Get("use_default")
-			shortcuts[s.Name] = Override{Keys: text(s.Value, "keys"), Unavailable: unavailable.Truth, UseDefault: useDefault.Truth}
-		}
-		out[AppID(app.Name)] = shortcuts
+		out[AppID(app.Name)] = decodeOverrides(app.Value)
+	}
+	return out
+}
+
+func decodeOverrides(n jsondoc.Node) map[string]Override {
+	out := map[string]Override{}
+	for _, s := range n.Fields {
+		unavailable, _ := s.Value.Get("unavailable")
+		useDefault, _ := s.Value.Get("use_default")
+		out[s.Name] = Override{Keys: text(s.Value, "keys"), Unavailable: unavailable.Truth, UseDefault: useDefault.Truth}
 	}
 	return out
 }

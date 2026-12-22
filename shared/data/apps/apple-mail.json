@@ -1,0 +1,7 @@
+{
+  "name": "Mail",
+  "kind": "mail",
+  "mac": {
+    "id": "com.apple.mail"
+  }
+}

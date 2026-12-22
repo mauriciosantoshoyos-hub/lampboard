@@ -1,0 +1,62 @@
+# Apps
+
+Every app Lampboard knows has its own file here. To add one, copy a file that's close to it, change it, and check it:
+
+    cd editor && python3 -m pytest tests/test_apps.py
+
+No other file has to change. Good ones to copy:
+
+- [thunar.json](thunar.json): just a pad that launches the app
+- [gimp.json](gimp.json): also changes the keys of an everyday shortcut
+- [blender.json](blender.json): has shortcuts and pads of its own
+- [kitty.json](kitty.json): is on both Linux and Mac
+- [i3.json](i3.json): has pads that run commands
+
+## A small example
+
+```json
+{
+  "name": "Zathura",
+  "kind": "office",
+  "linux": {
+    "id": "org.pwmt.zathura.desktop",
+    "shortcuts": {
+      "Zathura: Contents": "Tab"
+    },
+    "translations": {
+      "Zoom In": { "keys": "plus" },
+      "Cut": { "unavailable": true }
+    },
+    "layer": [
+      { "color": "sky", "shortcuts": ["Zathura: Contents", "Zoom In"] }
+    ]
+  }
+}
+```
+
+## Fields
+
+| Field | What it is |
+|---|---|
+| `name` | the app's name |
+| `kind` | `browser`, `terminal`, `editor`, `graphics`, `office`, `files`, `mail` or `music`. Apps of one kind sit together. `window_manager` is only for i3 so far |
+| `linux`, `mac` | the rest, for each system. Leave out one the app isn't on |
+
+In `linux` and `mac`, only `id` is needed:
+
+| Field | What it is |
+|---|---|
+| `id` | on Linux, the name of its `.desktop` file. On a Mac, its bundle ID |
+| `shortcuts` | shortcuts only this app has. Start each name with the app's name, as in `Blender: Move` |
+| `translations` | everyday shortcuts that this app does differently: other `keys`, or `unavailable` |
+| `layer` | its pads, a row at a time from the second row down: up to 6 rows of 8. Each row has a `color`, and `shortcuts` or `commands` |
+
+- **Everyday shortcuts,** such as Copy and New Tab, are in [shortcuts-linux.json](../shortcuts-linux.json) and [shortcuts-mac.json](../shortcuts-mac.json). A file can use those and its own, but not another app's.
+- **Keys** are written like in Emacs: `C-` is Ctrl, `M-` is Alt, `S-` is Shift and `s-` is Super or Cmd. `C-x C-s` is two in a row. Key names are in [keysyms.json](../keysyms.json).
+- **Colors** are the ones in the Editor. They're listed in [the controller's layout](../layouts/apc-mini-mk2.json).
+
+The full rules are in [app.schema.json](../../schema/app.schema.json).
+
+## Try it
+
+Install Lampboard again, run `lampboard restart`, reopen the Editor, and add a layer for the app. An app you already have a layer for keeps your pads. **Use Suggested Pads** in Settings brings in the new ones, in place of your whole setup.

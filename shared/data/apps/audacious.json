@@ -1,0 +1,7 @@
+{
+  "name": "Audacious",
+  "kind": "music",
+  "linux": {
+    "id": "audacious.desktop"
+  }
+}

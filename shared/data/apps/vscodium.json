@@ -1,0 +1,7 @@
+{
+  "name": "VSCodium",
+  "kind": "editor",
+  "linux": {
+    "id": "codium.desktop"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "name": "Terminal",
+  "kind": "terminal",
+  "mac": {
+    "id": "com.apple.Terminal",
+    "translations": {
+      "Undo": { "unavailable": true },
+      "Redo": { "unavailable": true },
+      "Cut": { "unavailable": true }
+    }
+  }
+}

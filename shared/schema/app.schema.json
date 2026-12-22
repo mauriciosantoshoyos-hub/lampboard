@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "app.schema.json",
+  "title": "One app that Lampboard knows, in shared/data/apps",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["name", "kind"],
+  "minProperties": 3,
+  "properties": {
+    "name": { "type": "string", "minLength": 1, "x-maxBytes": 64 },
+    "kind": {
+      "description": "Apps of one kind sit next to each other. The kinds go on the Pads in this order.",
+      "enum": ["browser", "terminal", "editor", "graphics", "office", "files", "mail", "music", "window_manager"]
+    },
+    "linux": { "$ref": "#/$defs/system" },
+    "mac": { "$ref": "#/$defs/system" }
+  },
+  "$defs": {
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id"],
+      "properties": {
+        "id": {
+          "description": "The App ID: a .desktop file's name on Linux, a bundle ID on a Mac.",
+          "type": "string", "minLength": 1, "x-maxBytes": 256
+        },
+        "shortcuts": {
+          "description": "Shortcuts only this app has. Each name starts with the app's name, such as \"Blender: Move\".",
+          "type": "object",
+          "minProperties": 1,
+          "x-maxKeyBytes": 512,
+          "additionalProperties": { "type": "string", "minLength": 1, "x-maxBytes": 4096, "x-keys": true }
+        },
+        "translations": {
+          "description": "The keys this app uses for everyday Shortcuts, where they differ from the usual ones.",
+          "type": "object",
+          "minProperties": 1,
+          "x-maxKeyBytes": 512,
+          "additionalProperties": { "$ref": "settings.v1.schema.json#/$defs/override" }
+        },
+        "layer": {
+          "description": "The app's ready-made Pads, a row at a time from the second row down.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/row" }
+        }
+      }
+    },
+    "row": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["color"],
+      "minProperties": 2,
+      "properties": {
+        "color": { "type": "string", "minLength": 1 },
+        "shortcuts": {
+          "description": "Shortcuts by name, from the left.",
+          "type": "array",
+          "minItems": 1,
+          "items": { "type": "string", "minLength": 1 }
+        },
+        "commands": {
+          "description": "Commands to run, from the left: the name on the Pad, then the command.",
+          "type": "object",
+          "minProperties": 1,
+          "maxProperties": 8,
+          "additionalProperties": { "type": "string", "minLength": 1, "x-maxBytes": 4096 }
+        }
+      }
+    }
+  }
+}

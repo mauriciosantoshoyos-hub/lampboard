@@ -1,0 +1,7 @@
+{
+  "name": "Rhythmbox",
+  "kind": "music",
+  "linux": {
+    "id": "org.gnome.Rhythmbox3.desktop"
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "name": "Dolphin",
+  "kind": "files",
+  "linux": {
+    "id": "org.kde.dolphin.desktop"
+  }
+}

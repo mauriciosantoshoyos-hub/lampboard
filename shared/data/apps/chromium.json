@@ -1,0 +1,45 @@
+{
+  "name": "Chromium",
+  "kind": "browser",
+  "linux": {
+    "id": "chromium.desktop",
+    "layer": [
+      {
+        "color": "sky",
+        "shortcuts": [
+          "New Tab",
+          "Close Tab",
+          "Reopen Closed Tab",
+          "Previous Tab",
+          "Next Tab",
+          "New Window",
+          "Private Window"
+        ]
+      },
+      {
+        "color": "green",
+        "shortcuts": [
+          "Back",
+          "Forward",
+          "Reload",
+          "Address Bar",
+          "Find",
+          "Bookmark",
+          "History",
+          "Downloads"
+        ]
+      },
+      {
+        "color": "purple",
+        "shortcuts": [
+          "Zoom Out",
+          "Reset Zoom",
+          "Zoom In",
+          "Full Screen",
+          "Print",
+          "Developer Tools"
+        ]
+      }
+    ]
+  }
+}

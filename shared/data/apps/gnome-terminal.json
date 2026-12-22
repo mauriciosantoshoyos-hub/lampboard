@@ -1,0 +1,20 @@
+{
+  "name": "GNOME Terminal",
+  "kind": "terminal",
+  "linux": {
+    "id": "org.gnome.Terminal.desktop",
+    "translations": {
+      "Copy": { "keys": "C-S-c" },
+      "Paste": { "keys": "C-S-v" },
+      "Cut": { "unavailable": true },
+      "Undo": { "unavailable": true },
+      "Redo": { "unavailable": true },
+      "Select All": { "unavailable": true },
+      "Save": { "unavailable": true },
+      "New Tab": { "keys": "C-S-t" },
+      "Close Tab": { "keys": "C-S-w" },
+      "New Window": { "keys": "C-S-n" },
+      "Find": { "keys": "C-S-f" }
+    }
+  }
+}

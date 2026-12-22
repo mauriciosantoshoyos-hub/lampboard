@@ -6,7 +6,7 @@ from collections.abc import Collection, Mapping
 from functools import reduce
 from itertools import chain, zip_longest
 
-from .data import ReadyLayers, Shared
+from .data import ReadyRow, Shared
 from .layout import Layout
 from .model import DEFAULT, I3, Action, Config, Layer, Mapping_, with_layer, with_mapping
 
@@ -58,20 +58,19 @@ def pick_apps(starters: Mapping[str, tuple[str, ...]], installed: Collection[str
     return tuple(app for apps in here for app in apps if app in picked)
 
 
-def ready_mappings(ready: ReadyLayers, layer: str) -> tuple[Mapping_, ...]:
+def ready_mappings(ready: Mapping[str, tuple[ReadyRow, ...]], layer: str) -> tuple[Mapping_, ...]:
     """Return a ready-made Layer's Mappings, from the second row down, or none if there isn't one for this Layer.
 
     The top row is left alone, so the Pads that launch apps are always there.
     """
-    rows = ready.i3 if layer == I3 else ready.apps.get(layer, ())
     return tuple(
         Mapping_(f"pad-{y}-{x}", action, row.color)
-        for y, row in enumerate(rows, 2)
+        for y, row in enumerate(ready.get(layer, ()), 2)
         for x, action in enumerate(row.actions, 1)
     )
 
 
-def add_layer(config: Config, ready: ReadyLayers, layer: str) -> Config:
+def add_layer(config: Config, ready: Mapping[str, tuple[ReadyRow, ...]], layer: str) -> Config:
     """Return the Config with a Layer added, ready-made if there's one for it.
 
     i3 also gets a Pad that opens it, on the first free Pad of the top row counting from the right.
@@ -105,5 +104,5 @@ def starter_config(shared: Shared, system: str, installed: Collection[str], *, i
     )
     faders = (Mapping_("fader-1", Action("volume")), Mapping_("fader-2", Action("scroll")))
     base = Config(shared.layout.id, (Layer(DEFAULT, (*apps, *system_row(system, shared.shortcuts), *faders)),))
-    layers = (*((I3,) if i3 else ()), *(app for app in picked if app in shared.ready.apps))
+    layers = (*((I3,) if i3 else ()), *(app for app in picked if app in shared.ready))
     return reduce(lambda config, layer: add_layer(config, shared.ready, layer), layers, base)

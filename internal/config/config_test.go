@@ -3,9 +3,11 @@ package config
 import (
 	"encoding/json"
 	"os"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"lampboard/internal/jsondoc"
 	"lampboard/internal/schema"
@@ -95,6 +97,28 @@ func TestAnOlderVersionIsUpgradedInMemory(t *testing.T) {
 	_, rejected := ParseConfig([]byte(`{"schema":1,"controller":"apc-mini-mk2","layers":[{"id":"default","mappings":[]}]}`), "f.json", rules)
 	if rejected != nil || !upgraded {
 		t.Fatalf("rejected %v, upgraded %v", rejected, upgraded)
+	}
+}
+
+// Every app has its own file, and the Daemon reads them all.
+func TestBuiltInComesFromEachAppsFile(t *testing.T) {
+	files := fstest.MapFS{
+		"data/shortcuts-linux.json": {Data: []byte(`{"Copy":"C-c"}`)},
+		"data/shortcuts-mac.json":   {Data: []byte(`{"Copy":"s-c"}`)},
+		"data/apps/one.json":        {Data: []byte(`{"name":"One","kind":"editor","linux":{"id":"one.desktop","shortcuts":{"One: Go":"g"},"translations":{"Copy":{"unavailable":true}}}}`)},
+		"data/apps/two.json":        {Data: []byte(`{"name":"Two","kind":"editor","linux":{"id":"two.desktop"},"mac":{"id":"org.two","translations":{"Copy":{"keys":"M-w"}}}}`)},
+	}
+	for system, want := range map[string]BuiltIn{
+		"linux": {map[string]bool{"Copy": true, "One: Go": true}, Translations{"one.desktop": {"Copy": {Unavailable: true}}}},
+		"mac":   {map[string]bool{"Copy": true}, Translations{"org.two": {"Copy": {Keys: "M-w"}}}},
+	} {
+		if got, err := LoadBuiltIn(files, system); err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: got %v, %v", system, got, err)
+		}
+	}
+	files["data/apps/bad.json"] = &fstest.MapFile{Data: []byte(`{`)}
+	if _, err := LoadBuiltIn(files, "linux"); err == nil || !strings.Contains(err.Error(), "bad.json") {
+		t.Errorf("a broken file has to be named: %v", err)
 	}
 }
 

@@ -1,0 +1,10 @@
+{
+  "name": "GIMP",
+  "kind": "graphics",
+  "linux": {
+    "id": "gimp.desktop",
+    "translations": {
+      "Redo": { "keys": "C-y" }
+    }
+  }
+}
