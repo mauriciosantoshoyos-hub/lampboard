@@ -6,7 +6,7 @@ from collections.abc import Callable, Sequence
 from functools import partial
 from typing import TypeAlias
 
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QComboBox,
@@ -83,19 +83,46 @@ def row(*widgets: QWidget, stretch: int = -1, gap: int = 8) -> QWidget:
     return out
 
 
-def section(title: str) -> QWidget:
-    """Return the start of a section: a line across, with a clear title under it."""
-    out = QWidget()
-    column = QVBoxLayout(out)
-    column.setContentsMargins(0, 14, 0, 0)
-    column.setSpacing(14)
-    line = QWidget()
-    line.setObjectName("rule")
-    line.setFixedHeight(1)
-    line.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
-    column.addWidget(line)
-    column.addWidget(words(title, "section"))
-    return out
+class Section(QWidget):
+    """A part of a panel under a clear title, with a line above it. Clicking the title folds it away, or opens it."""
+
+    folded = Signal(bool)
+
+    def __init__(self, title: str, *, closed: bool = False) -> None:
+        super().__init__()
+        self._title = title
+        column = QVBoxLayout(self)
+        column.setContentsMargins(0, 14, 0, 0)
+        column.setSpacing(14)
+        line = QWidget()
+        line.setObjectName("rule")
+        line.setFixedHeight(1)
+        line.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        column.addWidget(line)
+        self.header = button("", lambda: self.fold(self.is_open), "section")
+        self.header.setCursor(Qt.CursorShape.PointingHandCursor)
+        column.addWidget(self.header)
+        self._body = QWidget()
+        self.inside = QVBoxLayout(self._body)
+        self.inside.setContentsMargins(0, 0, 0, 0)
+        self.inside.setSpacing(14)
+        column.addWidget(self._body)
+        self.is_open = not closed
+        self._show()
+
+    def fold(self, closed: bool) -> None:
+        """Fold it away, or open it."""
+        if closed == self.is_open:
+            self.is_open = not closed
+            self._show()
+            self.folded.emit(closed)
+
+    def _show(self) -> None:
+        self._body.setVisible(self.is_open)
+        arrow = "\u25be" if self.is_open else "\u25b8"
+        self.header.setText(f"{arrow}  {self._title}")
+        self.header.setAccessibleName(f"{self._title}, {'open' if self.is_open else 'closed'}")
+        self.header.setToolTip("Hide this section" if self.is_open else "Show this section")
 
 
 def swatches(

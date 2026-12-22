@@ -37,6 +37,7 @@ from lampboard_editor.scan import App, ScanResult
 from lampboard_editor.status import Connection, Light
 from lampboard_editor.store import Setup, Store
 from lampboard_editor.tools import LoginFacts, Tools
+from lampboard_editor.widgets import Section
 
 from .conftest import FakeDaemon
 
@@ -1305,3 +1306,26 @@ def test_cancel(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
     window.settings_panel.cancel_button.click()
     qtbot.waitUntil(lambda: not window.settings_panel.dirty)
     assert window.settings_panel.notice_box.isChecked() and window.settings_button.isChecked()
+
+
+def test_settings_sections_fold(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    def sections(window: MainWindow) -> dict[str, Section]:
+        return {s.header.accessibleName().split(",")[0]: s for s in window.settings_panel.findChildren(Section)}
+
+    window = open_window()
+    window.settings_button.click()
+    assert list(sections(window)) == [
+        "General", "Shortcut Translations", "Logs", "Appearance", "Your Setup", "Files", "Troubleshooting",
+    ]  # fmt: skip
+    assert window.settings_panel.notice_box.isVisible()
+    for name in ("General", "Logs"):
+        sections(window)[name].header.click()
+    assert not window.settings_panel.notice_box.isVisible() and not window.settings_panel.dirty
+
+    # They stay that way, also in the next Editor, until one is needed.
+    again = open_window()
+    again.settings_button.click()
+    assert [name for name, s in sections(again).items() if not s.is_open] == ["General", "Logs"]
+    daemon.send({"type": "show", "target": "held_key_notice"})
+    qtbot.waitUntil(lambda: again.settings_panel.notice_box.isVisible())
+    assert [name for name, s in sections(again).items() if not s.is_open] == ["Logs"]

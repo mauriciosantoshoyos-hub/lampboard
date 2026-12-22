@@ -152,6 +152,8 @@ class MainWindow(QWidget):
         self.view = ControllerView(shared.layout)
         self.panel = MappingPanel()
         self.settings_panel = SettingsPanel()
+        closed = str(self.tools.options.value("closedSections", ""))
+        self.settings_panel.closed = frozenset(closed.split("\n")) - {""}
         self.row_panel = RowPanel()
         self.notices = Notices()
         self.side = QStackedWidget()
@@ -244,6 +246,9 @@ class MainWindow(QWidget):
         s.export_wanted.connect(lambda: self.ask_first(self.export_profile))
         s.import_wanted.connect(lambda: self.ask_first(self.import_profile))
         s.pdf_wanted.connect(lambda: self.ask_first(self.save_pdf))
+        s.folds_changed.connect(
+            lambda: self.tools.options.setValue("closedSections", "\n".join(sorted(self.settings_panel.closed)))
+        )
         s.reset_wanted.connect(lambda: self.ask_first(self.reset_to_defaults))
         self.link.connection_changed.connect(self._link_changed)
         self.link.state_changed.connect(self._state_changed)

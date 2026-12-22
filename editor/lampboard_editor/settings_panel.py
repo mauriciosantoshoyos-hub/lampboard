@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QUrl, Signal
@@ -26,7 +27,7 @@ from PySide6.QtWidgets import (
 from .keys import format_sequence, parse_sequence
 from .model import LogSettings, Override, Settings, Translations
 from .profiles import merged
-from .widgets import button, copyable, fit, labelled, row, section, words
+from .widgets import Section, button, copyable, fit, labelled, row, words
 
 SPINS: Mapping[str, tuple[str, int, int, str]] = {
     "max_file_mb": ("Max log file size", 1, 100, " MB"),
@@ -107,6 +108,7 @@ class SettingsPanel(QFrame):
     import_wanted = Signal()
     reset_wanted = Signal()
     pdf_wanted = Signal()
+    folds_changed = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -123,6 +125,8 @@ class SettingsPanel(QFrame):
         self._facts: Facts | None = None
         self._app = ""
         self._all_shortcuts = False
+        self.closed: frozenset[str] = frozenset()  # the titles of the sections that are folded away
+        self._general = Section("General")
         self.save_button = QPushButton()
         self.cancel_button = QPushButton()
         self.message = words("", "quiet")
@@ -148,6 +152,8 @@ class SettingsPanel(QFrame):
         column.addWidget(
             words("Starts over with ready-made Pads for your apps. It asks first, and keeps a backup.", "quiet")
         )
+        column.addWidget(row(button("Save Layout as PDF\u2026", self.pdf_wanted.emit)))
+        column.addWidget(words("One page per layer, to print and keep next to the controller.", "quiet"))
         if facts.read_only:
             column.addWidget(words(facts.read_only, "note"))
         editable = QWidget()
@@ -176,6 +182,7 @@ class SettingsPanel(QFrame):
 
     def focus_notice(self) -> None:
         """Bring the held-key reminder's switch into view and focus it."""
+        self._general.fold(False)
         self._scroll.ensureWidgetVisible(self.notice_box)
         self.notice_box.setFocus(Qt.FocusReason.OtherFocusReason)
 
@@ -201,8 +208,20 @@ class SettingsPanel(QFrame):
         if before != self.dirty:
             self.dirty_changed.emit(self.dirty)
 
+    def _section(self, column: QVBoxLayout, title: str) -> Section:
+        """Add a section, folded away if that's how it was left."""
+        out = Section(title, closed=title in self.closed)
+        out.folded.connect(partial(self._folded, title))
+        column.addWidget(out)
+        return out
+
+    def _folded(self, title: str, closed: bool) -> None:
+        self.closed = self.closed | {title} if closed else self.closed - {title}
+        self.folds_changed.emit()
+
     def _add_general(self, column: QVBoxLayout, facts: Facts) -> None:
-        column.addWidget(section("General"))
+        self._general = self._section(column, "General")
+        column = self._general.inside
         login = QCheckBox("Start at login")
         login.setChecked(self.draft.start_at_login)
         login.setEnabled(not facts.login_fixed)
@@ -235,7 +254,7 @@ class SettingsPanel(QFrame):
         if self._app in listed:
             box.setCurrentIndex(box.findData(self._app))
         box.currentIndexChanged.connect(lambda i: self._show_app(str(box.itemData(i))))
-        column.addWidget(section("Shortcut Translations"))
+        column = self._section(column, "Shortcut Translations").inside
         column.addWidget(labelled("App", box))
         column.addWidget(
             words(
@@ -289,7 +308,7 @@ class SettingsPanel(QFrame):
         self._set(replace(self.draft, translations=merged(self.draft.translations, app, name, stored)))
 
     def _add_logs(self, column: QVBoxLayout, facts: Facts) -> None:
-        column.addWidget(section("Logs"))
+        column = self._section(column, "Logs").inside
         grid = QWidget()
         lines = QGridLayout(grid)
         lines.setContentsMargins(0, 0, 0, 0)
@@ -336,19 +355,16 @@ class SettingsPanel(QFrame):
             theme.addItem(title, title.lower())
         theme.setCurrentIndex(max(theme.findData(facts.theme), 0))
         theme.activated.connect(lambda i: self.theme_picked.emit(theme.itemData(i)))
-        column.addWidget(section("Appearance"))
-        column.addWidget(labelled("Theme", theme))
-        column.addWidget(section("Your Setup"))
-        column.addWidget(
+        self._section(column, "Appearance").inside.addWidget(labelled("Theme", theme))
+        setup = self._section(column, "Your Setup").inside
+        setup.addWidget(
             row(
                 button("Export Profile\u2026", self.export_wanted.emit),
                 button("Import Profile\u2026", self.import_wanted.emit),
             )
         )
-        column.addWidget(row(button("Save Layout as PDF\u2026", self.pdf_wanted.emit)))
-        column.addWidget(words("One page per layer, to print and keep next to the controller.", "quiet"))
-        column.addWidget(section("Files"))
-        column.addWidget(
+        files = self._section(column, "Files").inside
+        files.addWidget(
             words(
                 f"Your Pads are in the {facts.setup} folder there, with a file for each app. After you change them by "
                 "hand or add one, run lampboard reload.",
@@ -361,16 +377,16 @@ class SettingsPanel(QFrame):
         ):
             field = QLineEdit(str(path))
             field.setReadOnly(True)
-            column.addWidget(labelled(title, field))
+            files.addWidget(labelled(title, field))
             copy, _ = self._path_buttons(path)
             _, opener = self._path_buttons(folder)
-            column.addWidget(row(copy, opener))
-        column.addWidget(section("Troubleshooting"))
+            files.addWidget(row(copy, opener))
+        trouble = self._section(column, "Troubleshooting").inside
         if facts.lock_detection is not None:
             good = "Lock detection works, as long as you lock with xss-lock -- lampboard-lock."
             bad = "Lock detection unavailable. Actions keep running while the screen is locked."
-            column.addWidget(words(good if facts.lock_detection else bad, "quiet"))
-        column.addWidget(
+            trouble.addWidget(words(good if facts.lock_detection else bad, "quiet"))
+        trouble.addWidget(
             row(
                 button("Logs\u2026", self.logs_wanted.emit),
                 button("Open First-Launch Setup again", self.setup_wanted.emit),

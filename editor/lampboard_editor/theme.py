@@ -91,7 +91,8 @@ def style_sheet(t: Theme) -> str:
     #banner {{ background: {t.warn_back}; border-bottom: 1px solid {t.warn_line}; }}
     #banner QLabel {{ background: transparent; }}
     #rule, #panelBody #rule {{ background: {t.line}; }}
-    #section {{ color: {t.accent}; font-size: 16px; font-weight: 700; }}
+    QPushButton#section, #panelBody QPushButton#section {{ background: transparent; border: none; border-radius: 6px; padding: 4px 0; text-align: left; color: {t.accent}; font-size: 16px; font-weight: 700; }}
+    QPushButton#section:focus, #panelBody QPushButton#section:focus {{ color: {t.text}; }}
     QPushButton {{ background: {t.raised}; border: 1px solid {t.edge}; border-radius: 8px; padding: 7px 14px; min-height: 20px; }}
     #panelBody QPushButton {{ background: {t.raised}; }}
     QPushButton:hover {{ border-color: {t.accent}; }}
