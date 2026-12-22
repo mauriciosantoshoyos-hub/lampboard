@@ -16,7 +16,7 @@ What it does and why is in the spec, one folder up: `lampboard-spec.md`, with th
 2. Install [Go](https://go.dev/dl) and [Python](https://www.python.org/downloads/macos) with their own installers. Homebrew works too, but not well on Intel Macs any more.
 3. Open a new terminal here, and run `make install-mac`.
 
-It builds the app, puts it in Applications and opens it. Allow it under Accessibility when it asks. After an update, run `make install-mac` again, and allow it again too: [packaging/macos/build.sh](packaging/macos/build.sh) says how a certificate avoids that. It hasn't been tried on a Mac yet, so the first build may stop with an error.
+It builds the app, puts it in Applications and opens it. Turn it on under System Settings > Privacy & Security > Accessibility, or pads that send keys won't work. After an update, run `make install-mac` again, and allow it again too: [packaging/macos/build.sh](packaging/macos/build.sh) says how a certificate avoids that.
 
 **Other Linux:** `make install`. You need Go, the ALSA headers, Python 3.11 with PySide6 and python-xlib.
 

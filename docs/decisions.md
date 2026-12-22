@@ -70,7 +70,7 @@ The spec won each time.
 
 ## Not tried yet
 
-Nothing here has touched a Mac, and little has been confirmed on the real controller.
+Little here has been tried on a Mac, and little has been confirmed on the real controller.
 
 - **Shades on the real controller.** They go out as Akai's RGB message (`F0 47 7F 4F 24`), because its built-in colors don't have them. Akai's document for the APC Key 25 mk2, which works alike, says to send the introduction first. That isn't done here, because it may be what kept the Pads dark. The plain color is sent just before each shade, so a Pad shows that if the shade is ignored. The message is only sent for Pads that have a shade. `lampboard doctor` checks this.
 
@@ -82,7 +82,7 @@ Nothing here has touched a Mac, and little has been confirmed on the real contro
 
 If a value is wrong, change `tools/make_data.py`, then run `make data` and rebuild.
 
-**The Mac.** The Mac code was written on Linux and has never been compiled. Expect a few errors on the first build. Then go through the hands-on list in the detailed spec, and check these:
+**The Mac.** The Mac code was written on Linux. It builds and opens on an Intel MacBook Pro from 2018, with Xcode 15.4. What it does there hasn't been checked yet: go through the hands-on list in the detailed spec, and check these:
 
 - Whether a self-signed app can register to start at login.
 - Whether checking for held keys needs a permission of its own.
