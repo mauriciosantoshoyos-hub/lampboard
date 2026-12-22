@@ -186,8 +186,12 @@ func checkController(r *report, l layout.Layout) {
 	}
 	defer func() { probe.Close() }()
 	r.ok(fmt.Sprintf("The controller is connected, as %q.", probe.Port))
+	before := r.problems
 	probe = checkLights(r, l, probe)
 	if probe != nil {
+		if r.problems == before {
+			checkShades(r, l, probe)
+		}
 		checkPress(r, l, probe)
 		_ = light(l, probe, core.Light{}) // only tidying up
 	}
@@ -214,7 +218,12 @@ func light(l layout.Layout, probe *linux.Probe, want core.Light) error {
 			all[c.ID] = want
 		}
 	}
-	for messages := midi.Changes(l, nil, all); len(messages) > 0; time.Sleep(batchGap) {
+	return sendAll(probe, midi.Changes(l, nil, all))
+}
+
+// sendAll sends messages no faster than the controller can take them.
+func sendAll(probe *linux.Probe, messages []midi.Message) error {
+	for ; len(messages) > 0; time.Sleep(batchGap) {
 		n := min(batchSize, len(messages))
 		if err := probe.Send(messages[:n]); err != nil {
 			return err
@@ -264,6 +273,43 @@ func checkLights(r *report, l layout.Layout, probe *linux.Probe) *linux.Probe {
 		r.problem("The controller takes messages, but its pads don't light up.", "This may be a fault in Lampboard. Send this whole report to whoever looks after it.")
 	}
 	return fresh
+}
+
+// checkShades shows every shade of eight colors. They go out in another kind of
+// message than the plain colors, so they're checked on their own.
+func checkShades(r *report, l layout.Layout, probe *linux.Probe) {
+	all := map[layout.ControlID]core.Light{}
+	for row := 1; row <= 8; row++ {
+		for column := 1; column <= 8; column++ {
+			color := l.Palette[(row-1)%len(l.Palette)].Name
+			if column > 1 {
+				color = fmt.Sprintf("%s-%d", color, column)
+			}
+			all[layout.ControlID(fmt.Sprintf("pad-%d-%d", row, column))] = core.Light{Mode: core.Solid, Color: color}
+		}
+	}
+	if err := sendAll(probe, midi.Changes(l, nil, all)); err != nil {
+		r.problem("Shades can't be sent to the controller: "+err.Error(), "Unplug it and plug it in again.")
+		return
+	}
+	yes, answered := r.ask("Every row should now go from a strong color on the left to a pale one on the right. Does it?")
+	switch {
+	case !answered:
+		r.note("Nobody answered, so the shades weren't checked.")
+		return
+	case yes:
+		r.ok("The shades work.")
+		return
+	}
+	if err := light(l, probe, core.Light{Mode: core.Solid, Color: "green"}); err != nil {
+		r.problem("Lights can't be sent to the controller any more: "+err.Error(), "Unplug it and plug it in again.")
+		return
+	}
+	if yes, _ := r.ask("Is every pad green now?"); yes {
+		r.problem("Shades don't show on this controller, but plain colors do.", "Use plain colors in lampboard-editor, and send this report to whoever looks after Lampboard.")
+	} else {
+		r.problem("The pads stopped lighting up after the message for shades.", "Unplug the controller and plug it in again, use only plain colors, and send this report to whoever looks after Lampboard.")
+	}
 }
 
 // checkPress waits for any control to be used.

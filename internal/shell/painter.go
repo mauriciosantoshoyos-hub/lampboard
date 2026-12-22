@@ -92,10 +92,10 @@ func (p *painter) next() []midi.Message {
 		if old, known := shown[c.ID]; !lit || known && old == light {
 			continue
 		}
-		if len(out) == batchSize {
+		if len(out) >= batchSize {
 			break
 		}
-		out = append(out, midi.EncodeLight(p.layout, c.ID, light))
+		out = append(out, midi.EncodeLight(p.layout, c.ID, light)...)
 		shown[c.ID] = light
 	}
 	p.shown = shown

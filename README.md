@@ -27,6 +27,7 @@ It walks you through setup. Press **Start It Now** to start the Daemon, then **S
 **Ready-made pads:** in the Editor, open Settings and press **Use Suggested Pads**. It puts your apps on the pads by kind, and gives each of them a layer of its own. i3, browsers, kitty, Alacritty, Emacs, gVim, Blender and PCManFM come with ready-made pads there, and the other layers start empty. It replaces your setup, and keeps a backup.
 
 - **Drag a pad** in the Editor to move it, or drop it on another one to swap them. **Right-click** one to copy, paste, test or delete it. Then press Save.
+- **To color a whole row,** click the swatch to its left. Pick a color, and whether it fades left to right or right to left. **Color Every Row** does them all. A pad also has 8 shades of its own to pick from.
 - **The button over a fader** mutes a volume fader's output, or turns a scroll fader off and on.
 - **App layers** show by themselves when that app is in front. An app you put on a pad gets one too, unless you untick the box. Take its last pad away, and the Editor asks whether its layer should go as well.
 - **i3's layer** opens with the i3 pad. Press it again, or Clip Stop, to go back.

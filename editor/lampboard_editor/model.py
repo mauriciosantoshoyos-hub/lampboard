@@ -265,7 +265,7 @@ def check_mappings(mappings: Node, path: str, app_layer: bool, layout: Layout) -
         color = mapping.get("color")
         if color and control.kind != "pad":
             out.append(Problem(color.index, f"{here}/color", "only Pads have a color"))
-        elif color and all(c.name != color.text for c in layout.palette):
+        elif color and color.text not in layout.colors:
             out.append(Problem(color.index, f"{here}/color", "unknown color"))
         kind = (mapping.get("action") or Node(Kind.OBJECT)).get("type") or Node(Kind.STRING)
         if kind.text not in (FADER_TYPES if control.kind == "fader" else PRESS_TYPES):

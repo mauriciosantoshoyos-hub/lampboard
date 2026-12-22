@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TypeAlias
 
 import pytest
-from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent
 from PySide6.QtWidgets import (
     QApplication,
@@ -19,13 +19,14 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QPushButton,
+    QRadioButton,
     QScrollArea,
     QSlider,
     QSpinBox,
 )
 from pytestqt.qtbot import QtBot
 
-from lampboard_editor import login, model, subjects
+from lampboard_editor import login, model, rows, subjects
 from lampboard_editor.dialogs import AppPicker, Confirm
 from lampboard_editor.files import Failure
 from lampboard_editor.keyboard import Keyboard
@@ -963,3 +964,88 @@ def test_an_older_setup_gets_its_layers_once(qtbot: QtBot, daemon: FakeDaemon, o
     assert window.save()
     window.load()
     assert "emacs.desktop" not in tabs(window)
+
+
+def test_coloring_rows(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    panel, layout = window.row_panel, window.shared.layout
+
+    def press(name: str) -> None:
+        old = panel.save_button
+        next(b for b in panel.findChildren(QPushButton) if name in (b.accessibleName(), b.text())).click()
+        qtbot.waitUntil(lambda: panel.save_button is not old)
+
+    def turn(way: str) -> None:
+        old = panel.save_button
+        next(b for b in panel.findChildren(QRadioButton) if b.text() == way).click()
+        qtbot.waitUntil(lambda: panel.save_button is not old)
+
+    def colors(row: int) -> dict[int, str]:
+        pads = window.draft.layer(window.layer).mappings
+        return {int(m.control[-1]): m.color for m in pads if rows.row_of(layout, m.control) == row}
+
+    for x in (1, 2, 3, 8):
+        window.draft = with_mapping(window.draft, DEFAULT, Mapping_(f"pad-2-{x}", Action("reboot"), color="green"))
+    window.save()
+    window.refresh()
+    qtbot.mouseClick(window.view, Qt.MouseButton.LeftButton, pos=window.view.swatch_of(2).center().toPoint())
+    assert window.side.currentWidget() is panel and panel.row == 2 and not panel.save_button.isEnabled()
+    press("Sky")
+    turn("Left to right")
+    assert colors(2) == {1: "sky", 2: "sky-2", 3: "sky-3", 8: "sky-8"}
+    turn("Right to left")
+    assert colors(2) == {1: "sky-8", 2: "sky-7", 3: "sky-6", 8: "sky"}
+    window.view.grab()
+    panel.save_button.click()
+    assert saved_config(window) == window.draft and panel.message.text().startswith("Saved")
+
+    # A Pad that's added to the row, or dragged into it, takes the row's color. Its own color can still be picked.
+    window.pick("pad-2-5")
+    assert window.side.currentWidget() is window.panel
+    pick_type(window, "reboot", qtbot)
+    assert colors(2)[5] == "sky-4"
+    assert any(b.accessibleName() == "Sky, shade 4, selected" for b in window.panel.findChildren(QPushButton))
+    next(b for b in window.panel.findChildren(QPushButton) if b.accessibleName() == "Pink").click()
+    assert colors(2)[5] == "pink"
+    window.draft = window.saved
+    window.refresh()
+    drag(window, "pad-8-1", "pad-2-4", qtbot)
+    assert colors(2)[4] == "sky-5"
+
+    # Every row at once, on this Layer alone.
+    window.save()
+    window.pick_row(1)
+    turn("Left to right") if panel.way != rows.RIGHT else None
+    press("Color Every Row")
+    assert colors(2)[2] == "orange-2" and colors(8)[2] == "magenta-2"
+    assert window.draft.layers[1:] == window.saved.layers[1:]
+    window.save()
+
+    # The System Row can't be colored on an app's Layer, so its panel closes there.
+    window.draft = with_mapping(window.draft, "emacs.desktop", Mapping_("pad-1-3", Action("reboot"), color="blue"))
+    window.save()
+    window.pick_row(8)
+    window._switch_layer("emacs.desktop")
+    assert window.side.currentWidget() is window.panel and not window.view.row_at(
+        QPointF(window.view.rect().bottomLeft())
+    )
+    window.pick_row(1)
+    assert panel.way == rows.RIGHT
+    turn("Right to left")
+    assert colors(1) == {3: "blue-6"}
+    window.draft = window.saved
+
+
+def test_what_a_row_is_colored_with(tools: Tools) -> None:
+    layout = tools.shared.layout
+
+    def scheme(*pads: tuple[int, str]) -> rows.RowColor | None:
+        pads_set = tuple(Mapping_(f"pad-3-{x}", Action("reboot"), color=c) for x, c in pads)
+        return rows.row_color(Config(layout.id, (Layer(DEFAULT, pads_set),)), layout, DEFAULT, 3)
+
+    assert scheme((1, "sky"), (4, "sky-4")) == rows.RowColor("sky", rows.RIGHT)
+    assert scheme((5, "sky-4"), (8, "sky")) == rows.RowColor("sky", rows.LEFT)
+    assert scheme((1, "sky"), (4, "sky")) == rows.RowColor("sky", rows.SAME)
+    assert scheme((4, "sky-4")) == rows.RowColor("sky", rows.RIGHT)
+    for none in ((), ((1, "sky"),), ((1, "sky"), (2, "pink-2")), ((1, "sky"), (2, "sky-3")), ((1, ""), (2, ""))):
+        assert scheme(*none) is None

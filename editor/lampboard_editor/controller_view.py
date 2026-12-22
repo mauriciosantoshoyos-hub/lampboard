@@ -12,6 +12,7 @@ from PySide6.QtGui import (
     QFontMetricsF,
     QKeyEvent,
     QKeySequence,
+    QLinearGradient,
     QMouseEvent,
     QPainter,
     QPaintEvent,
@@ -20,6 +21,7 @@ from PySide6.QtGui import (
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from .layout import Control, Layout
+from .rows import RowColor, color_at
 from .theme import DARK, Theme
 from .view_rules import Look
 
@@ -32,6 +34,9 @@ NOTES = {
     "scroll_switch": "Turns scrolling on or off for all Faders",
 }
 """What the Controls that can't be mapped are for, written above the Buttons and under the Fader."""
+
+MARGIN = 0.62
+"""The room on the left for the swatches that color whole rows, in Pads."""
 
 LIT_BUTTON = {"green": "#3FCF8E", "red": "#FF6B61"}
 
@@ -53,6 +58,7 @@ class ControllerView(QWidget):
     moved = Signal(str, str)
     menu_wanted = Signal(str, QPoint)
     key_wanted = Signal(str)
+    row_picked = Signal(int)
 
     def __init__(self, layout: Layout, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -67,6 +73,8 @@ class ControllerView(QWidget):
         self._pressed = ""  # the Control the mouse button went down on
         self._from, self._at = QPointF(), QPointF()  # where that was, and where the pointer is now
         self._dragging = False
+        self._rows: Mapping[int, RowColor | None] = {}
+        self._row = 0  # the row whose swatch is selected
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumSize(420, 540)
         policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -82,6 +90,28 @@ class ControllerView(QWidget):
         """Change what the Controls look like. labels are the full descriptions, for the tooltips."""
         self._looks, self._labels = looks, labels
         self.update()
+
+    def show_rows(self, rows: Mapping[int, RowColor | None]) -> None:
+        """Show a swatch beside each of these rows. None is for a row whose Pads don't follow one color."""
+        self._rows = rows
+        self.update()
+
+    def select_row(self, row: int) -> None:
+        """Mark a row's swatch as selected, or none of them for 0."""
+        self._row = row
+        self.update()
+
+    def swatch_of(self, row: int) -> QRectF:
+        """Return where a row's swatch is drawn."""
+        unit, start = self._scale()
+        pad = self.rect_of(self._layout.by_id[f"pad-{row}-1"])
+        return QRectF(
+            start.x() - (0.2 + MARGIN) * unit, pad.top() + 0.18 * unit, 0.4 * unit, pad.height() - 0.36 * unit
+        )
+
+    def row_at(self, point: QPointF) -> int:
+        """Return the row whose swatch is at a point, or 0."""
+        return next((row for row in self._rows if self.swatch_of(row).adjusted(-4, -4, 4, 4).contains(point)), 0)
 
     def set_state(self, *, connected: bool, dim: bool) -> None:
         """Grey the picture out with no controller, or dim it while Paused or Locked."""
@@ -102,8 +132,10 @@ class ControllerView(QWidget):
 
     def _scale(self) -> tuple[float, QPointF]:
         """Return the size of one Pad in pixels, and where the drawing starts."""
-        unit = min(self.width() / (WIDTH + 0.6), self.height() / (HEIGHT + 0.6))
-        return unit, QPointF((self.width() - WIDTH * unit) / 2, (self.height() - HEIGHT * unit) / 2)
+        left = MARGIN if self._rows else 0.0
+        unit = min(self.width() / (WIDTH + left + 0.6), self.height() / (HEIGHT + 0.6))
+        x = (self.width() - (WIDTH - left) * unit) / 2
+        return unit, QPointF(x, (self.height() - HEIGHT * unit) / 2)
 
     def rect_of(self, control: Control) -> QRectF:
         """Return where a Control is drawn."""
@@ -134,12 +166,15 @@ class ControllerView(QWidget):
         """Select the Control that was clicked, or drop the one that was dragged."""
         if event.button() is not Qt.MouseButton.LeftButton:
             return
+        row = self.row_at(self._from) if not self._pressed else 0
         source, target, dragged = self._pressed, self.control_at(event.position()), self._dragging
         self._stop_dragging()
         if dragged and target and self.can_move(source, target):
             self.moved.emit(source, target)
         elif source and source == target:
             self.picked.emit(source)
+        elif row and row == self.row_at(event.position()):
+            self.row_picked.emit(row)
 
     def contextMenuEvent(self, event: QContextMenuEvent) -> None:
         """Ask for the menu of the Control under the pointer, or of the selected one if a key asked for it."""
@@ -166,8 +201,9 @@ class ControllerView(QWidget):
             self.update()
             return
         found = self.control_at(event.position())
-        self.setToolTip(self._labels.get(found, ""))
-        self.setCursor(Qt.CursorShape.PointingHandCursor if found else Qt.CursorShape.ArrowCursor)
+        row = self.row_at(self._at)
+        self.setToolTip(f"Color row {row}" if row else self._labels.get(found, ""))
+        self.setCursor(Qt.CursorShape.PointingHandCursor if found or row else Qt.CursorShape.ArrowCursor)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Move to the nearest Control in an arrow key's direction, or copy, paste or delete the selected one."""
@@ -215,6 +251,8 @@ class ControllerView(QWidget):
             self._draw(painter, control, Look("", "") if taken else self._looks.get(control.id, Look("", "")), unit)
             if note := NOTES.get(control.role):
                 self._draw_hint(painter, control, note, unit)
+        for row, color in self._rows.items():
+            self._draw_swatch(painter, row, color, unit)
         if self._dragging:
             self._draw_dragged(painter, unit)
         if not self._connected:
@@ -227,6 +265,22 @@ class ControllerView(QWidget):
             self._draw_fader(painter, control, look, unit)
         else:
             self._draw_key(painter, control, look, unit)
+
+    def _draw_swatch(self, painter: QPainter, row: int, color: RowColor | None, unit: float) -> None:
+        """Draw a row's swatch: its color, going the way the row goes, or a hollow one if it doesn't follow one."""
+        rect = self.swatch_of(row)
+        chosen = row == self._row
+        painter.setPen(QPen(QColor("#FFFFFF" if chosen else self._theme.edge), 3 if chosen else 1))
+        painter.setBrush(Qt.BrushStyle.NoBrush)
+        if color:
+            ends = [QColor(self._layout.rgb(color_at(color, f"pad-{row}-{x}"))) for x in (1, 8)]
+            fill = QLinearGradient(rect.topLeft(), rect.topRight())
+            fill.setColorAt(0, ends[0])
+            fill.setColorAt(1, ends[1])
+            painter.setBrush(fill)
+        elif not chosen:
+            painter.setPen(QPen(QColor(self._theme.unlit_text), 1, Qt.PenStyle.DashLine))
+        painter.drawRoundedRect(rect, 0.09 * unit, 0.09 * unit)
 
     def _draw_dragged(self, painter: QPainter, unit: float) -> None:
         """Mark where a dragged Control would land, and draw it under the pointer."""
@@ -330,7 +384,8 @@ class ControllerView(QWidget):
         words = look.label or ("Scroll switch" if control.role == "scroll_switch" else "\u2014")
         with_note = control.role in NOTES
         half, height = (0.68, 0.24) if with_note else (0.5, 0.4)
-        below = QRectF(rect.center().x() - half * unit, rect.bottom() + 0.02 * unit, 2 * half * unit, height * unit)
+        top = rect.bottom() + 0.02 * unit
+        below = QRectF(rect.center().x() - half * unit, top, 2 * half * unit, max(height * unit, 15))
         self._draw_words(painter, below, words, self._theme.on_body, unit * 0.15)
 
     def _draw_note(self, painter: QPainter, words: str, unit: float) -> None:

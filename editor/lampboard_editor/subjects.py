@@ -144,7 +144,8 @@ def describe_look(control: Control, shown: Look | None) -> str:
         if shown.unavailable
         else ""
     )
-    color = f", {shown.color}" if shown.color and control.kind == "pad" else ""
+    name = shown.color.replace("-", ", shade ")
+    color = f", {name}" if name and control.kind == "pad" else ""
     return f"{describe(control)}: {shown.label or 'not set'}{extra}{color}"
 
 

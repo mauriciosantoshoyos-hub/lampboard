@@ -4,6 +4,7 @@ package midi
 
 import (
 	"bytes"
+	"strings"
 
 	"lampboard/internal/core"
 	"lampboard/internal/layout"
@@ -107,8 +108,9 @@ func decodeSysEx(l layout.Layout, m Message) []core.Event {
 	return []core.Event{core.ModeChanged{Grid: bytes.Equal(m, layout.Bytes(l.SysEx.GridMode))}}
 }
 
-// EncodeLight returns the message that makes a Control show a light.
-func EncodeLight(l layout.Layout, id layout.ControlID, light core.Light) Message {
+// EncodeLight returns the messages that make a Control show a light. A shade
+// takes two: the plain color first, for a controller that doesn't know the second.
+func EncodeLight(l layout.Layout, id layout.ControlID, light core.Light) []Message {
 	c, ok := l.Control(id)
 	if !ok || c.Note == nil {
 		return nil
@@ -122,10 +124,10 @@ func EncodeLight(l layout.Layout, id layout.ControlID, light core.Light) Message
 		case core.Blink:
 			value = l.ButtonLED.Blink
 		}
-		return Message{0x90 | byte(l.ButtonLED.Channel), note, byte(value)}
+		return []Message{{0x90 | byte(l.ButtonLED.Channel), note, byte(value)}}
 	}
 	if light.Mode == core.Off {
-		return Message{0x90 | byte(l.PadLED.SolidChannel), note, 0}
+		return []Message{{0x90 | byte(l.PadLED.SolidChannel), note, 0}}
 	}
 	color, ok := l.PaletteColor(light.Color)
 	if !ok {
@@ -135,7 +137,28 @@ func EncodeLight(l layout.Layout, id layout.ControlID, light core.Light) Message
 	if light.Mode == core.Dim {
 		channel = l.PadLED.DimChannel
 	}
-	return Message{0x90 | byte(channel), note, byte(color.Velocity)}
+	out := []Message{{0x90 | byte(channel), note, byte(color.Velocity)}}
+	if color.Shaded {
+		out = append(out, padRGB(l, note, color.RGB, light.Mode == core.Dim))
+	}
+	return out
+}
+
+// dimness is how bright a dimmed shade is, the same as the dim channel.
+const dimness = 0.25
+
+// padRGB returns the message that gives one Pad any color. MIDI has 7 bits to a
+// byte, so each part of the color takes two.
+func padRGB(l layout.Layout, note byte, rgb string, dim bool) Message {
+	parts := layout.Bytes(strings.TrimPrefix(rgb, "#"))
+	out := append(Message(layout.Bytes(l.SysEx.PadRGB)), 0, byte(2+2*len(parts)), note, note)
+	for _, part := range parts {
+		if dim {
+			part = byte(float64(part) * dimness)
+		}
+		out = append(out, part>>7, part&0x7F)
+	}
+	return append(out, 0xF7)
 }
 
 // Changes returns the messages that turn what the controller shows now into
@@ -147,7 +170,7 @@ func Changes(l layout.Layout, now, want map[layout.ControlID]core.Light) []Messa
 		if old, known := now[c.ID]; !lit || known && old == light {
 			continue
 		}
-		out = append(out, EncodeLight(l, c.ID, light))
+		out = append(out, EncodeLight(l, c.ID, light)...)
 	}
 	return out
 }

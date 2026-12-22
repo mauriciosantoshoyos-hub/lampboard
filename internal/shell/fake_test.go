@@ -17,6 +17,7 @@ type fake struct {
 	did      []string
 	lights   map[byte][2]byte // by note: channel and velocity
 	sysex    int
+	shaded   map[byte]bool // the Pads that got a shade
 	held     bool
 	world    core.World
 	fail     map[string]string // an error kind for each kind of call
@@ -26,7 +27,7 @@ type fake struct {
 }
 
 func newFake() *fake {
-	return &fake{lights: map[byte][2]byte{}, fail: map[string]string{}, world: core.World{
+	return &fake{lights: map[byte][2]byte{}, shaded: map[byte]bool{}, fail: map[string]string{}, world: core.World{
 		Apps: map[config.AppID]bool{"firefox.desktop": true, "emacs.desktop": true},
 	}}
 }
@@ -59,6 +60,9 @@ func (f *fake) SendMIDI(messages []midi.Message) {
 	for _, m := range messages {
 		if m[0] == 0xF0 {
 			f.sysex++
+			if len(m) == 16 && m[4] == 0x24 {
+				f.shaded[m[7]] = true
+			}
 			continue
 		}
 		f.lights[m[1]] = [2]byte{m[0] & 0x0F, m[2]}
@@ -68,6 +72,9 @@ func (f *fake) KeyHeld() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.held 
 
 // setUp reports whether any SysEx was sent. A real APC mini mk2 stopped lighting its Pads after two that Lampboard once sent.
 func (f *fake) setUp() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.sysex > 0 }
+
+// shades returns how many Pads were given a color of their own.
+func (f *fake) shades() int { f.mu.Lock(); defer f.mu.Unlock(); return len(f.shaded) }
 
 // change alters the fake while the Daemon is running.
 func (f *fake) change(how func(*fake)) { f.mu.Lock(); defer f.mu.Unlock(); how(f) }

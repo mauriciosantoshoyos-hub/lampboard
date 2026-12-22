@@ -85,17 +85,20 @@ func TestLights(t *testing.T) {
 	for name, c := range map[string]struct {
 		id    layout.ControlID
 		light core.Light
-		want  Message
+		want  []Message
 	}{
-		"solid":        {"pad-8-1", core.Light{Mode: core.Solid, Color: "orange"}, Message{0x96, 0, 9}},
-		"dim":          {"pad-8-1", core.Light{Mode: core.Dim, Color: "orange"}, Message{0x91, 0, 9}},
-		"problem":      {"pad-1-1", core.Light{Mode: core.Solid, Color: "red"}, Message{0x96, 56, 5}},
-		"off":          {"pad-1-1", core.Light{}, Message{0x96, 56, 0}},
-		"Button on":    {"side-8", core.Light{Mode: core.Solid}, Message{0x90, 119, 1}},
-		"Button blink": {"fader-button-1", core.Light{Mode: core.Blink}, Message{0x90, 100, 2}},
-		"Button off":   {"fader-button-1", core.Light{}, Message{0x90, 100, 0}},
+		"shade":         {"pad-8-1", core.Light{Mode: core.Solid, Color: "sky-3"}, []Message{{0x96, 0, 36}, {0xF0, 0x47, 0x7F, 0x4F, 0x24, 0, 8, 0, 0, 0, 0x79, 1, 0x52, 1, 0x7F, 0xF7}}},
+		"dim shade":     {"pad-1-1", core.Light{Mode: core.Dim, Color: "white-8"}, []Message{{0x91, 56, 3}, {0xF0, 0x47, 0x7F, 0x4F, 0x24, 0, 8, 56, 56, 0, 14, 0, 14, 0, 14, 0xF7}}},
+		"no such shade": {"pad-1-1", core.Light{Mode: core.Solid, Color: "sky-9"}, []Message{{0x96, 56, 5}}},
+		"solid":         {"pad-8-1", core.Light{Mode: core.Solid, Color: "orange"}, []Message{Message{0x96, 0, 9}}},
+		"dim":           {"pad-8-1", core.Light{Mode: core.Dim, Color: "orange"}, []Message{Message{0x91, 0, 9}}},
+		"problem":       {"pad-1-1", core.Light{Mode: core.Solid, Color: "red"}, []Message{Message{0x96, 56, 5}}},
+		"off":           {"pad-1-1", core.Light{}, []Message{Message{0x96, 56, 0}}},
+		"Button on":     {"side-8", core.Light{Mode: core.Solid}, []Message{Message{0x90, 119, 1}}},
+		"Button blink":  {"fader-button-1", core.Light{Mode: core.Blink}, []Message{Message{0x90, 100, 2}}},
+		"Button off":    {"fader-button-1", core.Light{}, []Message{Message{0x90, 100, 0}}},
 	} {
-		if got := EncodeLight(l, c.id, c.light); !bytes.Equal(got, c.want) {
+		if got := EncodeLight(l, c.id, c.light); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got % x, want % x", name, got, c.want)
 		}
 	}

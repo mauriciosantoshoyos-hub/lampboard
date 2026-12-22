@@ -30,6 +30,24 @@ PALETTE = (
 )
 
 
+SHADES = 8
+PALEST = 0.88  # how much of the last shade is white
+
+# White has nothing to lose but light, so its shades get darker instead.
+DARKEST_WHITE = 0.22
+
+
+def shades(rgb: str) -> list[str]:
+    """Return a color's shades, from its own to nearly white. The first is the color itself."""
+    whole = [int(rgb[i : i + 2], 16) for i in (1, 3, 5)]
+    steps = [n / (SHADES - 1) for n in range(SHADES)]
+    if min(whole) == 255:
+        made = [[255 * (1 - step * (1 - DARKEST_WHITE))] * 3 for step in steps]
+    else:
+        made = [[part + (255 - part) * step * PALEST for part in whole] for step in steps]
+    return ["#" + "".join(f"{round(part):02X}" for part in color) for color in made]
+
+
 def keysyms(include: Path) -> dict[str, int]:
     """Return every keysym name in the X11 headers with its value."""
     found: dict[str, int] = {}
@@ -137,13 +155,14 @@ def layout() -> dict[str, object]:
             "linux": ["APC mini mk2 Contr", "APC mini mk2 MIDI 1"],
             "mac": ["APC mini mk2 Contr", "APC mini mk2 Port 1"],
         },
-        "palette": [{"name": n, "velocity": v, "rgb": rgb} for n, v, rgb in PALETTE],
+        "palette": [{"name": n, "velocity": v, "rgb": rgb, "shades": shades(rgb)} for n, v, rgb in PALETTE],
         "problem_color": {"name": "red", "velocity": 5, "rgb": "#FF0000"},
         "pad_led": {"solid_channel": 6, "dim_channel": 1},
         "button_led": {"channel": 0, "off": 0, "on": 1, "blink": 2},
         "sysex": {
             "grid_mode": "F0 47 7F 4F 62 00 01 00 F7",
             "mode_change_prefix": "F0 47 7F 4F 62 00 01",
+            "pad_rgb_prefix": "F0 47 7F 4F 24",
         },
         "controls": controls,
     }

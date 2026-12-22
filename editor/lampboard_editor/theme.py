@@ -118,7 +118,9 @@ def style_sheet(t: Theme) -> str:
     QSlider::handle:horizontal {{ width: 16px; margin: -5px 0; background: {t.text}; border-radius: 8px; }}
     QSlider::handle:horizontal:focus {{ background: {t.accent}; border: 2px solid {t.text}; }}
     QPlainTextEdit {{ font-family: monospace; font-size: 12px; }}
-    QCheckBox {{ spacing: 10px; }}
+    QCheckBox, QRadioButton {{ spacing: 10px; }}
+    QRadioButton::indicator {{ width: 16px; height: 16px; border: 1px solid {t.edge}; border-radius: 9px; background: {t.field}; }}
+    QRadioButton::indicator:checked {{ background: {t.accent}; border: 4px solid {t.field}; width: 10px; height: 10px; }}
     QCheckBox::indicator {{ width: 18px; height: 18px; border: 1px solid {t.edge}; border-radius: 5px; background: {t.field}; }}
     QCheckBox::indicator:checked {{ background: {t.accent}; border-color: {t.accent}; image: url("{PICTURES}/check.png"); }}
     QCheckBox:focus {{ color: {t.accent}; }}

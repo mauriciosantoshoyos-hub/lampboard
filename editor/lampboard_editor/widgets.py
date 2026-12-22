@@ -3,17 +3,20 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from functools import partial
 from typing import TypeAlias
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
 from PySide6.QtWidgets import (
     QComboBox,
+    QGridLayout,
     QHBoxLayout,
     QLabel,
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )  # fmt: skip
@@ -92,6 +95,36 @@ def section(title: str) -> QWidget:
     line.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
     column.addWidget(line)
     column.addWidget(words(title, "section"))
+    return out
+
+
+def swatches(
+    colors: Sequence[tuple[str, str]], chosen: str, pick: Callable[[str], object], columns: int = 6
+) -> QWidget:
+    """Return a grid of color buttons.
+
+    Args:
+        colors: Each color's name and screen value.
+        chosen: The name of the one that's picked, or "".
+        pick: What to call with a name when one is clicked.
+        columns: How many go side by side.
+    """
+    out = QWidget()
+    grid = QGridLayout(out)
+    grid.setContentsMargins(0, 0, 0, 0)
+    grid.setSpacing(8)
+    for i, (name, rgb) in enumerate(colors):
+        title = name.capitalize().replace("-", ", shade ")
+        swatch = button("\u2713" if name == chosen else "", partial(pick, name), tip=title)
+        swatch.setAccessibleName(title + (", selected" if name == chosen else ""))
+        edge = "3px solid #FFFFFF" if name == chosen else "1px solid #3A3E46"
+        swatch.setStyleSheet(
+            f"QPushButton {{ background: {rgb}; color: #0E1013; border: {edge}; border-radius: 8px; "
+            f"font-weight: 700; padding: 0; min-height: 34px; min-width: 22px; }} "
+            f"QPushButton:focus {{ border: 3px solid #F5A524; }}"
+        )
+        swatch.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        grid.addWidget(swatch, i // columns, i % columns)
     return out
 
 

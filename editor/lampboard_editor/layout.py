@@ -30,12 +30,17 @@ class Control:
         return self.role in ("", "side")
 
 
+SHADES = 8
+"""How many steps there are from a color to its palest shade."""
+
+
 @dataclass(frozen=True, slots=True)
 class Color:
-    """One palette color."""
+    """One palette color. shades start with the color itself and get paler."""
 
     name: str
     rgb: str
+    shades: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,10 +53,12 @@ class Layout:
     problem: Color
     controls: tuple[Control, ...]
     by_id: Mapping[str, Control] = field(repr=False)
+    colors: Mapping[str, str] = field(repr=False)
+    """Every color a Pad can have and its screen value: the palette's, and their shades, from sky-2 to sky-8."""
 
     def rgb(self, name: str) -> str:
         """Return a color's screen value. Red is known too, though it can't be picked."""
-        return next((c.rgb for c in (*self.palette, self.problem) if c.name == name), "#FFFFFF")
+        return self.colors.get(name) or (self.problem.rgb if name == self.problem.name else "#FFFFFF")
 
 
 def load_layout(data: bytes) -> Layout:
@@ -65,13 +72,17 @@ def load_layout(data: bytes) -> Layout:
         )
         for c in raw["controls"]
     )  # fmt: skip
+    palette = tuple(Color(c["name"], c["rgb"], tuple(c["shades"])) for c in raw["palette"])
     return Layout(
         id=raw["id"],
         name=raw["name"],
-        palette=tuple(Color(c["name"], c["rgb"]) for c in raw["palette"]),
+        palette=palette,
         problem=Color(raw["problem_color"]["name"], raw["problem_color"]["rgb"]),
         controls=controls,
         by_id={c.id: c for c in controls},
+        colors={
+            c.name if step == 1 else f"{c.name}-{step}": rgb for c in palette for step, rgb in enumerate(c.shades, 1)
+        },
     )
 
 

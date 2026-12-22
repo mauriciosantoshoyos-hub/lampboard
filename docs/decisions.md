@@ -26,6 +26,8 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 - **The Button over a Volume Fader mutes** that Fader's output, on Linux only, and is lit while it's muted. In the spec it does nothing there. The Daemon follows the sound server with `pactl subscribe`, so the light is also right when something else mutes the output.
 - **A Control can be copied, pasted, tested and deleted** from its menu, or with the usual keys, also from one Layer to another.
 - **On an app's Layer, a Pad that comes from the Default Layer** says so, and shows none of its fields, because there's nothing there to clear. Deleting it turns it off on that Layer, with the Action Nothing. The spec fills in the Default Layer's Action, ready to change.
+- **Every color has 8 shades,** from the color itself to a very pale one. The spec has only the 12 colors. White has no paler ones, so its shades get darker. A shade is part of the color's name: `sky-2` to `sky-8`. Buttons can only do one color, so they have none.
+- **A row's color isn't stored.** Its swatch in the Editor sets the shade of each Pad by its column, and is worked out from the Pads again when it's shown. A Pad that's added to a row like that gets the shade for its place.
 - **LibreOffice** can get Pads that launch it too, as the kind `office`.
 - **Record takes over the keyboard,** so i3 can't act on a combo that's being recorded. A combo can also be pressed one key at a time. Because of that, a modifier on its own is only recorded once Done is pressed.
 - **Save Layout as PDF** is new, in Settings.
@@ -63,6 +65,8 @@ The spec won each time.
 ## Not tried yet
 
 Nothing here has touched a Mac, and little has been confirmed on the real controller.
+
+- **Shades on the real controller.** They go out as Akai's RGB message (`F0 47 7F 4F 24`), because its built-in colors don't have them. Akai's document for the APC Key 25 mk2, which works alike, says to send the introduction first. That isn't done here, because it may be what kept the Pads dark. The plain color is sent just before each shade, so a Pad shows that if the shade is ignored. The message is only sent for Pads that have a shade. `lampboard doctor` checks this.
 
 **The controller.** The numbers come from Akai's protocol document, except the one marked *.
 

@@ -15,62 +15,182 @@
   {
    "name": "orange",
    "velocity": 9,
-   "rgb": "#FF5400"
+   "rgb": "#FF5400",
+   "shades": [
+    "#FF5400",
+    "#FF6920",
+    "#FF7F40",
+    "#FF9460",
+    "#FFAA80",
+    "#FFBFA0",
+    "#FFD5C0",
+    "#FFEAE0"
+   ]
   },
   {
    "name": "amber",
    "velocity": 96,
-   "rgb": "#FF7F00"
+   "rgb": "#FF7F00",
+   "shades": [
+    "#FF7F00",
+    "#FF8F20",
+    "#FF9F40",
+    "#FFAF60",
+    "#FFBF80",
+    "#FFCFA0",
+    "#FFE0C0",
+    "#FFF0E0"
+   ]
   },
   {
    "name": "yellow",
    "velocity": 13,
-   "rgb": "#FFFF00"
+   "rgb": "#FFFF00",
+   "shades": [
+    "#FFFF00",
+    "#FFFF20",
+    "#FFFF40",
+    "#FFFF60",
+    "#FFFF80",
+    "#FFFFA0",
+    "#FFFFC0",
+    "#FFFFE0"
+   ]
   },
   {
    "name": "lime",
    "velocity": 73,
-   "rgb": "#BDFF2D"
+   "rgb": "#BDFF2D",
+   "shades": [
+    "#BDFF2D",
+    "#C5FF47",
+    "#CEFF62",
+    "#D6FF7C",
+    "#DEFF97",
+    "#E6FFB1",
+    "#EFFFCB",
+    "#F7FFE6"
+   ]
   },
   {
    "name": "green",
    "velocity": 21,
-   "rgb": "#00FF00"
+   "rgb": "#00FF00",
+   "shades": [
+    "#00FF00",
+    "#20FF20",
+    "#40FF40",
+    "#60FF60",
+    "#80FF80",
+    "#A0FFA0",
+    "#C0FFC0",
+    "#E0FFE0"
+   ]
   },
   {
    "name": "teal",
    "velocity": 77,
-   "rgb": "#00FF87"
+   "rgb": "#00FF87",
+   "shades": [
+    "#00FF87",
+    "#20FF96",
+    "#40FFA5",
+    "#60FFB4",
+    "#80FFC3",
+    "#A0FFD2",
+    "#C0FFE2",
+    "#E0FFF1"
+   ]
   },
   {
    "name": "sky",
    "velocity": 36,
-   "rgb": "#4CC3FF"
+   "rgb": "#4CC3FF",
+   "shades": [
+    "#4CC3FF",
+    "#63CBFF",
+    "#79D2FF",
+    "#90DAFF",
+    "#A6E1FF",
+    "#BDE9FF",
+    "#D3F0FF",
+    "#EAF8FF"
+   ]
   },
   {
    "name": "blue",
    "velocity": 45,
-   "rgb": "#0000FF"
+   "rgb": "#0000FF",
+   "shades": [
+    "#0000FF",
+    "#2020FF",
+    "#4040FF",
+    "#6060FF",
+    "#8080FF",
+    "#A0A0FF",
+    "#C0C0FF",
+    "#E0E0FF"
+   ]
   },
   {
    "name": "purple",
    "velocity": 81,
-   "rgb": "#7A00FF"
+   "rgb": "#7A00FF",
+   "shades": [
+    "#7A00FF",
+    "#8B20FF",
+    "#9B40FF",
+    "#AC60FF",
+    "#BD80FF",
+    "#CEA0FF",
+    "#DEC0FF",
+    "#EFE0FF"
+   ]
   },
   {
    "name": "magenta",
    "velocity": 53,
-   "rgb": "#FF00FF"
+   "rgb": "#FF00FF",
+   "shades": [
+    "#FF00FF",
+    "#FF20FF",
+    "#FF40FF",
+    "#FF60FF",
+    "#FF80FF",
+    "#FFA0FF",
+    "#FFC0FF",
+    "#FFE0FF"
+   ]
   },
   {
    "name": "pink",
    "velocity": 56,
-   "rgb": "#FF4C87"
+   "rgb": "#FF4C87",
+   "shades": [
+    "#FF4C87",
+    "#FF6396",
+    "#FF79A5",
+    "#FF90B4",
+    "#FFA6C3",
+    "#FFBDD2",
+    "#FFD3E2",
+    "#FFEAF1"
+   ]
   },
   {
    "name": "white",
    "velocity": 3,
-   "rgb": "#FFFFFF"
+   "rgb": "#FFFFFF",
+   "shades": [
+    "#FFFFFF",
+    "#E3E3E3",
+    "#C6C6C6",
+    "#AAAAAA",
+    "#8D8D8D",
+    "#717171",
+    "#555555",
+    "#383838"
+   ]
   }
  ],
  "problem_color": {
@@ -90,7 +210,8 @@
  },
  "sysex": {
   "grid_mode": "F0 47 7F 4F 62 00 01 00 F7",
-  "mode_change_prefix": "F0 47 7F 4F 62 00 01"
+  "mode_change_prefix": "F0 47 7F 4F 62 00 01",
+  "pad_rgb_prefix": "F0 47 7F 4F 24"
  },
  "controls": [
   {

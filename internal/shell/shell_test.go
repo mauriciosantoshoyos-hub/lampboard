@@ -67,7 +67,7 @@ func newRig(t *testing.T, configText, settingsText string) *rig {
 	r.wait("the Platform", func() bool { return slices.Contains(f.history(), "release") })
 	f.Plugged(1)
 	r.wait("the lights", func() bool { return f.light(119) == [2]byte{0, 0} })
-	if f.setUp() {
+	if f.setUp() && !strings.Contains(configText, "purple-4") {
 		t.Error("the controller was sent a SysEx message")
 	}
 	return r
@@ -386,6 +386,12 @@ func TestRandomInputLeaksNothing(t *testing.T) {
 	r.stop()
 	c.Close()
 	r.wait("goroutines to end", func() bool { return runtime.NumGoroutine() <= before+3 })
+}
+
+func TestShadesAreOnlySentForShades(t *testing.T) {
+	r := newRig(t, strings.Replace(goodConfig, `"color":"purple"`, `"color":"purple-4"`, 1), "")
+	defer r.stop()
+	r.wait("the shade", func() bool { return r.fake.light(57) == [2]byte{6, 81} && r.fake.shades() == 1 })
 }
 
 func TestASetupIsAFolderOfFiles(t *testing.T) {

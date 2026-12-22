@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
-from functools import partial
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
@@ -13,7 +12,6 @@ from PySide6.QtWidgets import (
     QCompleter,
     QFileDialog,
     QFrame,
-    QGridLayout,
     QLineEdit,
     QPushButton,
     QScrollArea,
@@ -28,7 +26,8 @@ from .layout import Color, Control
 from .model import FADER_TYPES, PRESS_TYPES, Action, Mapping_
 from .outputs import Output, find_saved
 from .recorder import Recorder
-from .widgets import button, fit, labelled, row, words
+from .rows import shade, split
+from .widgets import button, fit, labelled, row, swatches, words
 
 TITLES: Mapping[str, str] = {
     "launch_app": "Launch App", "send_shortcut": "Send Shortcut", "open_url": "Open URL", "open_file": "Open File",
@@ -454,23 +453,13 @@ class MappingPanel(QFrame):
         column.setSpacing(8)
         kind = " (its own)" if own else " (the app's color)"
         column.addWidget(words("Pad color" + (kind if subject.app_layer and subject.mapping else ""), "soft"))
-        holder = QWidget()
-        grid = QGridLayout(holder)
-        grid.setContentsMargins(0, 0, 0, 0)
-        grid.setSpacing(8)
-        for i, color in enumerate(choices.palette):
-            chosen = color.name == subject.color_now
-            swatch = button(
-                "\u2713" if chosen else "", partial(self._pick_color, color.name), tip=color.name.capitalize()
-            )
-            swatch.setAccessibleName(color.name.capitalize() + (", selected" if chosen else ""))
-            edge = "3px solid #FFFFFF" if chosen else "1px solid #3A3E46"
-            swatch.setStyleSheet(
-                f"QPushButton {{ background: {color.rgb}; color: #0E1013; border: {edge}; border-radius: 8px; "
-                f"font-weight: 700; padding: 0; min-height: 34px; }} QPushButton:focus {{ border: 3px solid #F5A524; }}"
-            )
-            grid.addWidget(swatch, i // 6, i % 6)
-        column.addWidget(holder)
+        name, step = split(subject.color_now)
+        column.addWidget(swatches([(c.name, c.rgb) for c in choices.palette], name, self._pick_color))
+        base = next((c for c in choices.palette if c.name == name), None)
+        if base:
+            column.addWidget(words("Shade, from strong to pale", "soft"))
+            shades = [(shade(name, n), rgb) for n, rgb in enumerate(base.shades, 1)]
+            column.addWidget(swatches(shades, shade(name, step), self._pick_color, columns=len(shades)))
         if subject.app_layer and own:
             column.addWidget(row(button("Use app color", lambda: self._pick_color(""))))
         launches = self.action is not None and self.action.type == "launch_app" and not subject.app_layer

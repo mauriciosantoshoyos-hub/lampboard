@@ -59,7 +59,7 @@ In `linux` and `mac`, only `id` is needed:
 
 - **Everyday shortcuts,** such as Copy and New Tab, are in [shortcuts-linux.json](../shortcuts-linux.json) and [shortcuts-mac.json](../shortcuts-mac.json). A file can use those and its own, but not another app's.
 - **Keys** are written like in Emacs: `C-` is Ctrl, `M-` is Alt, `S-` is Shift and `s-` is Super or Cmd. `C-x C-s` is two in a row. Key names are in [keysyms.json](../keysyms.json).
-- **Colors** are the ones in the Editor. They're listed in [the controller's layout](../layouts/apc-mini-mk2.json).
+- **Colors** are the ones in the Editor. Add a number from 2 to 8 for a paler shade, as in `sky-5`. The colors are listed in [the controller's layout](../layouts/apc-mini-mk2.json).
 
 The full rules are in [app.v1.schema.json](../../schema/app.v1.schema.json).
 

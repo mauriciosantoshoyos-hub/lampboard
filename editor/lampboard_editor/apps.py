@@ -218,7 +218,7 @@ def _from_rows(rows: Node, root: str, keys: Mapping[str, str], known: Sequence[P
             break
         color, sent = row.get("color"), (row.get("shortcuts") or _NOTHING).items
         ran = (row.get("commands") or _NOTHING).fields
-        if color and color.kind is Kind.STRING and color.text and all(c.name != color.text for c in layout.palette):
+        if color and color.kind is Kind.STRING and color.text and color.text not in layout.colors:
             found.append(Problem(color.index, f"{here}/color", "unknown color"))
         if len(sent) + len(ran) > ROW_SIZE:
             found.append(Problem(row.index, here, f"only {ROW_SIZE} Pads fit in a row"))

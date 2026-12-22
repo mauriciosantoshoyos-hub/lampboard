@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_ID_LINUX, APP_ID_MAC, PROTOCOL, diagnostics, login, model, profiles, starter, subjects
+from . import APP_ID_LINUX, APP_ID_MAC, PROTOCOL, diagnostics, login, model, profiles, rows, starter, subjects
 from .apps import AppFile
 from .controller_view import ControllerView
 from .data import Shared
@@ -36,6 +36,7 @@ from .mapping_panel import MappingPanel, Subject, missing_part
 from .model import BROKEN, DEFAULT, I3, Action, Config, Layer, Mapping_, Profile, Rejected, Settings, Translations
 from .outputs import Output, find_outputs
 from .printout import Page, pdf
+from .row_panel import RowPanel
 from .scan import ScanResult, summary
 from .settings_panel import Facts, SettingsPanel
 from .setup_screen import SetupScreen, Step, done_by_daemon, make_step, steps_for
@@ -134,10 +135,12 @@ class MainWindow(QWidget):
         self.view = ControllerView(shared.layout)
         self.panel = MappingPanel()
         self.settings_panel = SettingsPanel()
+        self.row_panel = RowPanel()
         self.notices = Notices()
         self.side = QStackedWidget()
         self.side.addWidget(self.panel)
         self.side.addWidget(self.settings_panel)
+        self.side.addWidget(self.row_panel)
         self.side.setMinimumWidth(420)
         self.side.setMaximumWidth(560)
         self.side.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
@@ -192,6 +195,10 @@ class MainWindow(QWidget):
         self.view.picked.connect(self.pick)
         self.view.moved.connect(self.move_control)
         self.view.menu_wanted.connect(self._show_menu)
+        self.view.row_picked.connect(self.pick_row)
+        self.row_panel.changed.connect(self._color_row)
+        self.row_panel.every_row_wanted.connect(self._color_every_row)
+        self.row_panel.save_clicked.connect(self._save_rows)
         self.view.key_wanted.connect(lambda what: self.edit_control(what, self.selected))
         self.panel.off_wanted.connect(lambda: self.edit_control("delete", self.selected))
         self.panel.default_wanted.connect(lambda: self.pick_layer(DEFAULT))
@@ -437,7 +444,15 @@ class MainWindow(QWidget):
         looks = self._looks(self.draft, self.layer)
         names = {c.id: subjects.describe_look(c, looks.get(c.id)) for c in shared.layout.controls}
         self.view.show_looks(subjects.fader_button_looks(looks, self.draft, shared.layout, self.layer), names)
-        self.view.select(self.selected)
+        count = max(rows.row_of(shared.layout, c.id) for c in shared.layout.controls)
+        last = count if self.layer == DEFAULT else count - 1  # the System Row is set only on the Default Layer
+        editable = not self._locked(self.layer)
+        colors = {n: rows.row_color(self.draft, shared.layout, self.layer, n) for n in range(1, last + 1)}
+        self.view.show_rows(colors if editable else {})
+        if self.side.currentWidget() is self.row_panel and not (editable and self.row_panel.row in colors):
+            self.side.setCurrentWidget(self.panel)
+            self.view.select_row(0)
+        self.view.select("" if self.side.currentWidget() is self.row_panel else self.selected)
         name = app_name(self.layer, world)
         self.hint.setText(
             "Every Pad has its own color. A Pad that launches an app also sets that app's color. "
@@ -454,6 +469,9 @@ class MainWindow(QWidget):
     def _show_panel(self) -> None:
         if self.settings_button.isChecked():
             return
+        if self.side.currentWidget() is self.row_panel:
+            self._show_row_panel(self.row_panel.row)
+            return
         shared = self.shared
         control = shared.layout.by_id[self.selected]
         if fixed := fixed_job(control):
@@ -466,6 +484,44 @@ class MainWindow(QWidget):
         if control.kind == "fader" and not mac:
             self._look_for_outputs()
         self.panel.show_subject(subject, choices, dirty=self.can_save, can_test=connected)
+
+    def pick_row(self, row: int) -> None:
+        """Open the panel for coloring a row. Unsaved edits stay as they are, so several rows can be done in one go."""
+        if self.settings_panel.dirty:
+            self.ask_first(lambda: self.pick_row(row))
+            return
+        self.settings_button.setChecked(False)
+        self.side.setCurrentWidget(self.row_panel)
+        self.view.select("")
+        self.view.select_row(row)
+        self._show_row_panel(row)
+
+    def _show_row_panel(self, row: int) -> None:
+        layout = self.shared.layout
+        way = self.row_panel.way if row == self.row_panel.row else rows.RIGHT
+        now = rows.row_color(self.draft, layout, self.layer, row) or rows.lone_color(
+            self.draft, layout, self.layer, row, way
+        )
+        pads = sum(rows.row_of(layout, m.control) == row for m in self.draft.layer(self.layer).mappings)
+        title = "Default Layer" if self.layer == DEFAULT else app_name(self.layer, self.world)
+        self.row_panel.show_row(row, title, now, pads, layout.palette, dirty=self.can_save)
+
+    def _color_row(self, wanted: rows.RowColor) -> None:
+        layout, row = self.shared.layout, self.row_panel.row
+        self._recolored(rows.with_row_color(self.draft, layout, self.layer, row, wanted))
+
+    def _color_every_row(self, way: str) -> None:
+        self._recolored(rows.with_every_row(self.draft, self.shared.layout, self.layer, way))
+
+    def _recolored(self, config: Config) -> None:
+        self.draft = config
+        self._show_view()
+        QTimer.singleShot(0, self._show_panel)  # after the click that caused this is over
+
+    def _save_rows(self) -> None:
+        saved = self.save()
+        self.row_panel.set_dirty(not saved)
+        self.row_panel.say(self.panel.message.text())
 
     def _look_for_outputs(self) -> None:
         """Ask the sound server which outputs there are, and show the panel again if that changed."""
@@ -571,6 +627,7 @@ class MainWindow(QWidget):
     def _select(self, control: str) -> None:
         self.settings_button.setChecked(False)
         self.side.setCurrentWidget(self.panel)
+        self.view.select_row(0)
         self.selected = control
         self._preflight()
         self.view.select(control)
@@ -649,6 +706,8 @@ class MainWindow(QWidget):
             self.draft = model.without_mapping(self.draft, self.layer, self.selected)
         else:
             self.draft = model.with_mapping(self.draft, self.layer, mapping)
+        if before is None and mapping:
+            self.draft = rows.fitted(self.draft, whole, self.shared.layout, self.layer, self.selected)
         self.panel.set_dirty(self.can_save)
         self.panel.say("")
         self._show_view()
@@ -708,7 +767,10 @@ class MainWindow(QWidget):
             self.ask_first(lambda: self.move_control(source, target))
             return
         swapped = self.draft.layer(self.layer).find(target) is not None
-        self.draft = model.with_moved(self.draft, self.layer, source, target)
+        before = self.draft
+        self.draft = model.with_moved(before, self.layer, source, target)
+        for control in (source, target):
+            self.draft = rows.fitted(self.draft, before, self.shared.layout, self.layer, control)
         self._select(target)
         self._show_view()
         self.panel.say(f"{'Swapped' if swapped else 'Moved'}. Move more if you like, then press Save.")
@@ -767,6 +829,7 @@ class MainWindow(QWidget):
             pad = self.shared.layout.by_id[control].kind == "pad"
             said = "Pasted"
             self.draft = model.with_pasted(self.draft, self.layer, self.copied, control, colored=pad)
+            self.draft = rows.fitted(self.draft, before, self.shared.layout, self.layer, control)
         else:
             self.draft, said = subjects.without_control(self.draft, self.layer, control)
         if not self._settle_layers(before):

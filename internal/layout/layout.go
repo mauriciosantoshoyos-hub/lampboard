@@ -61,9 +61,11 @@ func (c Control) Mappable() bool {
 
 // Color is one palette entry.
 type Color struct {
-	Name     string `json:"name"`
-	Velocity int    `json:"velocity"`
-	RGB      string `json:"rgb"`
+	Name     string   `json:"name"`
+	Velocity int      `json:"velocity"` // the number the controller has for it
+	RGB      string   `json:"rgb"`
+	Shades   []string `json:"shades"` // from the color itself to its palest shade
+	Shaded   bool     `json:"-"`      // it's a shade, so RGB says it better than Velocity
 }
 
 // Layout is one controller model.
@@ -86,6 +88,7 @@ type Layout struct {
 	SysEx struct {
 		GridMode   string `json:"grid_mode"`
 		ModeChange string `json:"mode_change_prefix"`
+		PadRGB     string `json:"pad_rgb_prefix"`
 	} `json:"sysex"`
 	Controls []Control `json:"controls"`
 
@@ -126,12 +129,22 @@ func (l Layout) ByNote(note int) (Control, bool) { c, ok := l.byNote[note]; retu
 // ByCC returns the Fader that uses a MIDI control change number.
 func (l Layout) ByCC(cc int) (Control, bool) { c, ok := l.byCC[cc]; return c, ok }
 
-// PaletteColor returns the palette entry with the given name. Red isn't in the
+// PaletteColor returns the color with the given name: a palette entry such as
+// sky, or one of its paler shades, from sky-2 to sky-8. Red isn't in the
 // palette, so it isn't found.
 func (l Layout) PaletteColor(name string) (Color, bool) {
+	base, step, shaded := strings.Cut(name, "-")
 	for _, c := range l.Palette {
-		if c.Name == name {
+		if c.Name != base {
+			continue
+		}
+		if !shaded {
 			return c, true
+		}
+		for n := 2; n <= len(c.Shades); n++ {
+			if step == fmt.Sprint(n) {
+				return Color{Name: name, Velocity: c.Velocity, RGB: c.Shades[n-1], Shaded: true}, true
+			}
 		}
 	}
 	return Color{}, false

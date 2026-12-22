@@ -47,6 +47,11 @@ func TestDoctor(t *testing.T) {
 	check("no setup, and lights that work", run("doctor", "y\n", with),
 		"No setup is saved yet", "The Daemon isn't running", `as "APC mini mk2 Control"`,
 		"The lights work", "That was pad-1-1", "2 of the checks found a problem")
+	if got := run("doctor", "y\ny\n", with); !strings.Contains(got, "The shades work") {
+		t.Errorf("with shades:\n%s", got)
+	}
+	check("no shades", run("doctor", "y\nn\ny\n", with), "Shades don't show on this controller")
+	check("dark after shades", run("doctor", "y\nn\nn\n", with), "stopped lighting up after the message for shades")
 	check("nobody there", run("doctor", "", with), "weren't checked")
 
 	config := filepath.Join(home, ".config/lampboard/apc-mini-mk2.json")
