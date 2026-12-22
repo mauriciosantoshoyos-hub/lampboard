@@ -1,0 +1,1301 @@
+{
+ "id": "apc-mini-mk2",
+ "name": "APC mini mk2",
+ "ports": {
+  "linux": [
+   "APC mini mk2 Contr",
+   "APC mini mk2 MIDI 1"
+  ],
+  "mac": [
+   "APC mini mk2 Contr",
+   "APC mini mk2 Port 1"
+  ]
+ },
+ "palette": [
+  {
+   "name": "orange",
+   "velocity": 9,
+   "rgb": "#FF5400"
+  },
+  {
+   "name": "amber",
+   "velocity": 96,
+   "rgb": "#FF7F00"
+  },
+  {
+   "name": "yellow",
+   "velocity": 13,
+   "rgb": "#FFFF00"
+  },
+  {
+   "name": "lime",
+   "velocity": 73,
+   "rgb": "#BDFF2D"
+  },
+  {
+   "name": "green",
+   "velocity": 21,
+   "rgb": "#00FF00"
+  },
+  {
+   "name": "teal",
+   "velocity": 77,
+   "rgb": "#00FF87"
+  },
+  {
+   "name": "sky",
+   "velocity": 36,
+   "rgb": "#4CC3FF"
+  },
+  {
+   "name": "blue",
+   "velocity": 45,
+   "rgb": "#0000FF"
+  },
+  {
+   "name": "purple",
+   "velocity": 81,
+   "rgb": "#7A00FF"
+  },
+  {
+   "name": "magenta",
+   "velocity": 53,
+   "rgb": "#FF00FF"
+  },
+  {
+   "name": "pink",
+   "velocity": 56,
+   "rgb": "#FF4C87"
+  },
+  {
+   "name": "white",
+   "velocity": 3,
+   "rgb": "#FFFFFF"
+  }
+ ],
+ "problem_color": {
+  "name": "red",
+  "velocity": 5,
+  "rgb": "#FF0000"
+ },
+ "pad_led": {
+  "solid_channel": 6,
+  "dim_channel": 1
+ },
+ "button_led": {
+  "channel": 0,
+  "off": 0,
+  "on": 1,
+  "blink": 2
+ },
+ "sysex": {
+  "introduction": "F0 47 7F 4F 60 00 04 00 01 00 00 F7",
+  "introduction_reply_prefix": "F0 47 7F 4F 61",
+  "grid_mode": "F0 47 7F 4F 62 00 01 00 F7",
+  "mode_change_prefix": "F0 47 7F 4F 62 00 01"
+ },
+ "controls": [
+  {
+   "id": "pad-1-1",
+   "kind": "pad",
+   "note": 56,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 0,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-1-2",
+   "kind": "pad",
+   "note": 57,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 1,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-1-3",
+   "kind": "pad",
+   "note": 58,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 2,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-1-4",
+   "kind": "pad",
+   "note": 59,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 3,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-1-5",
+   "kind": "pad",
+   "note": 60,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 4,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-1-6",
+   "kind": "pad",
+   "note": 61,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 5,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-1-7",
+   "kind": "pad",
+   "note": 62,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 6,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-1-8",
+   "kind": "pad",
+   "note": 63,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 7,
+   "y": 0,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-2-1",
+   "kind": "pad",
+   "note": 48,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 0,
+   "y": 1,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-2-2",
+   "kind": "pad",
+   "note": 49,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 1,
+   "y": 1,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-2-3",
+   "kind": "pad",
+   "note": 50,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 2,
+   "y": 1,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-2-4",
+   "kind": "pad",
+   "note": 51,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 3,
+   "y": 1,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-2-5",
+   "kind": "pad",
+   "note": 52,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 4,
+   "y": 1,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-2-6",
+   "kind": "pad",
+   "note": 53,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 5,
+   "y": 1,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-2-7",
+   "kind": "pad",
+   "note": 54,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 6,
+   "y": 1,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-2-8",
+   "kind": "pad",
+   "note": 55,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 7,
+   "y": 1,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-3-1",
+   "kind": "pad",
+   "note": 40,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 0,
+   "y": 2,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-3-2",
+   "kind": "pad",
+   "note": 41,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 1,
+   "y": 2,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-3-3",
+   "kind": "pad",
+   "note": 42,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 2,
+   "y": 2,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-3-4",
+   "kind": "pad",
+   "note": 43,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 3,
+   "y": 2,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-3-5",
+   "kind": "pad",
+   "note": 44,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 4,
+   "y": 2,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-3-6",
+   "kind": "pad",
+   "note": 45,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 5,
+   "y": 2,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-3-7",
+   "kind": "pad",
+   "note": 46,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 6,
+   "y": 2,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-3-8",
+   "kind": "pad",
+   "note": 47,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 7,
+   "y": 2,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-4-1",
+   "kind": "pad",
+   "note": 32,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 0,
+   "y": 3,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-4-2",
+   "kind": "pad",
+   "note": 33,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 1,
+   "y": 3,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-4-3",
+   "kind": "pad",
+   "note": 34,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 2,
+   "y": 3,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-4-4",
+   "kind": "pad",
+   "note": 35,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 3,
+   "y": 3,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-4-5",
+   "kind": "pad",
+   "note": 36,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 4,
+   "y": 3,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-4-6",
+   "kind": "pad",
+   "note": 37,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 5,
+   "y": 3,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-4-7",
+   "kind": "pad",
+   "note": 38,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 6,
+   "y": 3,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-4-8",
+   "kind": "pad",
+   "note": 39,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 7,
+   "y": 3,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-5-1",
+   "kind": "pad",
+   "note": 24,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 0,
+   "y": 4,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-5-2",
+   "kind": "pad",
+   "note": 25,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 1,
+   "y": 4,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-5-3",
+   "kind": "pad",
+   "note": 26,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 2,
+   "y": 4,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-5-4",
+   "kind": "pad",
+   "note": 27,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 3,
+   "y": 4,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-5-5",
+   "kind": "pad",
+   "note": 28,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 4,
+   "y": 4,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-5-6",
+   "kind": "pad",
+   "note": 29,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 5,
+   "y": 4,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-5-7",
+   "kind": "pad",
+   "note": 30,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 6,
+   "y": 4,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-5-8",
+   "kind": "pad",
+   "note": 31,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 7,
+   "y": 4,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-6-1",
+   "kind": "pad",
+   "note": 16,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 0,
+   "y": 5,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-6-2",
+   "kind": "pad",
+   "note": 17,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 1,
+   "y": 5,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-6-3",
+   "kind": "pad",
+   "note": 18,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 2,
+   "y": 5,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-6-4",
+   "kind": "pad",
+   "note": 19,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 3,
+   "y": 5,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-6-5",
+   "kind": "pad",
+   "note": 20,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 4,
+   "y": 5,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-6-6",
+   "kind": "pad",
+   "note": 21,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 5,
+   "y": 5,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-6-7",
+   "kind": "pad",
+   "note": 22,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 6,
+   "y": 5,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-6-8",
+   "kind": "pad",
+   "note": 23,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 7,
+   "y": 5,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-7-1",
+   "kind": "pad",
+   "note": 8,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 0,
+   "y": 6,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-7-2",
+   "kind": "pad",
+   "note": 9,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 1,
+   "y": 6,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-7-3",
+   "kind": "pad",
+   "note": 10,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 2,
+   "y": 6,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-7-4",
+   "kind": "pad",
+   "note": 11,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 3,
+   "y": 6,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-7-5",
+   "kind": "pad",
+   "note": 12,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 4,
+   "y": 6,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-7-6",
+   "kind": "pad",
+   "note": 13,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 5,
+   "y": 6,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-7-7",
+   "kind": "pad",
+   "note": 14,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 6,
+   "y": 6,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-7-8",
+   "kind": "pad",
+   "note": 15,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 7,
+   "y": 6,
+   "w": 1,
+   "h": 1,
+   "system_row": false
+  },
+  {
+   "id": "pad-8-1",
+   "kind": "pad",
+   "note": 0,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 0,
+   "y": 7.15,
+   "w": 1,
+   "h": 1,
+   "system_row": true
+  },
+  {
+   "id": "pad-8-2",
+   "kind": "pad",
+   "note": 1,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 1,
+   "y": 7.15,
+   "w": 1,
+   "h": 1,
+   "system_row": true
+  },
+  {
+   "id": "pad-8-3",
+   "kind": "pad",
+   "note": 2,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 2,
+   "y": 7.15,
+   "w": 1,
+   "h": 1,
+   "system_row": true
+  },
+  {
+   "id": "pad-8-4",
+   "kind": "pad",
+   "note": 3,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 3,
+   "y": 7.15,
+   "w": 1,
+   "h": 1,
+   "system_row": true
+  },
+  {
+   "id": "pad-8-5",
+   "kind": "pad",
+   "note": 4,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 4,
+   "y": 7.15,
+   "w": 1,
+   "h": 1,
+   "system_row": true
+  },
+  {
+   "id": "pad-8-6",
+   "kind": "pad",
+   "note": 5,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 5,
+   "y": 7.15,
+   "w": 1,
+   "h": 1,
+   "system_row": true
+  },
+  {
+   "id": "pad-8-7",
+   "kind": "pad",
+   "note": 6,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 6,
+   "y": 7.15,
+   "w": 1,
+   "h": 1,
+   "system_row": true
+  },
+  {
+   "id": "pad-8-8",
+   "kind": "pad",
+   "note": 7,
+   "led": {
+    "type": "rgb"
+   },
+   "x": 7,
+   "y": 7.15,
+   "w": 1,
+   "h": 1,
+   "system_row": true
+  },
+  {
+   "id": "side-1",
+   "kind": "button",
+   "note": 112,
+   "led": {
+    "type": "single",
+    "color": "green",
+    "blink": true
+   },
+   "x": 8.25,
+   "y": 0.2,
+   "w": 0.8,
+   "h": 0.6,
+   "role": "clip_stop"
+  },
+  {
+   "id": "side-2",
+   "kind": "button",
+   "note": 113,
+   "led": {
+    "type": "single",
+    "color": "green",
+    "blink": true
+   },
+   "x": 8.25,
+   "y": 1.2,
+   "w": 0.8,
+   "h": 0.6,
+   "role": "side"
+  },
+  {
+   "id": "side-3",
+   "kind": "button",
+   "note": 114,
+   "led": {
+    "type": "single",
+    "color": "green",
+    "blink": true
+   },
+   "x": 8.25,
+   "y": 2.2,
+   "w": 0.8,
+   "h": 0.6,
+   "role": "side"
+  },
+  {
+   "id": "side-4",
+   "kind": "button",
+   "note": 115,
+   "led": {
+    "type": "single",
+    "color": "green",
+    "blink": true
+   },
+   "x": 8.25,
+   "y": 3.2,
+   "w": 0.8,
+   "h": 0.6,
+   "role": "side"
+  },
+  {
+   "id": "side-5",
+   "kind": "button",
+   "note": 116,
+   "led": {
+    "type": "single",
+    "color": "green",
+    "blink": true
+   },
+   "x": 8.25,
+   "y": 4.2,
+   "w": 0.8,
+   "h": 0.6,
+   "role": "side"
+  },
+  {
+   "id": "side-6",
+   "kind": "button",
+   "note": 117,
+   "led": {
+    "type": "single",
+    "color": "green",
+    "blink": true
+   },
+   "x": 8.25,
+   "y": 5.2,
+   "w": 0.8,
+   "h": 0.6,
+   "role": "side"
+  },
+  {
+   "id": "side-7",
+   "kind": "button",
+   "note": 118,
+   "led": {
+    "type": "single",
+    "color": "green",
+    "blink": true
+   },
+   "x": 8.25,
+   "y": 6.2,
+   "w": 0.8,
+   "h": 0.6,
+   "role": "side"
+  },
+  {
+   "id": "side-8",
+   "kind": "button",
+   "note": 119,
+   "led": {
+    "type": "single",
+    "color": "green",
+    "blink": true
+   },
+   "x": 8.25,
+   "y": 7.3500000000000005,
+   "w": 0.8,
+   "h": 0.6,
+   "role": "side"
+  },
+  {
+   "id": "fader-button-1",
+   "kind": "button",
+   "note": 100,
+   "led": {
+    "type": "single",
+    "color": "red",
+    "blink": true
+   },
+   "x": 0.1,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "fader_button",
+   "fader": "fader-1"
+  },
+  {
+   "id": "fader-button-2",
+   "kind": "button",
+   "note": 101,
+   "led": {
+    "type": "single",
+    "color": "red",
+    "blink": true
+   },
+   "x": 1.1,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "fader_button",
+   "fader": "fader-2"
+  },
+  {
+   "id": "fader-button-3",
+   "kind": "button",
+   "note": 102,
+   "led": {
+    "type": "single",
+    "color": "red",
+    "blink": true
+   },
+   "x": 2.1,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "fader_button",
+   "fader": "fader-3"
+  },
+  {
+   "id": "fader-button-4",
+   "kind": "button",
+   "note": 103,
+   "led": {
+    "type": "single",
+    "color": "red",
+    "blink": true
+   },
+   "x": 3.1,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "fader_button",
+   "fader": "fader-4"
+  },
+  {
+   "id": "fader-button-5",
+   "kind": "button",
+   "note": 104,
+   "led": {
+    "type": "single",
+    "color": "red",
+    "blink": true
+   },
+   "x": 4.1,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "fader_button",
+   "fader": "fader-5"
+  },
+  {
+   "id": "fader-button-6",
+   "kind": "button",
+   "note": 105,
+   "led": {
+    "type": "single",
+    "color": "red",
+    "blink": true
+   },
+   "x": 5.1,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "fader_button",
+   "fader": "fader-6"
+  },
+  {
+   "id": "fader-button-7",
+   "kind": "button",
+   "note": 106,
+   "led": {
+    "type": "single",
+    "color": "red",
+    "blink": true
+   },
+   "x": 6.1,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "fader_button",
+   "fader": "fader-7"
+  },
+  {
+   "id": "fader-button-8",
+   "kind": "button",
+   "note": 107,
+   "led": {
+    "type": "single",
+    "color": "red",
+    "blink": true
+   },
+   "x": 7.1,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "fader_button",
+   "fader": "fader-8"
+  },
+  {
+   "id": "shift",
+   "kind": "button",
+   "note": 122,
+   "led": {
+    "type": "none"
+   },
+   "x": 8.25,
+   "y": 8.45,
+   "w": 0.8,
+   "h": 0.5,
+   "role": "shift"
+  },
+  {
+   "id": "fader-1",
+   "kind": "fader",
+   "cc": 48,
+   "led": {
+    "type": "none"
+   },
+   "x": 0.25,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2
+  },
+  {
+   "id": "fader-2",
+   "kind": "fader",
+   "cc": 49,
+   "led": {
+    "type": "none"
+   },
+   "x": 1.25,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2
+  },
+  {
+   "id": "fader-3",
+   "kind": "fader",
+   "cc": 50,
+   "led": {
+    "type": "none"
+   },
+   "x": 2.25,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2
+  },
+  {
+   "id": "fader-4",
+   "kind": "fader",
+   "cc": 51,
+   "led": {
+    "type": "none"
+   },
+   "x": 3.25,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2
+  },
+  {
+   "id": "fader-5",
+   "kind": "fader",
+   "cc": 52,
+   "led": {
+    "type": "none"
+   },
+   "x": 4.25,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2
+  },
+  {
+   "id": "fader-6",
+   "kind": "fader",
+   "cc": 53,
+   "led": {
+    "type": "none"
+   },
+   "x": 5.25,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2
+  },
+  {
+   "id": "fader-7",
+   "kind": "fader",
+   "cc": 54,
+   "led": {
+    "type": "none"
+   },
+   "x": 6.25,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2
+  },
+  {
+   "id": "fader-8",
+   "kind": "fader",
+   "cc": 55,
+   "led": {
+    "type": "none"
+   },
+   "x": 7.25,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2
+  },
+  {
+   "id": "fader-master",
+   "kind": "fader",
+   "cc": 56,
+   "led": {
+    "type": "none"
+   },
+   "x": 8.4,
+   "y": 9.2,
+   "w": 0.5,
+   "h": 2.2,
+   "role": "scroll_switch"
+  }
+ ]
+}

@@ -1,0 +1,56 @@
+# Build output
+/bin/
+/build/
+/dist/
+*.app/
+*.dmg
+
+# Go
+*.test
+*.out
+*.prof
+/vendor/
+go.work
+go.work.sum
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Guix: links made by "guix build" and "guix pack"
+/result
+/result-*
+
+# Lampboard's own files, if it's run from the repo
+*.log
+*.json.bak
+*.sock
+lampboard.lock
+editor.lock
+*-lampboard-diagnostics.zip
+
+# Signing certificates and secrets: never commit these
+*.p12
+*.pem
+*.key
+*.keychain-db
+.env
+
+# Editors
+*~
+\#*\#
+.#*
+.dir-locals-2.el
+.idea/
+.vscode/
+
+# macOS
+.DS_Store

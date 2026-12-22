@@ -1,0 +1,56 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "settings.v1.schema.json",
+  "title": "Lampboard Settings file, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema"],
+  "properties": {
+    "schema": { "const": 1 },
+    "log": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "level": { "enum": ["error", "warn", "info", "debug"] },
+        "folder": {
+          "type": "string", "minLength": 1, "x-maxBytes": 4096,
+          "pattern": "^/",
+          "x-patternMessage": "must be a full path"
+        },
+        "max_file_mb": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "keep_days": { "type": "integer", "minimum": 1, "maximum": 365 },
+        "max_backups": { "type": "integer", "minimum": 0, "maximum": 100 },
+        "max_folder_mb": { "type": "integer", "minimum": 4, "maximum": 10240 }
+      }
+    },
+    "start_at_login": { "type": "boolean" },
+    "controller": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": { "held_key_notice": { "type": "boolean" } }
+    },
+    "translations": { "$ref": "#/$defs/translations" }
+  },
+  "$defs": {
+    "translations": {
+      "type": "object",
+      "x-maxKeyBytes": 256,
+      "additionalProperties": {
+        "type": "object",
+        "x-maxKeyBytes": 512,
+        "additionalProperties": { "$ref": "#/$defs/override" }
+      }
+    },
+    "override": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "keys": { "type": "string", "minLength": 1, "x-maxBytes": 4096, "x-keys": true },
+        "unavailable": { "const": true },
+        "use_default": { "const": true }
+      }
+    }
+  }
+}

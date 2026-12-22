@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Lampboard
+GenericName=Controller setup
+Comment=Set up your APC mini mk2 as a launcher and shortcut deck
+Exec=lampboard-editor
+Icon=lampboard
+Terminal=false
+Categories=Settings;Utility;
+Keywords=MIDI;Akai;shortcuts;launcher;
+StartupWMClass=lampboard-editor

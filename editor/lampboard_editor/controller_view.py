@@ -1,0 +1,236 @@
+"""The picture of the controller, drawn from its Layout File."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+
+from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from .layout import Control, Layout
+from .theme import DARK, Theme
+from .view_rules import Look
+
+WIDTH, HEIGHT = 9.3, 12.0
+"""The drawing's size in Pads, with room for the labels under the Faders."""
+
+LIT_BUTTON = {"green": "#3FCF8E", "red": "#FF6B61"}
+
+
+def ink_on(rgb: str) -> str:
+    """Return black or white, whichever reads better on a color."""
+    c = QColor(rgb)
+    bright = 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()
+    return "#0E1013" if bright > 120 else "#FFFFFF"
+
+
+class ControllerView(QWidget):
+    """Shows every Control. Clicking one, or moving to it with the arrow keys, selects it."""
+
+    picked = Signal(str)
+
+    def __init__(self, layout: Layout, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self._layout = layout
+        self._looks: Mapping[str, Look] = {}
+        self._labels: Mapping[str, str] = {}
+        self._selected = ""
+        self._connected = True
+        self._dim = False
+        self._theme: Theme = DARK
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.setMinimumSize(420, 540)
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        self.setSizePolicy(policy)
+        self.setMouseTracking(True)
+        self.setAccessibleName("Controller View")
+
+    def sizeHint(self) -> QSize:
+        """Return the size it likes best."""
+        return QSize(660, 850)
+
+    def show_looks(self, looks: Mapping[str, Look], labels: Mapping[str, str]) -> None:
+        """Change what the Controls look like. labels are the full descriptions, for the tooltips."""
+        self._looks, self._labels = looks, labels
+        self.update()
+
+    def set_state(self, *, connected: bool, dim: bool) -> None:
+        """Grey the picture out with no controller, or dim it while Paused or Locked."""
+        self._connected, self._dim = connected, dim
+        self.update()
+
+    def set_theme(self, theme: Theme) -> None:
+        """Use other colors."""
+        self._theme = theme
+        self.update()
+
+    def select(self, control: str) -> None:
+        """Mark a Control as selected, without telling anyone."""
+        self._selected = control
+        description = self._labels.get(control, control)
+        self.setAccessibleDescription(description)
+        self.update()
+
+    def _scale(self) -> tuple[float, QPointF]:
+        """Return the size of one Pad in pixels, and where the drawing starts."""
+        unit = min(self.width() / (WIDTH + 0.6), self.height() / (HEIGHT + 0.6))
+        return unit, QPointF((self.width() - WIDTH * unit) / 2, (self.height() - HEIGHT * unit) / 2)
+
+    def rect_of(self, control: Control) -> QRectF:
+        """Return where a Control is drawn."""
+        unit, start = self._scale()
+        gap = 0.05
+        return QRectF(
+            start.x() + (control.x + 0.1 + gap) * unit,
+            start.y() + (control.y + 0.1 + gap) * unit,
+            (control.w - 2 * gap) * unit,
+            (control.h - 2 * gap) * unit,
+        )
+
+    def control_at(self, point: QPointF) -> str:
+        """Return the Control at a point, or ""."""
+        unit, _ = self._scale()
+        for c in self._layout.controls:
+            grow = 0.2 * unit if c.kind == "fader" else 0
+            if self.rect_of(c).adjusted(-grow, 0, grow, 0).contains(point):
+                return c.id
+        return ""
+
+    def mousePressEvent(self, event: QMouseEvent) -> None:
+        """Select the Control that was clicked."""
+        if found := self.control_at(event.position()):
+            self.picked.emit(found)
+
+    def mouseMoveEvent(self, event: QMouseEvent) -> None:
+        """Say what's under the pointer."""
+        found = self.control_at(event.position())
+        self.setToolTip(self._labels.get(found, ""))
+        self.setCursor(Qt.CursorShape.PointingHandCursor if found else Qt.CursorShape.ArrowCursor)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Move to the nearest Control in an arrow key's direction."""
+        way = {
+            Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1),
+        }.get(Qt.Key(event.key()))  # fmt: skip
+        if way is None:
+            super().keyPressEvent(event)
+        elif following := self._neighbor(*way):
+            self.picked.emit(following)
+
+    def _neighbor(self, dx: int, dy: int) -> str:
+        now = self._layout.by_id.get(self._selected)
+        if now is None:
+            return self._layout.controls[0].id
+        here = self.rect_of(now).center()
+        best, best_cost = "", float("inf")
+        for c in self._layout.controls:
+            away = self.rect_of(c).center() - here
+            ahead, aside = away.x() * dx + away.y() * dy, abs(away.x() * dy) + abs(away.y() * dx)
+            if c.id != now.id and ahead > 1 and ahead + 3 * aside < best_cost:
+                best, best_cost = c.id, ahead + 3 * aside
+        return best
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Draw the controller."""
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        unit, start = self._scale()
+        body = QRectF(start.x() - 0.2 * unit, start.y() - 0.2 * unit, (WIDTH + 0.4) * unit, (HEIGHT + 0.4) * unit)
+        painter.setPen(QPen(QColor(self._theme.edge), 1))
+        painter.setBrush(QColor(self._theme.body))
+        painter.drawRoundedRect(body, 0.25 * unit, 0.25 * unit)
+        painter.setOpacity(1.0 if self._connected else 0.35)
+        for control in self._layout.controls:
+            look = self._looks.get(control.id, Look("", ""))
+            if control.kind == "fader":
+                self._draw_fader(painter, control, look, unit)
+            else:
+                self._draw_key(painter, control, look, unit)
+        if not self._connected:
+            painter.setOpacity(1.0)
+            self._draw_note(painter, "Controller not connected", unit)
+        painter.end()
+
+    def _edge(self, control: Control) -> QPen:
+        chosen = control.id == self._selected
+        return QPen(QColor("#FFFFFF" if chosen else self._theme.edge), 3 if chosen else 1)
+
+    def _draw_key(self, painter: QPainter, control: Control, look: Look, unit: float) -> None:
+        rect = self.rect_of(control)
+        fill = QColor(self._theme.unlit)
+        ink = self._theme.unlit_text
+        if look.color:
+            rgb = (
+                self._layout.rgb(look.color) if control.kind == "pad" else LIT_BUTTON.get(control.led_color, "#FFFFFF")
+            )
+            fill, ink = QColor(rgb), ink_on(rgb)
+        before = painter.opacity()
+        painter.setPen(self._edge(control))
+        if look.color and (self._dim or look.inherited):
+            painter.setBrush(QColor(self._theme.unlit))
+            painter.drawRoundedRect(rect, 0.1 * unit, 0.1 * unit)
+            fill.setAlphaF(0.4 if self._dim else 0.45)
+            ink = "#FFFFFF"
+        painter.setBrush(fill)
+        painter.drawRoundedRect(rect, 0.1 * unit, 0.1 * unit)
+        words = {"clip_stop": "CLIP STOP", "shift": "SHIFT"}.get(control.role, look.label)
+        self._draw_words(painter, rect, words, ink, unit * (0.17 if control.kind == "pad" else 0.15))
+        if look.missing or look.blocked:  # a mark as well as a color, for anyone who can't tell red apart
+            self._draw_corner(painter, rect, "!" if look.missing else "\u26a0", ink, unit)
+        painter.setOpacity(before)
+
+    def _draw_words(self, painter: QPainter, rect: QRectF, words: str, ink: str, size: float) -> None:
+        font = QFont(self.font())
+        font.setPixelSize(max(int(size), 8))
+        font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font)
+        painter.setPen(QColor(ink))
+        inner = rect.adjusted(3, 3, -3, -4)
+        fits = QFontMetricsF(font)
+        if any(fits.horizontalAdvance(w) > inner.width() for w in words.split()):
+            words = fits.elidedText(words, Qt.TextElideMode.ElideRight, inner.width())
+        painter.drawText(inner, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, words)
+
+    def _draw_corner(self, painter: QPainter, rect: QRectF, mark: str, ink: str, unit: float) -> None:
+        font = QFont(self.font())
+        font.setPixelSize(max(int(0.24 * unit), 9))
+        font.setBold(True)
+        painter.setFont(font)
+        painter.setPen(QColor(ink))
+        painter.drawText(rect.adjusted(0, 1, -0.09 * unit, 0), Qt.AlignmentFlag.AlignRight, mark)
+
+    def _draw_fader(self, painter: QPainter, control: Control, look: Look, unit: float) -> None:
+        rect = self.rect_of(control)
+        track = QRectF(rect.center().x() - 0.07 * unit, rect.top(), 0.14 * unit, rect.height())
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(self._theme.groove))
+        painter.drawRoundedRect(track, 0.07 * unit, 0.07 * unit)
+        middle = QRectF(track.left(), rect.center().y() - 0.17 * unit, track.width(), 0.34 * unit)
+        painter.setBrush(QColor("#5A5F69"))
+        painter.drawRect(middle)
+        cap = QRectF(rect.center().x() - 0.24 * unit, rect.center().y() - 0.13 * unit, 0.48 * unit, 0.26 * unit)
+        painter.setBrush(QColor(self._theme.cap))
+        painter.drawRoundedRect(cap, 3, 3)
+        if control.id == self._selected:
+            painter.setPen(self._edge(control))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            grow = 0.2 * unit
+            painter.drawRoundedRect(rect.adjusted(-grow, -0.05 * unit, grow, 0.45 * unit), 0.1 * unit, 0.1 * unit)
+        words = look.label or ("Scroll switch" if control.role == "scroll_switch" else "\u2014")
+        below = QRectF(rect.center().x() - 0.5 * unit, rect.bottom() + 0.02 * unit, unit, 0.4 * unit)
+        self._draw_words(painter, below, words, "#C9CCD2", unit * 0.15)
+
+    def _draw_note(self, painter: QPainter, words: str, unit: float) -> None:
+        font = QFont(self.font())
+        font.setPixelSize(int(max(0.3 * unit, 14)))
+        font.setWeight(QFont.Weight.DemiBold)
+        painter.setFont(font)
+        size = QFontMetricsF(font).boundingRect(words)
+        box = QRectF(0, 0, size.width() + unit, size.height() + 0.5 * unit)
+        box.moveCenter(QPointF(self.width() / 2, self.height() / 2.6))
+        painter.setPen(QPen(QColor(self._theme.warn_line), 1))
+        painter.setBrush(QColor(DARK.warn_back))
+        painter.drawRoundedRect(box, 10, 10)
+        painter.setPen(QColor("#FFFFFF"))
+        painter.drawText(box, Qt.AlignmentFlag.AlignCenter, words)

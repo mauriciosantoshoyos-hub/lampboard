@@ -1,0 +1,54 @@
+# Decisions and open checks
+
+Choices made while building Lampboard from the spec, and what hasn't been tried yet. Milestones 1 to 4 are built. Milestone 5, the public release, isn't.
+
+## Where this differs from the detailed spec
+
+- **MIDI on Linux talks to the ALSA sequencer directly, not through RtMidi.** RtMidi doesn't report a controller being plugged in or out, and the spec needs that. It's also one library less to package.
+- **One new Link message, `request_accessibility`.** Setup has to put Lampboard in the Mac's Accessibility list, and only the Daemon can ask for that.
+- **`lampboard-daemon --login-item on|off|status`** is new, for the Mac. Only the main app may register itself to start at login, so the Editor runs this.
+
+## Where the skills and the spec disagree
+
+The spec won each time.
+
+- Log backups are named by timestamp, as in the spec and the `logging` skill. The older `lampboard-logging` skill numbers them (`daemon.log.001`).
+- The Daemon never watches the Config for changes, and keeps no last-good copy on disk. The daemon skills ask for both.
+- The Link allows 4 MiB a line, not the 64 KB in the `daemon` skill.
+
+## Choices the spec leaves open
+
+- **A small schema checker of our own,** once in Go and once in Python, instead of a library. The spec wants reasons in file order, without values, and lengths in bytes. The schema files are still real JSON Schema, and both checkers run on `shared/samples/cases.json`.
+- **A Fader that's resting in the middle is ready at once** after it's disarmed. Otherwise a quick push right after switching apps would do nothing.
+- **Shift and a Fader** opens the Editor once per hold, and leaves the Fader disarmed.
+- **Shift and a System Row Pad** opens it on the Default Layer, the only place it can be set.
+- **`C-/` can be typed with the character.** It's stored as `C-slash`.
+- **Only keys that work alone or with Shift** count as on your keyboard on Linux. Ones that need AltGr don't.
+- **More built-in shortcuts and translations** than the spec lists, for kitty and a few other terminals, GIMP and LibreOffice.
+- **If `lampboard-lock` is stopped by a signal, it stops i3lock too.** Leaving the screen locked while saying it's unlocked would let Pads type into the password field.
+- **Commands get `LAMPBOARD_COMMAND=1` in their environment,** so that after a crash a leftover one isn't mistaken for another program.
+- **The held-key check on the Mac skips Caps Lock,** which reads as held for as long as it's on.
+- **On Linux the Editor's own settings are in `editor.conf`,** next to the Config.
+
+## Not tried yet
+
+Nothing here has touched the real controller, a Mac, or a Guix machine.
+
+**The controller.** The numbers come from Akai's protocol document, except the two marked *.
+
+- Every Pad, Button and Fader, and every color.
+- The dim level: channel 1, which is 25%.
+- \* The message that puts the controller back in grid mode, and the one it sends when its mode changes. They come from other people's write-ups, and one person reports that sending it did nothing. If so, Shift with the 6th or 7th Button on the right leaves the controller in its Drum or Note mode until you press it again.
+- \* The port name, "APC mini mk2 Control".
+
+If a value is wrong, change `tools/make_data.py`, then run `make data` and rebuild.
+
+**The Mac.** The Mac code was written on Linux and has never been compiled. Expect a few errors on the first build. Then go through the hands-on list in the detailed spec, and check these:
+
+- Whether a self-signed app can register to start at login.
+- Whether checking for held keys needs a permission of its own.
+- Whether Shut Down and Reboot ask for permission.
+
+**Guix.** `guix.scm` and the Home service have never been built. Their syntax is checked, and the code builds the way Guix's Go build system does it. The likeliest problem is a package name: `go-github-com-jezek-xgb`, `go-github-com-godbus-dbus-v5` or `python-pyside-6`.
+
+**Linux.** These were tested against stand-ins only: real suspend, `xss-lock` with elogind, the tray on i3bar with `snixembed`, starting from Shepherd and systemd, and the 24-hour soak. A 6-minute soak passed, with no growth in memory or open files.

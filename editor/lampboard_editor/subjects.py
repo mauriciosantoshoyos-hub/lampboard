@@ -1,0 +1,124 @@
+"""What the Mapping panel says about a Control, worked out from the Config."""
+
+from __future__ import annotations
+
+from dataclasses import replace
+
+from .data import Shared
+from .keyboard import Keyboard
+from .layout import Control, describe, fixed_job
+from .mapping_panel import Choices, Subject
+from .model import DEFAULT, Config, Mapping_, Translations
+from .scan import ScanResult
+from .view_rules import Look, World, app_name, label, look, lookup
+
+NEED_PERMISSION = ("send_shortcut", "media_control", "lock_screen", "scroll")
+FIXED_NOTES = {
+    "clip_stop": "Press it to switch to the Default Layer, and its light comes on. Press it again to go back. "
+    "It can't be mapped.",
+    "shift": "Hold Shift and press any control to open it in the Editor. Shift can't be mapped.",
+    "fader_button": "Turns scrolling on or off for the Fader below it. The light blinks while the Fader is scrolling, "
+    "is solid when scrolling is turned off, and is off when the Fader is idle or isn't set to scroll.",
+    "scroll_switch": "Above halfway, scrolling is on for all 8 Faders. Below halfway, it's off. It can't be mapped.",
+}
+"""What each Control that can't be mapped does, by role."""
+
+
+def with_permission(shown: Look, config: Config, layer: str, control: str, *, no_permission: bool) -> Look:
+    """Mark a Control that macOS won't let run.
+
+    Args:
+        shown: How the Control is drawn otherwise.
+        config: The Config as it's being edited.
+        layer: The Layer whose tab is open.
+        control: The Control's ID.
+        no_permission: Whether macOS keeps Lampboard from sending keys.
+    """
+    mapping, _ = lookup(config, layer, control)
+    return replace(shown, blocked=no_permission and mapping is not None and mapping.action.type in NEED_PERMISSION)
+
+
+def describe_look(control: Control, shown: Look | None) -> str:
+    """Return a Control's full description, for its tooltip and for screen readers.
+
+    Args:
+        control: The Control.
+        shown: How it's drawn, or None for one that can't be mapped.
+    """
+    if shown is None:
+        return f"{describe(control)}: {fixed_job(control)}"
+    extra = " (Missing)" if shown.missing else " (not available in this app)" if shown.unavailable else ""
+    color = f", {shown.color}" if shown.color and control.kind == "pad" else ""
+    return f"{describe(control)}: {shown.label or 'not set'}{extra}{color}"
+
+
+def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str, *, no_permission: bool) -> str:
+    """Return what the panel points out about a Control, or "".
+
+    Args:
+        control: The Control.
+        mapping: What it does on this Layer, wherever that comes from.
+        shown: How it's drawn.
+        name: The app whose Layer this is.
+        no_permission: Whether macOS keeps Lampboard from sending keys.
+    """
+    if mapping is None:
+        return ""
+    if shown.missing:
+        what = "app" if mapping.action.type == "launch_app" else "shortcut or key"
+        lit = "so its Pad lights red. " if control.kind == "pad" else "so it can't run. "
+        return f"Missing: this {what} wasn't found on this computer, {lit}Pick another, or scan again."
+    if shown.inherited:
+        return f"Nothing is set here on {name}'s layer, so the Default Layer action runs. Change it to add one."
+    if shown.unavailable:
+        return f"This shortcut has no match in {name}, so the Pad goes dark there."
+    if no_permission and mapping.action.type in NEED_PERMISSION:
+        return "\u26a0 This won't run until Lampboard is allowed under Accessibility."
+    return ""
+
+
+def subject_for(
+    control: Control, config: Config, layer: str, shared: Shared, world: World, overrides: Translations,
+    *, no_permission: bool, read_only: bool,
+) -> Subject:  # fmt: skip
+    """Return everything the Mapping panel shows about a Control on a Layer.
+
+    Args:
+        control: The Control.
+        config: The Config as it's being edited.
+        layer: The Layer whose tab is open.
+        shared: The files that ship with Lampboard.
+        world: What this computer has.
+        overrides: Your own Translations.
+        no_permission: Whether macOS keeps Lampboard from sending keys.
+        read_only: Whether the Config is broken, so nothing can be edited.
+    """
+    on_app = layer != DEFAULT
+    fixed_row = on_app and control.system_row
+    mapping, source = lookup(config, layer, control.id)
+    own = mapping if source == layer else None
+    shown = look(config, shared.layout, layer, control, world, overrides, shared.translations)
+    name = app_name(layer, world)
+    locked = "Default Layer only. The System Row does the same job in every app." if fixed_row else ""
+    if read_only:
+        locked = "The Config can't be used as it is, so nothing can be changed. See the message at the top."
+    return Subject(
+        control=control,
+        place=describe(control),
+        layer_title=name if on_app and not fixed_row else "Default Layer",
+        title=label(mapping.action, world) if mapping else "",
+        mapping=own,
+        below=mapping if own is None else None,
+        app_layer=on_app,
+        color_now=shown.color if own else "",
+        note=note_for(control, mapping, shown, name, no_permission=no_permission),
+        bad=shown.missing,
+        locked=locked,
+    )
+
+
+def choices(shared: Shared, scan: ScanResult | None, keyboard: Keyboard, *, mac: bool) -> Choices:
+    """Return what the Mapping panel's drop-downs offer."""
+    imported = [(s.name, s.keys) for s in scan.shortcuts if s.name not in shared.shortcuts] if scan else []
+    apps = [(a.id, a.name if a.in_menus else f"{a.name} (not in menus)") for a in scan.apps] if scan else None
+    return Choices(apps, (*shared.shortcuts.items(), *imported), shared.layout.palette, keyboard, mac)

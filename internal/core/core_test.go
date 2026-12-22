@@ -1,0 +1,859 @@
+package core
+
+import (
+	"fmt"
+	"maps"
+	"strings"
+	"testing"
+	"time"
+
+	"lampboard/internal/config"
+	"lampboard/internal/keys"
+	"lampboard/internal/layout"
+	"lampboard/internal/link"
+	"lampboard/shared"
+)
+
+const ms = time.Millisecond
+
+// rig plays Events into the core and keeps what came out.
+type rig struct {
+	t     *testing.T
+	s     State
+	now   Moment
+	out   []Effect
+	rules config.Rules
+}
+
+func must[T any](t *testing.T, v T, err error) T {
+	t.Helper()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return v
+}
+
+func newRig(t *testing.T, mac bool) *rig {
+	rules, err := config.LoadRules(shared.Files, "apc-mini-mk2")
+	must(t, 0, err)
+	os := map[bool]string{false: "linux", true: "mac"}[mac]
+	tr, err := config.LoadTranslations(shared.Files, os)
+	must(t, 0, err)
+	names, err := config.LoadShortcutNames(shared.Files, os)
+	must(t, 0, err)
+	r := &rig{t: t, rules: rules, now: time.Hour}
+	r.s = New(Env{Layout: rules.Layout, Table: rules.Table, Mac: mac, Builtin: tr, Shortcuts: names, StartedBy: "none"})
+	r.do(Controller{Connected: true, Matches: 1})
+	return r
+}
+
+func (r *rig) do(events ...Event) []Effect {
+	r.out = nil
+	for _, e := range events {
+		var out []Effect
+		r.s, out = Step(r.s, r.now, e)
+		r.out = append(r.out, out...)
+	}
+	return r.out
+}
+
+// press waits out the debounce, then presses.
+func (r *rig) press(id string) []Effect {
+	r.now += 200 * ms
+	return r.do(Press{Control: layout.ControlID(id)})
+}
+
+// run moves time on in small steps, ticking whenever the core asks for it.
+func (r *rig) run(d time.Duration, keyHeld bool) []Effect {
+	var all []Effect
+	end := r.now + d
+	for {
+		at, ok := r.s.NextDeadline()
+		if !ok || at > end {
+			break
+		}
+		r.now = max(r.now, at)
+		all = append(all, r.do(Tick{KeyHeld: keyHeld})...)
+	}
+	r.now, r.out = end, all
+	return all
+}
+
+func (r *rig) load(maps ...string) {
+	world := r.s.world
+	r.loadWorld(world, maps...)
+}
+
+// loadWorld loads a Config. Each entry is "layer|mapping JSON".
+func (r *rig) loadWorld(world World, entries ...string) {
+	r.t.Helper()
+	layers, order := map[string][]string{"default": nil}, []string{"default"}
+	for _, e := range entries {
+		layer, m, _ := strings.Cut(e, "|")
+		if _, ok := layers[layer]; !ok {
+			order = append(order, layer)
+		}
+		if m != "" {
+			layers[layer] = append(layers[layer], m)
+		} else {
+			layers[layer] = layers[layer][:len(layers[layer]):len(layers[layer])]
+		}
+	}
+	var parts []string
+	for _, id := range order {
+		parts = append(parts, fmt.Sprintf(`{"id":%q,"mappings":[%s]}`, id, strings.Join(layers[id], ",")))
+	}
+	text := `{"schema":1,"controller":"apc-mini-mk2","layers":[` + strings.Join(parts, ",") + `]}`
+	c, rejected := config.ParseConfig([]byte(text), "apc-mini-mk2.json", r.rules)
+	if rejected != nil {
+		r.t.Fatal(rejected)
+	}
+	r.do(ConfigLoaded{Config: &c, World: world})
+}
+
+func (r *rig) setting(change func(*config.Settings)) {
+	s := r.s.settings
+	change(&s)
+	r.do(ConfigLoaded{Settings: &s, Config: &r.s.config, World: r.s.world})
+}
+
+func find[T Effect](out []Effect) (found []T) {
+	for _, e := range out {
+		if v, ok := e.(T); ok {
+			found = append(found, v)
+		}
+	}
+	return found
+}
+
+// logged returns the reason fields of log lines with this event.
+func logged(out []Effect, event string) (reasons []string) {
+	for _, l := range find[Log](out) {
+		if l.Event == event {
+			reason := ""
+			for _, f := range l.Fields {
+				if f.Name == "reason" {
+					reason = f.Value
+				}
+			}
+			reasons = append(reasons, reason)
+		}
+	}
+	return reasons
+}
+
+func (r *rig) wantFail(out []Effect, kind string) {
+	r.t.Helper()
+	if got := logged(out, "action.failed"); len(got) != 1 || got[0] != kind {
+		r.t.Fatalf("want a failure %q, got %v from %+v", kind, got, out)
+	}
+}
+
+func (r *rig) wantDrop(out []Effect, reason string) {
+	r.t.Helper()
+	if got := logged(out, "input.dropped"); len(got) != 1 || got[0] != reason {
+		r.t.Fatalf("want dropped %q, got %v from %+v", reason, got, out)
+	}
+	if n := len(find[Start](out)) + len(find[SendKeys](out)) + len(find[SendScroll](out)) + len(find[ChangeVolume](out)); n != 0 {
+		r.t.Fatalf("a dropped press still ran something: %+v", out)
+	}
+}
+
+func (r *rig) finish(kind string) []Effect { return r.do(Finished{Token: r.s.lastToken, Kind: kind}) }
+
+func sent(out []Effect) string {
+	var parts []string
+	for _, k := range find[SendKeys](out) {
+		for _, c := range k.Keys {
+			parts = append(parts, c.String())
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+const (
+	padApp    = `default|{"control":"pad-1-1","color":"orange","action":{"type":"launch_app","app":"firefox.desktop"}}`
+	padEmacs  = `default|{"control":"pad-1-2","color":"purple","action":{"type":"launch_app","app":"emacs.desktop"}}`
+	padCopy   = `default|{"control":"pad-8-1","color":"sky","action":{"type":"send_shortcut","name":"Copy","keys":"C-c"}}`
+	padRedo   = `default|{"control":"pad-8-5","color":"sky","action":{"type":"send_shortcut","name":"Redo","keys":"C-S-z"}}`
+	padCmd    = `default|{"control":"pad-3-1","action":{"type":"run_command","command":"sleep 1"}}`
+	sideOff   = `default|{"control":"side-8","action":{"type":"shut_down"}}`
+	sideBoot  = `default|{"control":"side-7","action":{"type":"reboot"}}`
+	volume1   = `default|{"control":"fader-1","action":{"type":"volume"}}`
+	scroll2   = `default|{"control":"fader-2","action":{"type":"scroll"}}`
+	emacsGit  = `emacs.desktop|{"control":"pad-1-1","color":"orange","action":{"type":"send_shortcut","keys":"C-x g"}}`
+	emacsPlay = `emacs.desktop|{"control":"pad-2-1","action":{"type":"send_shortcut","keys":"C-x b"}}`
+	emacsNone = `emacs.desktop|{"control":"pad-1-2","action":{"type":"nothing"}}`
+)
+
+func TestDebounceAt149And150(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padCmd)
+	if len(find[Start](r.press("pad-3-1"))) != 1 {
+		t.Fatal("first press should run")
+	}
+	r.finish("")
+	r.now += 149 * ms
+	if out := r.do(Press{Control: "pad-3-1"}); len(find[Start](out)) != 0 || logged(out, "input.ignored")[0] != "rate_limited" {
+		t.Fatalf("149 ms should be ignored: %+v", out)
+	}
+	r.now += 1 * ms
+	if len(find[Start](r.do(Press{Control: "pad-3-1"}))) != 1 {
+		t.Fatal("150 ms should be accepted")
+	}
+}
+
+func TestDroppedPressCountsForDebounce(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padCmd)
+	r.do(Tray{Pause: true})
+	r.wantDrop(r.press("pad-3-1"), "paused")
+	r.do(Tray{Pause: false})
+	r.now += 100 * ms
+	if len(find[Start](r.do(Press{Control: "pad-3-1"}))) != 0 {
+		t.Fatal("a dropped press should still start the debounce")
+	}
+}
+
+func TestLaunchRateLimit(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padApp)
+	r.press("pad-1-1")
+	r.finish("spawn_failed")
+	r.now += 1900 * ms
+	if len(find[Start](r.do(Press{Control: "pad-1-1"}))) != 0 {
+		t.Fatal("1.9 s is too soon, even after a failure")
+	}
+	r.now += 100 * ms
+	r.now += 100 * ms
+	if len(find[Start](r.do(Press{Control: "pad-1-1"}))) != 1 {
+		t.Fatal("2 s after the last attempt should launch")
+	}
+}
+
+func TestMissingApp(t *testing.T) {
+	r := newRig(t, false)
+	r.loadWorld(World{Apps: map[config.AppID]bool{}}, padApp)
+	if got := r.s.Lights()["pad-1-1"]; got != (Light{Solid, "red"}) {
+		t.Fatalf("a missing app's Pad should be red, got %+v", got)
+	}
+	r.wantFail(r.press("pad-1-1"), "app_not_found")
+}
+
+func TestTranslation(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padCopy, padRedo)
+	if got := sent(r.press("pad-8-1")); got != "C-c" {
+		t.Fatalf("no app: %q", got)
+	}
+	r.finish("")
+	r.do(Focus{Window: 1, App: "emacs.desktop"})
+	if got := sent(r.press("pad-8-1")); got != "M-w" {
+		t.Fatalf("Emacs: %q", got)
+	}
+	r.finish("")
+	if r.s.Lights()["pad-8-5"].Mode != Off {
+		t.Fatal("Redo is Unavailable in Emacs, so its Pad should be off")
+	}
+	r.wantFail(r.press("pad-8-5"), "unavailable")
+	r.setting(func(s *config.Settings) {
+		s.Translations = config.Translations{"emacs.desktop": {"Copy": {UseDefault: true}, "Redo": {Keys: "C-x C-s"}}}
+	})
+	if got := sent(r.press("pad-8-1")); got != "C-c" {
+		t.Fatalf("Use default combo: %q", got)
+	}
+	r.finish("")
+	if got := sent(r.press("pad-8-5")); got != "C-x C-s" {
+		t.Fatalf("override: %q", got)
+	}
+}
+
+func TestKeyNotOnKeyboard(t *testing.T) {
+	r := newRig(t, false)
+	r.loadWorld(World{Keyboard: map[string]bool{"x": true}}, padCopy)
+	if r.s.Lights()["pad-8-1"].Color != "red" {
+		t.Fatal("want red")
+	}
+	r.wantFail(r.press("pad-8-1"), "key_not_on_keyboard")
+}
+
+func TestImportedShortcutMissingOnlyAfterAScan(t *testing.T) {
+	r := newRig(t, false)
+	pad := `default|{"control":"pad-1-1","action":{"type":"send_shortcut","name":"i3: kill","keys":"s-q"}}`
+	r.loadWorld(World{}, pad)
+	if r.s.Lights()["pad-1-1"].Color != "white" {
+		t.Fatal("before a Scan nothing imported is Missing")
+	}
+	r.loadWorld(World{Scan: map[string]bool{}}, pad, padCopy)
+	if r.s.Lights()["pad-1-1"].Color != "red" || r.s.Lights()["pad-8-1"].Color != "sky" {
+		t.Fatal("only the imported one should be Missing")
+	}
+	if got := sent(r.press("pad-1-1")); got != "s-q" {
+		t.Fatalf("a Missing Shortcut still sends its keys, got %q", got)
+	}
+}
+
+func TestCommandLimits(t *testing.T) {
+	r := newRig(t, false)
+	var pads []string
+	for i := 1; i <= 8; i++ {
+		pads = append(pads, fmt.Sprintf(`default|{"control":"pad-2-%d","action":{"type":"run_command","command":"sleep 9"}}`, i))
+	}
+	r.load(append(pads, padCmd)...)
+	r.press("pad-2-1")
+	if out := r.press("pad-2-1"); logged(out, "input.ignored")[0] != "already_running" {
+		t.Fatalf("%+v", out)
+	}
+	for i := 2; i <= 8; i++ {
+		if len(find[Start](r.press(fmt.Sprintf("pad-2-%d", i)))) != 1 {
+			t.Fatal("up to 8 may run")
+		}
+	}
+	r.wantFail(r.press("pad-3-1"), "too_many_commands")
+	r.finish("")
+	r.do(Finished{Token: 1})
+	if len(find[Start](r.press("pad-3-1"))) != 1 {
+		t.Fatal("a slot opened up")
+	}
+}
+
+func TestConfirmWindow(t *testing.T) {
+	r := newRig(t, false)
+	r.load(sideOff, sideBoot, padCmd)
+	open := func() {
+		t.Helper()
+		if out := r.press("side-8"); len(find[ShowConfirm](out)) != 1 || len(find[Start](out)) != 0 {
+			t.Fatalf("the first press only asks: %+v", out)
+		}
+	}
+	open()
+	if out := r.press("side-8"); len(find[Start](out)) != 1 || find[Start](out)[0].Action.Type != config.ShutDown || len(find[HideConfirm](out)) != 1 {
+		t.Fatalf("the second press does it: %+v", out)
+	}
+	open()
+	if out := r.press("pad-3-1"); len(find[Start](out)) != 0 || len(find[HideConfirm](out)) != 1 {
+		t.Fatalf("another Control only closes it: %+v", out)
+	}
+	open()
+	if out := r.run(4900*ms, false); len(find[HideConfirm](out)) != 0 {
+		t.Fatal("closed too early")
+	}
+	if out := r.run(200*ms, false); len(find[HideConfirm](out)) != 1 {
+		t.Fatal("should close after 5 seconds")
+	}
+	for name, e := range map[string][]Event{
+		"pause": {Tray{Pause: true}, Tray{Pause: false}}, "lock": {Lock{true}, Lock{false}},
+		"unplug": {Controller{}, Controller{Connected: true}}, "halt": {HaltStarted{Cause: LogsFull}, HaltEnded{}},
+		"reload": {ConfigLoaded{Config: &r.s.config}},
+	} {
+		open()
+		if out := r.do(e...); len(find[HideConfirm](out)) != 1 {
+			t.Fatalf("%s should close the window: %+v", name, out)
+		}
+	}
+	if out := r.press("side-7"); find[ShowConfirm](out)[0].Text != "Press again to reboot" {
+		t.Fatal("wrong text")
+	}
+}
+
+func TestConfirmWindowInATestNeverShutsDown(t *testing.T) {
+	r := newRig(t, false)
+	r.load(sideOff)
+	out := r.do(Asked{Conn: 1, Request: link.Request{Type: link.TestAction, ID: "a", Action: config.Action{Type: config.ShutDown}}})
+	if len(find[ShowConfirm](out)) != 1 || !find[Reply](out)[0].Message.(link.Result).OK {
+		t.Fatalf("%+v", out)
+	}
+	if out := r.press("side-8"); len(find[Start](out)) != 0 {
+		t.Fatal("a press during a test must not shut down")
+	}
+}
+
+func (r *rig) moveTo(id string, values ...int) []Effect {
+	var all []Effect
+	for _, v := range values {
+		all = append(all, r.run(40*ms, false)...)
+		all = append(all, r.do(Move{Control: layout.ControlID(id), Value: v})...)
+	}
+	return all
+}
+
+func TestSpeed(t *testing.T) {
+	for v, want := range map[int]float64{0: -40, 55: -2, 56: 0, 64: 0, 72: 0, 73: 2, 127: 40} {
+		if got := Speed(v); got != want {
+			t.Errorf("Speed(%d) = %v, want %v", v, got, want)
+		}
+	}
+}
+
+func steps(out []Effect) (total int) {
+	for _, s := range find[SendScroll](out) {
+		total += s.Steps
+	}
+	for _, v := range find[ChangeVolume](out) {
+		total += v.Steps
+	}
+	return total
+}
+
+// drain runs for d and finishes every fader Action straight away.
+func (r *rig) drain(d time.Duration) (total int) {
+	for end := r.now + d; r.now < end; {
+		total += steps(r.run(10*ms, false))
+		for token := range maps.Clone(r.s.jobs) {
+			total += steps(r.do(Finished{Token: token}))
+		}
+	}
+	return total
+}
+
+func TestFaderSpeeds(t *testing.T) {
+	for _, c := range []struct{ id, load string }{{"fader-1", volume1}, {"fader-2", scroll2}} {
+		r := newRig(t, false)
+		r.load(c.load)
+		for v, want := range map[int]int{73: 4, 127: 80, 55: -4, 0: -80} {
+			r.moveTo(c.id, 64)
+			r.moveTo(c.id, v)
+			if got := r.drain(2*time.Second + 20*ms); got < min(want, want*102/100)-1 || got > max(want, want*102/100)+1 {
+				t.Errorf("%s at %d: %d steps in 2 s, want about %d", c.id, v, got, want)
+			}
+		}
+	}
+}
+
+func TestFaderMustBeArmed(t *testing.T) {
+	r := newRig(t, false)
+	r.load(scroll2)
+	reset := map[string][]Event{
+		"connect": {Controller{}, Controller{Connected: true}, Position{"fader-2", 127}},
+		"wake":    {Sleeping{}, Waking{}},
+		"focus":   {Focus{Window: 77}},
+		"pause":   {Tray{Pause: true}, Tray{Pause: false}},
+		"lock":    {Lock{true}, Lock{false}},
+		"halt":    {HaltStarted{Cause: LogsFull}, HaltEnded{}},
+		"mapping": {Asked{Conn: 1, Request: link.Request{Type: link.EnterMappingMode, ID: "a"}}, Asked{Conn: 1, Request: link.Request{Type: link.LeaveMappingMode, ID: "b"}}},
+		"turn on": {Press{Control: "fader-button-2"}},
+	}
+	for name, events := range reset {
+		r.moveTo("fader-2", 64, 127)
+		if r.drain(200*ms) == 0 {
+			t.Fatalf("%s: should scroll once armed", name)
+		}
+		if name == "turn on" {
+			r.press("fader-button-2")
+			if r.s.Lights()["fader-button-2"].Mode != Solid {
+				t.Fatal("turned off should be solid")
+			}
+			r.now += time.Second
+		}
+		r.do(events...)
+		r.moveTo("fader-2", 126)
+		if got := r.drain(300 * ms); got != 0 {
+			t.Errorf("%s: a disarmed Fader scrolled %d", name, got)
+		}
+		if r.s.Lights()["fader-button-2"].Mode != Off {
+			t.Errorf("%s: a disarmed Fader's light should be off", name)
+		}
+	}
+}
+
+func TestScrollLightBlinksWhileMoving(t *testing.T) {
+	r := newRig(t, false)
+	r.load(scroll2, volume1)
+	r.moveTo("fader-2", 64, 100)
+	if r.s.Lights()["fader-button-2"].Mode != Blink {
+		t.Fatal("want blink")
+	}
+	r.moveTo("fader-2", 64)
+	r.drain(100 * ms)
+	if r.s.Lights()["fader-button-2"].Mode != Off {
+		t.Fatal("want off in the Dead Zone")
+	}
+	r.moveTo("fader-1", 64, 100)
+	if r.s.Lights()["fader-button-1"].Mode != Off {
+		t.Fatal("a Volume Fader's light stays off")
+	}
+}
+
+func TestScrollSwitch(t *testing.T) {
+	r := newRig(t, false)
+	r.load(scroll2, volume1)
+	on := func() bool { return r.s.faders["fader-2"].scrollOn }
+	if !on() {
+		t.Fatal("all on at start")
+	}
+	r.moveTo("fader-master", 60, 68)
+	if !on() {
+		t.Fatal("60 to 68 changes nothing")
+	}
+	r.moveTo("fader-master", 59)
+	if on() {
+		t.Fatal("59 turns off")
+	}
+	r.moveTo("fader-1", 64, 127)
+	if r.drain(200*ms) == 0 {
+		t.Fatal("Volume isn't affected")
+	}
+	r.press("fader-button-2")
+	if !on() {
+		t.Fatal("the Fader Button overrides")
+	}
+	r.moveTo("fader-master", 58)
+	if on() {
+		t.Fatal("the switch sets all again when it moves")
+	}
+	r.moveTo("fader-master", 60, 69)
+	if !on() {
+		t.Fatal("69 turns on")
+	}
+}
+
+func TestFaderMerging(t *testing.T) {
+	r := newRig(t, false)
+	r.load(scroll2)
+	r.do(Asked{Conn: 1, Request: link.Request{Type: link.EnterMappingMode, ID: "a"}})
+	first := r.do(Move{Control: "fader-2", Value: 10})
+	r.now += 10 * ms
+	second := r.do(Move{Control: "fader-2", Value: 11}, Move{Control: "fader-2", Value: 12})
+	later := r.run(25*ms, false)
+	if len(find[Broadcast](first)) != 1 || len(find[Broadcast](second)) != 0 || len(find[Broadcast](later)) != 1 {
+		t.Fatalf("first at once, the rest merged: %d %d %d", len(first), len(second), len(later))
+	}
+	if v := find[Broadcast](later)[0].Message.(link.ControlEvent).Value; v != 12 {
+		t.Fatalf("the newest value wins, got %d", v)
+	}
+}
+
+func TestScrollStepsJoinTheWaitingAction(t *testing.T) {
+	r := newRig(t, false)
+	r.load(scroll2)
+	r.moveTo("fader-2", 64, 127)
+	r.run(500*ms, false) // nothing finishes, so one is being sent and the rest wait
+	if len(r.s.queue) != 1 || r.s.queue[0].steps < 10 {
+		t.Fatalf("%+v", r.s.queue)
+	}
+}
+
+func TestQueueDropsTheOldest(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padCopy)
+	for i := 0; i < MaxQueue+1; i++ {
+		if out := r.press("pad-8-1"); len(logged(out, "action.dropped")) != 0 {
+			t.Fatal("too early")
+		}
+	}
+	if out := r.press("pad-8-1"); len(logged(out, "action.dropped")) != 1 || len(r.s.queue) != MaxQueue {
+		t.Fatalf("%+v", out)
+	}
+}
+
+func TestKeyboardPriority(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padCmd, scroll2)
+	held := func(id string) []Effect {
+		r.now += 200 * ms
+		return r.do(Press{Control: layout.ControlID(id), KeyHeld: true})
+	}
+	out := held("pad-3-1")
+	r.wantDrop(out, "key_held")
+	if len(find[Notify](out)) != 1 {
+		t.Fatal("the first one shows the reminder")
+	}
+	if len(find[Notify](held("pad-3-1"))) != 0 {
+		t.Fatal("only once per hold")
+	}
+	r.run(300*ms, false) // every key comes up
+	if len(find[Notify](held("pad-3-1"))) != 1 {
+		t.Fatal("a new hold shows it again")
+	}
+	r.do(Press{Control: "shift"})
+	if len(find[OpenEditor](held("pad-3-2"))) != 0 {
+		t.Fatal("Shift to Edit is held back too")
+	}
+	r.do(Release{Control: "shift"})
+	r.setting(func(s *config.Settings) { s.HeldKeyNotice = false })
+	r.run(300*ms, false)
+	if len(find[Notify](held("pad-3-1"))) != 0 {
+		t.Fatal("turned off")
+	}
+	r.moveTo("fader-2", 64, 127)
+	if out := r.run(200*ms, true); steps(out) != 0 || r.s.faders["fader-2"].armed {
+		t.Fatal("a held key stops and disarms a Fader")
+	}
+	r.do(Asked{Conn: 1, Request: link.Request{Type: link.EnterMappingMode, ID: "a"}})
+	if len(find[Broadcast](held("pad-3-1"))) != 1 {
+		t.Fatal("Mapping Mode still selects")
+	}
+}
+
+func TestLayersAndColors(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padApp, padEmacs, padCopy, emacsGit, emacsPlay, emacsNone)
+	light := func(id string) Light { return r.s.Lights()[layout.ControlID(id)] }
+	r.do(Focus{Window: 1, App: "emacs.desktop"})
+	if light("pad-1-1").Color != "orange" || light("pad-2-1").Color != "purple" || light("pad-1-2").Mode != Off || light("pad-8-1").Color != "sky" {
+		t.Fatalf("own %v, app color %v, nothing %v, falls through %v", light("pad-1-1"), light("pad-2-1"), light("pad-1-2"), light("pad-8-1"))
+	}
+	if got := sent(r.press("pad-1-1")); got != "C-x g" {
+		t.Fatalf("got %q", got)
+	}
+	r.finish("")
+	if out := r.press("pad-1-2"); len(find[Start](out)) != 0 {
+		t.Fatal("Nothing blocks falling through")
+	}
+	r.press("side-1")
+	if light("side-1").Mode != Solid || light("pad-1-2").Color != "purple" {
+		t.Fatal("Clip Stop should show the Default Layer")
+	}
+	if got := sent(r.press("pad-8-1")); got != "M-w" {
+		t.Fatalf("still translated for the focused app, got %q", got)
+	}
+	r.do(Focus{Window: 2, App: "other.desktop"}, Focus{Window: 1, App: "emacs.desktop"})
+	if r.s.activeLayer().ID != config.DefaultLayer {
+		t.Fatal("Clip Stop stays on when focus changes")
+	}
+	r.press("side-1")
+	if r.s.activeLayer().ID != "emacs.desktop" {
+		t.Fatal("back to the app")
+	}
+	r.do(Focus{Window: 3, App: "emacs.desktop", Editor: true})
+	if r.s.activeLayer().ID != config.DefaultLayer {
+		t.Fatal("the Editor uses the Default Layer")
+	}
+}
+
+func TestPadStatePriority(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padApp, sideOff)
+	r.do(Tray{Pause: true})
+	if r.s.Lights()["pad-1-1"] != (Light{Dim, "orange"}) || r.s.Lights()["side-8"].Mode != Off {
+		t.Fatal("Paused dims Pads and turns Buttons off")
+	}
+	r.do(HaltStarted{Cause: LogsWrite, Kind: "ENOSPC"})
+	if r.s.Lights()["pad-5-5"] != (Light{Solid, "red"}) {
+		t.Fatal("Halted is red")
+	}
+	r.do(HaltEnded{})
+	if !r.s.Paused() {
+		t.Fatal("Paused is kept through a Halt")
+	}
+}
+
+func TestShiftToEdit(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padApp, padCopy, scroll2, emacsGit)
+	r.do(Focus{Window: 1, App: "emacs.desktop"})
+	r.do(Press{Control: "shift"})
+	out := r.press("pad-1-1")
+	if o := find[OpenEditor](out); len(o) != 1 || o[0].Show.Layer != "emacs.desktop" || o[0].Show.ControlID != "pad-1-1" || len(find[SendKeys](out)) != 0 {
+		t.Fatalf("%+v", out)
+	}
+	r.wantFail(r.finish("spawn_failed"), "spawn_failed")
+	if o := find[OpenEditor](r.press("pad-8-1")); o[0].Show.Layer != config.DefaultLayer {
+		t.Fatal("the System Row opens on the Default Layer")
+	}
+	if n := len(find[OpenEditor](r.moveTo("fader-2", 64, 80, 90))); n != 1 {
+		t.Fatalf("a Fader opens the Editor once, got %d", n)
+	}
+	r.do(Release{Control: "shift"})
+	if r.drain(200*ms) != 0 {
+		t.Fatal("and doesn't scroll afterwards")
+	}
+	r.do(Press{Control: "shift"}, Lock{true})
+	if len(find[OpenEditor](r.press("pad-1-1"))) != 0 {
+		t.Fatal("not while Locked")
+	}
+}
+
+func TestMappingMode(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padCmd)
+	ask := func(kind string) []Effect {
+		return r.do(Asked{Conn: 1, Request: link.Request{Type: kind, ID: "x"}})
+	}
+	ask(link.EnterMappingMode)
+	out := r.press("pad-3-1")
+	r.wantDrop(out, "mapping_mode")
+	if len(find[Broadcast](out)) != 1 {
+		t.Fatal("want a control_event")
+	}
+	r.do(Asked{Conn: 1, Request: link.Request{Type: link.SetMappingLayer, ID: "y", Layer: config.Layer{ID: "emacs.desktop",
+		Mappings: []config.Mapping{{Control: "pad-4-4", Color: "teal", Action: config.Action{Type: config.LockScreen}}}}}})
+	if r.s.Lights()["pad-4-4"].Color != "teal" {
+		t.Fatal("unsaved edits should show")
+	}
+	r.do(Closed{Conn: 2})
+	if !r.s.mapping.on {
+		t.Fatal("another connection closing doesn't matter")
+	}
+	r.do(Closed{Conn: 1})
+	if r.s.mapping.on {
+		t.Fatal("the Editor's connection closing turns it off")
+	}
+	ask(link.EnterMappingMode)
+	r.do(Lock{true})
+	if r.s.mapping.on {
+		t.Fatal("locking turns it off")
+	}
+	if got := find[Reply](ask(link.EnterMappingMode))[0].Message.(link.Result); got.ErrorKind != "locked" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestReloads(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padApp)
+	reply := func(out []Effect) link.ConfigResult { return find[Reply](out)[0].Message.(link.ConfigResult) }
+	bad := reply(r.do(ConfigLoaded{Reply: Address{1, "a"}, ConfigReason: "apc-mini-mk2.json: /layers: must be a list", Settings: &r.s.settings}))
+	if bad.Accepted || bad.ID != "a" || !strings.HasPrefix(r.s.StatusText(), "Config rejected: apc-mini-mk2.json: ") {
+		t.Fatalf("%+v %s", bad, r.s.StatusText())
+	}
+	if _, _, ok := r.s.lookup("pad-1-1"); !ok {
+		t.Fatal("the last accepted Config stays")
+	}
+	gone := reply(r.do(ConfigLoaded{Reply: Address{1, "b"}, ConfigMissing: true, Settings: &r.s.settings}))
+	if gone.Accepted || gone.Reason != "Config file missing" {
+		t.Fatalf("%+v", gone)
+	}
+	empty := config.Config{}
+	good := reply(r.do(ConfigLoaded{Reply: Address{1, "c"}, Config: &empty, Settings: &r.s.settings}))
+	if !good.Accepted || r.s.StatusText() != "Running" {
+		t.Fatalf("%+v", good)
+	}
+	if out := r.do(ConfigLoaded{Broadcast: true, Config: &empty}); find[Broadcast](out)[0].Message.(link.ConfigResult).ID != "" {
+		t.Fatal("a tray reload carries no id")
+	}
+}
+
+func TestReloadWhileHalted(t *testing.T) {
+	r := newRig(t, false)
+	if out := r.do(HaltStarted{Cause: LogsFull}); len(find[Notify](out)) != 1 {
+		t.Fatal("one notification per Halt")
+	}
+	c := config.Config{Layers: []config.Layer{{ID: "default", Mappings: []config.Mapping{{Control: "pad-1-1", Color: "lime", Action: config.Action{Type: config.LockScreen}}}}}}
+	s := config.DefaultSettings()
+	s.Log.MaxFolderMB = 99
+	out := r.do(ConfigLoaded{Reply: Address{1, "a"}, Config: &c, Settings: &s})
+	if got := find[Reply](out)[0].Message.(link.ConfigResult); !got.Accepted || !got.Deferred {
+		t.Fatalf("%+v", got)
+	}
+	if a := find[ApplyLog](out); len(a) != 1 || !a[0].Retry {
+		t.Fatal("new log settings apply at once and start a retry")
+	}
+	for kind, want := range map[string]string{link.Pause: "halted", link.TestAction: "halted", link.RetryHalt: "", link.EnterMappingMode: "", link.LeaveMappingMode: ""} {
+		out := r.do(Asked{Conn: 1, Request: link.Request{Type: kind, ID: "x", Action: config.Action{Type: config.LockScreen}}})
+		for _, m := range find[Reply](out) {
+			if got := m.Message.(link.Result).ErrorKind; got != want {
+				t.Errorf("%s while Halted: %q, want %q", kind, got, want)
+			}
+		}
+	}
+	r.do(Asked{Conn: 1, Request: link.Request{Type: link.LeaveMappingMode, ID: "x"}}, HaltEnded{})
+	if r.s.Lights()["pad-1-1"].Color != "lime" {
+		t.Fatal("the held-back Config applies on recovery")
+	}
+}
+
+func TestSleepAndWake(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padCopy)
+	r.do(Tray{Pause: true})
+	out := r.do(Sleeping{})
+	if len(find[ReleaseKeys](out)) != 1 || len(find[AllowSleep](out)) != 1 {
+		t.Fatalf("%+v", out)
+	}
+	r.now += time.Minute
+	if n := len(find[Reconnect](r.do(Waking{}, Waking{ByClock: true}))); n != 1 {
+		t.Fatalf("the wake steps run once, got %d", n)
+	}
+	if !r.s.Paused() {
+		t.Fatal("Paused is kept through sleep")
+	}
+	r.do(Tray{Pause: false})
+	before := r.now
+	r.now += time.Hour
+	r.do(Waking{ByClock: true})
+	r.s, r.out = Step(r.s, before, Press{Control: "pad-8-1"})
+	r.wantDrop(r.out, "asleep")
+}
+
+func TestMacWithoutAccessibility(t *testing.T) {
+	r := newRig(t, true)
+	r.load(padCopy, scroll2, padApp, `default|{"control":"pad-1-3","action":{"type":"media_control","media":"next"}}`, `default|{"control":"pad-1-4","action":{"type":"lock_screen"}}`)
+	r.do(PermissionChanged{Missing})
+	for _, id := range []string{"pad-8-1", "pad-1-3", "pad-1-4"} {
+		r.wantFail(r.press(id), "no_accessibility")
+	}
+	if len(find[Start](r.press("pad-1-1"))) != 1 {
+		t.Fatal("apps still launch")
+	}
+	r.moveTo("fader-2", 64, 127)
+	if got := logged(r.run(time.Second, false), "action.failed"); len(got) != 1 {
+		t.Fatalf("a Fader's repeated failure is logged once, got %v", got)
+	}
+	r.do(PermissionChanged{Granted})
+	if out := r.press("pad-1-4"); len(find[SendLock](out)) != 1 {
+		t.Fatalf("Lock Screen goes through the queue on Mac: %+v", out)
+	}
+}
+
+func TestTestButton(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padApp)
+	test := func(id string, a config.Action) []Effect {
+		return r.do(Asked{Conn: 3, Request: link.Request{Type: link.TestAction, ID: id, Action: a}})
+	}
+	app := config.Action{Type: config.LaunchApp, App: "firefox.desktop"}
+	r.do(Tray{Pause: true})
+	if len(find[Start](test("1", app))) != 1 {
+		t.Fatal("works while Paused")
+	}
+	if got := find[Reply](r.finish(""))[0].Message.(link.Result); got.Type != "test_result" || got.ID != "1" || !got.OK {
+		t.Fatalf("%+v", got)
+	}
+	if got := find[Reply](test("2", app))[0].Message.(link.Result); got.ErrorKind != "rate_limited" {
+		t.Fatalf("%+v", got)
+	}
+	r.do(Lock{true})
+	if got := find[Reply](test("3", app))[0].Message.(link.Result); got.ErrorKind != "locked" {
+		t.Fatalf("%+v", got)
+	}
+}
+
+func TestStepNeverChangesTheOldState(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padApp, padCopy, volume1, scroll2, padCmd)
+	before := r.s
+	want := fmt.Sprintf("%+v", snapshot(before))
+	r.press("pad-8-1")
+	r.press("pad-8-1")
+	r.press("pad-1-1")
+	r.moveTo("fader-2", 64, 127)
+	r.run(time.Second, false)
+	r.do(Sleeping{}, Waking{})
+	if got := fmt.Sprintf("%+v", snapshot(before)); got != want {
+		t.Fatalf("the old State changed:\n%s\n%s", want, got)
+	}
+}
+
+func snapshot(s State) []any {
+	return []any{s.faders, s.pressedAt, s.launchedAt, s.jobs, s.queue, s.config}
+}
+
+func TestAFailureNeverLogsPrivateText(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padCopy, `default|{"control":"pad-3-1","action":{"type":"run_command","command":"secret-command"}}`,
+		`default|{"control":"pad-3-2","action":{"type":"open_url","url":"https://secret.example"}}`,
+		`default|{"control":"pad-3-3","action":{"type":"open_file","path":"/secret/file"}}`)
+	var all []Effect
+	for _, id := range []string{"pad-3-1", "pad-3-2", "pad-3-3", "pad-8-1"} {
+		all = append(all, r.press(id)...)
+		all = append(all, r.finish("spawn_failed")...)
+	}
+	for _, l := range find[Log](all) {
+		if text := fmt.Sprintf("%+v", l); strings.Contains(text, "secret") || strings.Contains(text, "C-c") {
+			t.Errorf("private text in the log: %s", text)
+		}
+	}
+}
+
+var _ = keys.Combo{}

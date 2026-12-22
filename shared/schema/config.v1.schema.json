@@ -1,0 +1,101 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "config.v1.schema.json",
+  "title": "Lampboard Config, version 1",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema", "controller", "layers"],
+  "properties": {
+    "schema": { "const": 1 },
+    "controller": { "type": "string", "minLength": 1, "x-maxBytes": 256 },
+    "layers": { "type": "array", "minItems": 1, "items": { "$ref": "#/$defs/layer" } }
+  },
+  "$defs": {
+    "layer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "mappings"],
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "x-maxBytes": 256 },
+        "mappings": { "type": "array", "items": { "$ref": "#/$defs/mapping" } }
+      }
+    },
+    "mapping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["control", "action"],
+      "properties": {
+        "control": { "type": "string", "minLength": 1, "x-maxBytes": 64 },
+        "color": { "type": "string", "minLength": 1, "x-maxBytes": 64 },
+        "action": { "$ref": "#/$defs/action" }
+      }
+    },
+    "action": {
+      "type": "object",
+      "x-tag": "type",
+      "oneOf": [
+        { "$ref": "#/$defs/launch_app" },
+        { "$ref": "#/$defs/send_shortcut" },
+        { "$ref": "#/$defs/open_url" },
+        { "$ref": "#/$defs/open_file" },
+        { "$ref": "#/$defs/run_command" },
+        { "$ref": "#/$defs/media_control" },
+        { "$ref": "#/$defs/lock_screen" },
+        { "$ref": "#/$defs/shut_down" },
+        { "$ref": "#/$defs/reboot" },
+        { "$ref": "#/$defs/volume" },
+        { "$ref": "#/$defs/scroll" },
+        { "$ref": "#/$defs/nothing" }
+      ]
+    },
+    "keys": { "type": "string", "minLength": 1, "x-maxBytes": 4096, "x-keys": true },
+    "launch_app": {
+      "type": "object", "additionalProperties": false, "required": ["type", "app"],
+      "properties": { "type": { "const": "launch_app" }, "app": { "type": "string", "minLength": 1, "x-maxBytes": 256 } }
+    },
+    "send_shortcut": {
+      "type": "object", "additionalProperties": false, "required": ["type", "keys"],
+      "properties": {
+        "type": { "const": "send_shortcut" },
+        "name": { "type": "string", "minLength": 1, "x-maxBytes": 512 },
+        "keys": { "$ref": "#/$defs/keys" }
+      }
+    },
+    "open_url": {
+      "type": "object", "additionalProperties": false, "required": ["type", "url"],
+      "properties": {
+        "type": { "const": "open_url" },
+        "url": {
+          "type": "string", "minLength": 1, "x-maxBytes": 4096,
+          "pattern": "^([hH][tT][tT][pP][sS]?://|[mM][aA][iI][lL][tT][oO]:).",
+          "x-patternMessage": "must be an http, https or mailto link"
+        }
+      }
+    },
+    "open_file": {
+      "type": "object", "additionalProperties": false, "required": ["type", "path"],
+      "properties": {
+        "type": { "const": "open_file" },
+        "path": {
+          "type": "string", "minLength": 1, "x-maxBytes": 4096,
+          "pattern": "^(~$|~/|/)",
+          "x-patternMessage": "must be a full path, or start with ~/"
+        }
+      }
+    },
+    "run_command": {
+      "type": "object", "additionalProperties": false, "required": ["type", "command"],
+      "properties": { "type": { "const": "run_command" }, "command": { "type": "string", "minLength": 1, "x-maxBytes": 4096 } }
+    },
+    "media_control": {
+      "type": "object", "additionalProperties": false, "required": ["type", "media"],
+      "properties": { "type": { "const": "media_control" }, "media": { "enum": ["play_pause", "next", "previous"] } }
+    },
+    "lock_screen": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "lock_screen" } } },
+    "shut_down": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "shut_down" } } },
+    "reboot": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "reboot" } } },
+    "volume": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "volume" } } },
+    "scroll": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "scroll" } } },
+    "nothing": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "nothing" } } }
+  }
+}

@@ -1,0 +1,177 @@
+"""The Editor and the real Daemon together, with a pretend controller. Needs Go, Xvfb, i3 and xterm."""
+
+from __future__ import annotations
+
+import os
+import shutil
+import socket
+import subprocess
+import time
+from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parents[2]
+NEEDED = ("go", "Xvfb", "i3", "xterm", "xdotool", "xprop")
+pytestmark = pytest.mark.skipif(not all(map(shutil.which, NEEDED)), reason=f"needs {', '.join(NEEDED)}")
+
+
+@dataclass
+class Desk:
+    """A throwaway desktop: an X server, i3, the Daemon, and the wire a controller would be on."""
+
+    home: Path
+    env: dict[str, str]
+    wire: socket.socket | None = None
+    lights: dict[int, tuple[int, int]] = field(default_factory=dict)
+    running: list[subprocess.Popen[bytes]] = field(default_factory=list)
+
+    def start(self, *args: str) -> subprocess.Popen[bytes]:
+        """Start a program on this desktop."""
+        process = subprocess.Popen(args, env=self.env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        self.running.append(process)
+        return process
+
+    def run(self, *args: str) -> str:
+        """Run a program on this desktop and return what it prints."""
+        return subprocess.run(args, env=self.env, capture_output=True, text=True, check=False).stdout.strip()
+
+    def plug_in(self) -> None:
+        """Connect the pretend controller."""
+        self.wire = socket.socket(socket.AF_UNIX)
+        until("the simulator", lambda: (self.home / "run/controller.sock").exists())
+        self.wire.connect(str(self.home / "run/controller.sock"))
+        self.wire.setblocking(False)
+
+    def press(self, note: int, *, hold: bool = False) -> None:
+        """Press a Pad or Button."""
+        assert self.wire is not None
+        time.sleep(0.2)
+        self.wire.send(bytes((0x90, note, 127)) + (b"" if hold else bytes((0x80, note, 0))))
+
+    def light(self, note: int) -> tuple[int, int]:
+        """Return a light's MIDI channel and velocity."""
+        assert self.wire is not None
+        try:
+            got = self.wire.recv(1 << 16)
+        except BlockingIOError:
+            got = b""
+        i = 0
+        while i + 2 < len(got):
+            if got[i] == 0xF0:
+                i = got.index(0xF7, i) + 1
+                continue
+            self.lights[got[i + 1]] = (got[i] & 0x0F, got[i + 2])
+            i += 3
+        return self.lights.get(note, (0, 0))
+
+    def log(self, name: str) -> str:
+        """Return a program's log."""
+        path = self.home / "state/lampboard" / f"{name}.log"
+        return path.read_text() if path.exists() else ""
+
+
+def until(what: str, ok: Callable[[], object], seconds: float = 10) -> None:
+    """Wait for something to be true."""
+    end = time.monotonic() + seconds
+    while time.monotonic() < end:
+        if ok():
+            return
+        time.sleep(0.05)
+    pytest.fail(f"timed out waiting for {what}")
+
+
+@pytest.fixture
+def desk(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Desk]:
+    """A desktop with the Daemon running and a controller plugged in."""
+    home = Path(tmp_path_factory.mktemp("d"))
+    for folder in ("run", "config/i3", "data/applications", "home", "bin"):
+        (home / folder).mkdir(parents=True)
+    (home / "run").chmod(0o700)
+    (home / "config/i3/config").write_text("# i3 config file (v4)\nfont pango:monospace 8\nbindsym Mod4+Shift+q kill\n")
+    for name in ("Emacs", "Notes"):
+        text = f'[Desktop Entry]\nType=Application\nName={name}\nStartupWMClass={name}\nExec=xterm -class {name} -e sh -c "cat > {home}/{name}"\n'
+        (home / f"data/applications/{name.lower()}.desktop").write_text(text)
+    subprocess.run(["go", "build", "-o", str(home / "bin"), "./cmd/..."], cwd=ROOT, check=True)
+    launcher = home / "bin/lampboard-editor"
+    launcher.write_text(f'#!/bin/sh\nPYTHONPATH={ROOT}/editor exec python3 -m lampboard_editor "$@"\n')
+    launcher.chmod(0o755)
+    read, write = os.pipe()
+    server = subprocess.Popen(
+        ["Xvfb", "-displayfd", str(write), "-screen", "0", "1280x900x24"], pass_fds=[write], stderr=subprocess.DEVNULL
+    )
+    number = os.read(read, 16).decode().strip()
+    env = {**os.environ, "DISPLAY": f":{number}", "HOME": str(home / "home"), "XDG_RUNTIME_DIR": str(home / "run"),
+           "XDG_CONFIG_HOME": str(home / "config"), "XDG_STATE_HOME": str(home / "state"), "XDG_DATA_HOME": str(home / "data"),
+           "XDG_DATA_DIRS": "/nowhere", "QT_QPA_PLATFORM": "xcb", "PATH": f"{home / 'bin'}:{os.environ['PATH']}",
+           "DBUS_SESSION_BUS_ADDRESS": "unix:path=/nowhere", "DBUS_SYSTEM_BUS_ADDRESS": "unix:path=/nowhere"}  # fmt: skip
+    env.pop("LAMPBOARD_EDITOR", None)
+    made = Desk(home, env)
+    made.running.append(server)
+    made.start("i3", "-c", str(home / "config/i3/config"))
+    time.sleep(1)
+    made.start(str(home / "bin/lampboard-daemon"), "--simulate", str(home / "run/controller.sock"))
+    made.plug_in()
+    yield made
+    for process in reversed(made.running):
+        process.terminate()
+        process.wait(5)
+
+
+def focused(desk: Desk) -> str:
+    """Return the focused window's class."""
+    window = desk.run("xdotool", "getactivewindow")
+    return desk.run("xprop", "-id", window, "WM_CLASS").rpartition(", ")[2].strip('"') if window else ""
+
+
+def test_the_whole_thing(desk: Desk) -> None:
+    config = desk.home / "config/lampboard/apc-mini-mk2.json"
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        """{"schema":1,"controller":"apc-mini-mk2","layers":[{"id":"default","mappings":[
+        {"control":"pad-1-1","color":"orange","action":{"type":"launch_app","app":"emacs.desktop"}},
+        {"control":"pad-1-2","color":"teal","action":{"type":"launch_app","app":"notes.desktop"}},
+        {"control":"pad-1-3","color":"teal","action":{"type":"launch_app","app":"gone.desktop"}},
+        {"control":"pad-8-1","color":"sky","action":{"type":"send_shortcut","keys":"h i Return"}},
+        {"control":"pad-8-5","color":"yellow","action":{"type":"send_shortcut","name":"Redo","keys":"C-S-z"}}]},
+        {"id":"emacs.desktop","mappings":[{"control":"pad-2-1","action":{"type":"send_shortcut","keys":"e m Return"}}]}]}"""
+    )
+    (config.parent / "editor.conf").write_text("[General]\nsetupDone=true\n")
+    assert desk.run(str(desk.home / "bin/lampboard"), "reload") == "Accepted."
+    until("orange", lambda: desk.light(56) == (6, 9))
+    assert desk.light(58) == (6, 5), "a missing app's Pad is red"
+
+    desk.press(57)
+    until("Notes to open", lambda: focused(desk) == "Notes")
+    desk.press(56)
+    until("Emacs to open", lambda: focused(desk) == "Emacs")
+    until("the Emacs layer", lambda: desk.light(48) == (6, 9) and desk.light(4) == (6, 0))
+    time.sleep(2)
+    desk.press(48)
+    until("typing in Emacs", lambda: (desk.home / "Emacs").read_text() == "em\n")
+    desk.press(57)
+    until("Notes to come back, not a second copy", lambda: focused(desk) == "Notes")
+    assert len(desk.run("xdotool", "search", "--class", "^Notes$").split()) == 1
+    desk.press(0)
+    until("typing in Notes", lambda: (desk.home / "Notes").read_text() == "hi\n")
+
+    # Shift to Edit starts the Editor on that Pad, and the Pad's own Action doesn't run.
+    desk.press(122, hold=True)
+    desk.press(56)
+    until("the Editor", lambda: focused(desk) == "lampboard-editor", 20)
+    assert desk.wire is not None
+    desk.wire.send(bytes((0x80, 122, 0)))
+    until("Mapping Mode", lambda: '"ev":"mapping_mode.on"' in desk.log("daemon"))
+    assert focused(desk) == "lampboard-editor"
+
+    # A second Editor hands over to the first.
+    second = desk.start(str(desk.home / "bin/lampboard-editor"))
+    assert second.wait(20) == 0
+
+    desk.press(57)
+    time.sleep(0.5)
+    assert focused(desk) == "lampboard-editor", "in Mapping Mode a press only selects"
+    log = desk.log("daemon")
+    assert '"ev":"action.failed"' not in log and "panic" not in log and "h i" not in log

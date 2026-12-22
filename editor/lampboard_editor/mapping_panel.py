@@ -1,0 +1,411 @@
+"""The Mapping panel: what one Control does, and its color."""
+
+from __future__ import annotations
+
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import dataclass, replace
+from functools import partial
+
+from PySide6.QtCore import Qt, Signal
+from PySide6.QtWidgets import (
+    QComboBox,
+    QCompleter,
+    QFileDialog,
+    QFrame,
+    QGridLayout,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
+
+from .keyboard import Keyboard
+from .layout import Color, Control
+from .model import FADER_TYPES, PRESS_TYPES, Action, Mapping_
+from .recorder import Recorder
+from .widgets import button, labelled, row, words
+
+TITLES: Mapping[str, str] = {
+    "launch_app": "Launch App", "send_shortcut": "Send Shortcut", "open_url": "Open URL", "open_file": "Open File",
+    "run_command": "Run Command", "media_control": "Media Control", "lock_screen": "Lock Screen",
+    "shut_down": "Shut Down", "reboot": "Reboot", "volume": "Volume", "scroll": "Scroll", "nothing": "Nothing",
+}  # fmt: skip
+MEDIA: Mapping[str, str] = {"play_pause": "Play/Pause", "next": "Next", "previous": "Previous"}
+NEEDS: Mapping[str, tuple[str, str]] = {
+    "launch_app": ("app", "an app"), "send_shortcut": ("keys", "a shortcut"), "open_url": ("url", "a link"),
+    "open_file": ("path", "a file or folder"), "run_command": ("command", "a command"),
+    "media_control": ("media", "a control"),
+}  # fmt: skip
+"""The field each Action Type can't do without, and what to call it."""
+
+HINTS: Mapping[str, str] = {
+    "shut_down": "Asks first: a window says \u201cPress again to shut down\u201d.",
+    "reboot": "Asks first: a window says \u201cPress again to reboot\u201d.",
+    "volume": "Works like a joystick. Push up to raise the volume and down to lower it. The further you push, "
+    "the faster it goes. The middle does nothing.",
+    "scroll": "Works like a joystick. Push up or down to scroll. The further you push, the faster it goes. "
+    "The middle does nothing.",
+    "nothing": "Does nothing. On an app's layer, this also stops the Default Layer's action from running.",
+    "run_command": "Runs in your home folder and stops after 30 seconds. For a program that keeps running, "
+    "use Launch App.",
+}
+
+
+@dataclass(frozen=True, slots=True)
+class Choices:
+    """What the drop-downs offer. apps is None before the first Scan."""
+
+    apps: Sequence[tuple[str, str]] | None
+    shortcuts: Sequence[tuple[str, str]]
+    palette: Sequence[Color]
+    keyboard: Keyboard
+    mac: bool
+
+
+@dataclass(frozen=True, slots=True)
+class Subject:
+    """The Control being edited.
+
+    mapping is its own Mapping on this Layer, and below is the Default Layer's, if that's what runs now. locked is why
+    it can't be edited, or "".
+    """
+
+    control: Control
+    place: str
+    layer_title: str
+    title: str
+    mapping: Mapping_ | None = None
+    below: Mapping_ | None = None
+    app_layer: bool = False
+    color_now: str = ""
+    note: str = ""
+    bad: bool = False
+    locked: str = ""
+
+
+def missing_part(action: Action | None) -> str:
+    """Return what's missing before an Action can be tested or saved, such as "a command", or ""."""
+    if action is None:
+        return "an action"
+    field, name = NEEDS.get(action.type, ("", ""))
+    return name if field and not getattr(action, field).strip() else ""
+
+
+class MappingPanel(QFrame):
+    """Edits one Control. Every change is reported at once, and nothing is saved until Save."""
+
+    changed = Signal(object)
+    save_clicked = Signal()
+    test_clicked = Signal()
+    scan_wanted = Signal()
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.setObjectName("panel")
+        self._scroll = QScrollArea()
+        self._scroll.setWidgetResizable(True)
+        self._scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(4, 4, 4, 4)
+        outer.addWidget(self._scroll)
+        self._subject: Subject | None = None
+        self._choices: Choices | None = None
+        self._draft: Mapping_ | None = None
+        self._can_test = True
+        self.recorder: Recorder | None = None
+        self.type_box = QComboBox()
+        self.save_button = QPushButton()
+        self.test_button = QPushButton()
+        self.message = words("", "quiet")
+
+    def show_subject(self, subject: Subject, choices: Choices, *, dirty: bool, can_test: bool) -> None:
+        """Show a Control from scratch."""
+        self._subject, self._choices, self._can_test = subject, choices, can_test
+        self._draft = subject.mapping or subject.below
+        body = QWidget()
+        body.setObjectName("panelBody")
+        column = QVBoxLayout(body)
+        column.setContentsMargins(18, 16, 18, 16)
+        column.setSpacing(14)
+        column.addWidget(words(f"{subject.layer_title} \u00b7 {subject.place}", "quiet"))
+        column.addWidget(words(subject.title or "Not set", "title"))
+        self.recorder = None
+        self.message = words("", "quiet")
+        if subject.note or subject.locked:
+            note = words(subject.locked or subject.note, "note")
+            note.setProperty("bad", subject.bad)
+            column.addWidget(note)
+        if not subject.locked:
+            self._add_editor(column, subject, choices, dirty)
+        column.addWidget(self._line())
+        column.addWidget(
+            words(
+                "Click a control here, or press the real one, to select it. Away from the Editor, hold Shift and press "
+                "a control to open it here.",
+                "quiet",
+            )
+        )
+        column.addStretch(1)
+        self._scroll.setWidget(body)
+
+    def show_text(self, title: str, text: str) -> None:
+        """Show a title and a note, for a Control that can't be mapped."""
+        body = QWidget()
+        body.setObjectName("panelBody")
+        column = QVBoxLayout(body)
+        column.setContentsMargins(18, 16, 18, 16)
+        column.setSpacing(14)
+        column.addWidget(words(title, "title"))
+        column.addWidget(words(text, "note"))
+        column.addStretch(1)
+        self._subject, self.recorder = None, None
+        self._scroll.setWidget(body)
+
+    def set_dirty(self, dirty: bool) -> None:
+        """Say whether there's anything to save."""
+        self.save_button.setText("Save" if dirty else "Saved")
+        self.save_button.setEnabled(dirty)
+
+    def set_can_test(self, can: bool) -> None:
+        """Turn the Test button on or off, such as when the Daemon goes away."""
+        self._can_test = can
+        fader = self._subject is not None and self._subject.control.kind == "fader"
+        self.test_button.setEnabled(can and not fader)
+
+    def say(self, text: str) -> None:
+        """Show how a save or a test went."""
+        self.message.setText(text)
+
+    @property
+    def action(self) -> Action | None:
+        """The Action as it stands in the panel, unsaved edits included."""
+        return self._draft.action if self._draft else None
+
+    def _line(self) -> QWidget:
+        line = QFrame()
+        line.setObjectName("rule")
+        line.setFixedHeight(1)
+        line.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+        return line
+
+    def _add_editor(self, column: QVBoxLayout, subject: Subject, choices: Choices, dirty: bool) -> None:
+        self.type_box = QComboBox()
+        types = FADER_TYPES if subject.control.kind == "fader" else PRESS_TYPES
+        self.type_box.addItem("Not set", "")
+        for kind in types:
+            self.type_box.addItem(TITLES[kind], kind)
+        action = self.action
+        self.type_box.setCurrentIndex(self.type_box.findData(action.type if action else ""))
+        self.type_box.activated.connect(self._pick_type)
+        column.addWidget(labelled("Action Type", self.type_box))
+        if action:
+            for widget in self._fields(action, choices):
+                column.addWidget(widget)
+            if hint := HINTS.get(action.type):
+                column.addWidget(words(hint, "note"))
+            if subject.control.kind == "pad" and action.type != "nothing":
+                column.addWidget(self._colors(subject, choices))
+        self.test_button = button("Test", self.test_clicked.emit)
+        self.save_button = button("Save", self.save_clicked.emit, "primary")
+        column.addWidget(row(self.test_button, self.save_button, stretch=1, gap=10))
+        column.addWidget(self.message)
+        self.set_dirty(dirty)
+        self.set_can_test(self._can_test)
+
+    def _fields(self, action: Action, choices: Choices) -> list[QWidget]:
+        match action.type:
+            case "launch_app":
+                return self._app_field(action, choices)
+            case "send_shortcut":
+                return self._shortcut_field(action, choices)
+            case "open_url":
+                return [labelled("Link", self._text(action.url, "https://", lambda t: self._edit(url=t)))]
+            case "open_file":
+                field = self._text(action.path, "~/notes or /full/path", lambda t: self._edit(path=t))
+                browse = row(
+                    button("Choose File\u2026", lambda: self._browse(field, folder=False)),
+                    button("Choose Folder\u2026", lambda: self._browse(field, folder=True)),
+                )
+                return [labelled("File or folder", field), browse]
+            case "run_command":
+                return [labelled("Command", self._text(action.command, "", lambda t: self._edit(command=t)))]
+            case "media_control":
+                box = QComboBox()
+                for value, title in MEDIA.items():
+                    box.addItem(title, value)
+                box.setCurrentIndex(box.findData(action.media))
+                box.activated.connect(lambda i: self._edit(media=box.itemData(i)))
+                return [labelled("Control", box)]
+        return []
+
+    def _text(self, value: str, hint: str, change: Callable[[str], None]) -> QLineEdit:
+        field = QLineEdit(value)
+        field.setPlaceholderText(hint)
+        field.textEdited.connect(change)
+        return field
+
+    def _browse(self, field: QLineEdit, *, folder: bool) -> None:
+        if folder:
+            path = QFileDialog.getExistingDirectory(self, "Choose a folder")
+        else:
+            path = QFileDialog.getOpenFileName(self, "Choose a file")[0]
+        if path:
+            field.setText(path)
+            self._edit(path=path)
+
+    def _app_field(self, action: Action, choices: Choices) -> list[QWidget]:
+        box = QComboBox()
+        box.setEditable(True)
+        box.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+        for app_id, name in choices.apps or ():
+            box.addItem(name, app_id)
+        at = box.findData(action.app)
+        box.setCurrentIndex(at)
+        if at < 0:
+            box.setEditText(action.app)
+        editor = box.lineEdit()
+        if editor:
+            kind = "a bundle ID" if choices.mac else "a desktop ID, such as firefox.desktop"
+            editor.setPlaceholderText(f"Pick an app, or type {kind}")
+            editor.textEdited.connect(lambda t: self._edit(app=_app_from_text(box, t)))
+        completer = box.completer()
+        if completer:
+            completer.setCompletionMode(QCompleter.CompletionMode.PopupCompletion)
+            completer.setFilterMode(Qt.MatchFlag.MatchContains)
+            completer.activated.connect(lambda: self._edit(app=_app_from_text(box, box.currentText())))
+        box.activated.connect(lambda i: self._edit(app=box.itemData(i)))
+        out = [labelled("App", box)]
+        if choices.apps is None:
+            out.append(
+                row(button("Scan System", self.scan_wanted.emit), words("to list your apps.", "quiet"), stretch=1)
+            )
+        return out
+
+    def _shortcut_field(self, action: Action, choices: Choices) -> list[QWidget]:
+        box = QComboBox()
+        box.addItem("Recorded keys", None)
+        for name, keys in choices.shortcuts:
+            box.addItem(name, (name, keys))
+        at = next((i for i in range(1, box.count()) if box.itemData(i)[0] == action.name), 0)
+        if action.name and not at:
+            box.addItem(action.name, (action.name, action.keys))
+            at = box.count() - 1
+        box.setCurrentIndex(at)
+        recorder = Recorder(choices.keyboard, choices.mac, action.keys)
+        self.recorder = recorder
+        record = button("Record", lambda: recorder.stop() if recorder.recording else begin())
+        # Without this, clicking Done would take focus, which stops the recording, and then start another.
+        record.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+        clear = button("Clear", lambda: finish(""))
+        clear.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+
+        def show(recording: bool) -> None:
+            record.setText("Done" if recording else "Record")
+            record.setProperty("recording", recording)
+            record.style().polish(record)
+
+        def begin() -> None:
+            box.setCurrentIndex(0)
+            self._edit(name="", keys="")
+            recorder.start()
+            show(True)
+
+        def finish(keys: str) -> None:
+            recorder.setText(keys)
+            box.setCurrentIndex(0)
+            if recorder.recording:
+                recorder.start()
+            self._edit(name="", keys=keys)
+
+        def pick(i: int) -> None:
+            picked = box.itemData(i)
+            if picked:
+                recorder.setText(picked[1])
+                self._edit(name=picked[0], keys=picked[1])
+            else:
+                self._edit(name="")
+
+        box.activated.connect(pick)
+        recorder.recorded.connect(lambda keys: self._edit(name="", keys=keys))
+        recorder.stopped.connect(lambda: show(False))
+        out = [labelled("Shortcut", box), labelled("Keys", recorder), row(record, clear)]
+        if choices.apps is None and not choices.mac:
+            out.append(
+                row(
+                    button("Scan System", self.scan_wanted.emit), words("to add your i3 shortcuts.", "quiet"), stretch=1
+                )
+            )
+        return out
+
+    def _colors(self, subject: Subject, choices: Choices) -> QWidget:
+        own = bool(subject.mapping and subject.mapping.color)
+        out = QWidget()
+        column = QVBoxLayout(out)
+        column.setContentsMargins(0, 0, 0, 0)
+        column.setSpacing(8)
+        kind = " (its own)" if own else " (the app's color)"
+        column.addWidget(words("Pad color" + (kind if subject.app_layer and subject.mapping else ""), "soft"))
+        holder = QWidget()
+        grid = QGridLayout(holder)
+        grid.setContentsMargins(0, 0, 0, 0)
+        grid.setSpacing(8)
+        for i, color in enumerate(choices.palette):
+            chosen = color.name == subject.color_now
+            swatch = button(
+                "\u2713" if chosen else "", partial(self._pick_color, color.name), tip=color.name.capitalize()
+            )
+            swatch.setAccessibleName(color.name.capitalize() + (", selected" if chosen else ""))
+            edge = "3px solid #FFFFFF" if chosen else "1px solid #3A3E46"
+            swatch.setStyleSheet(
+                f"QPushButton {{ background: {color.rgb}; color: #0E1013; border: {edge}; border-radius: 8px; "
+                f"font-weight: 700; padding: 0; min-height: 34px; }} QPushButton:focus {{ border: 3px solid #F5A524; }}"
+            )
+            grid.addWidget(swatch, i // 6, i % 6)
+        column.addWidget(holder)
+        if subject.app_layer and own:
+            column.addWidget(row(button("Use app color", lambda: self._pick_color(""))))
+        launches = self.action is not None and self.action.type == "launch_app" and not subject.app_layer
+        hint = (
+            "This is also the app's color: the Pads on its layer start in it."
+            if launches
+            else "Red isn't offered, because red means something's wrong."
+        )
+        column.addWidget(words(hint, "quiet"))
+        return out
+
+    def _pick_type(self, index: int) -> None:
+        kind = self.type_box.itemData(index)
+        if self._subject is None or kind == (self.action.type if self.action else ""):
+            return
+        if not kind:
+            self._draft = None
+        else:
+            media = "play_pause" if kind == "media_control" else ""
+            color = self._draft.color if self._draft and self._subject.mapping else ""
+            if not color and self._subject.control.kind == "pad" and not self._subject.app_layer and kind != "nothing":
+                color = "white"
+            self._draft = Mapping_(self._subject.control.id, Action(kind, media=media), color)
+        self._report()
+
+    def _pick_color(self, name: str) -> None:
+        if self._draft:
+            self._draft = replace(self._draft, color=name)
+            self._report()
+
+    def _edit(self, **fields: str) -> None:
+        if self._draft:
+            inherited = self._subject is not None and self._subject.mapping is None and self._subject.app_layer
+            color = "" if inherited else self._draft.color
+            self._draft = Mapping_(self._draft.control, replace(self._draft.action, **fields), color)
+            self._report()
+
+    def _report(self) -> None:
+        self.changed.emit(self._draft)
+
+
+def _app_from_text(box: QComboBox, text: str) -> str:
+    """Return the App ID for what's typed: a listed app's name, or the text itself as an ID."""
+    at = box.findText(text, Qt.MatchFlag.MatchFixedString)
+    return str(box.itemData(at)) if at >= 0 else text.strip()

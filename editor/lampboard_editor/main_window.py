@@ -1,0 +1,1076 @@
+"""The Editor's main window. It gathers what happens, calls the pure functions, and shows what they return."""
+
+from __future__ import annotations
+
+import time
+from collections.abc import Callable, Mapping, Sequence
+from dataclasses import replace
+from pathlib import Path
+
+from PySide6.QtCore import QEvent, QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtGui import QCloseEvent, QDesktopServices, QShowEvent
+from PySide6.QtWidgets import (
+    QApplication,
+    QFileDialog,
+    QHBoxLayout,
+    QSizePolicy,
+    QStackedWidget,
+    QVBoxLayout,
+    QWidget,
+)
+
+from . import APP_ID_LINUX, APP_ID_MAC, PROTOCOL, diagnostics, login, model, profiles, starter, subjects
+from .controller_view import ControllerView
+from .data import Shared
+from .dialogs import AppPicker, Confirm
+from .files import Failure, preflight, stamped_name, write_atomic
+from .header import Header
+from .jsondoc import Node, text_of
+from .layout import Control, describe, fixed_job
+from .link_client import Link
+from .logbook import Logbook
+from .logs_panel import LogsPanel
+from .mapping_panel import MappingPanel, Subject, missing_part
+from .model import DEFAULT, Action, Config, Layer, Mapping_, Profile, Rejected, Settings
+from .scan import ScanResult, summary
+from .settings_panel import Facts, SettingsPanel
+from .setup_screen import SetupScreen, Step, done_by_daemon, make_step, steps_for
+from .status import Status, message, status
+from .store import Missing, Problem, Store
+from .theme import DARK, LIGHT, style_sheet
+from .tools import LoginFacts, Tools, scan_system
+from .view_rules import World, app_name, look
+from .widgets import Notices, words
+
+TEST_DELAY = 2
+
+
+class _Job(QRunnable):
+    """Runs work on another thread and hands the result over."""
+
+    def __init__(self, work: Callable[[], object], hand_over: Callable[[object], None]) -> None:
+        super().__init__()
+        self._work, self._hand_over = work, hand_over
+
+    def run(self) -> None:
+        self._hand_over(self._work())
+
+
+def sendable(layer: Layer, shared: Shared) -> Layer:
+    """Return a Layer without the Mappings that aren't finished yet, so the Daemon can show the rest."""
+
+    def finished(m: Mapping_) -> bool:
+        first = Layer(DEFAULT, (m,))
+        data = model.config_bytes(Config(shared.layout.id, (first,)))
+        return isinstance(model.parse_config(data, "", shared.book), Config)
+
+    return replace(layer, mappings=tuple(m for m in layer.mappings if finished(m)))
+
+
+class MainWindow(QWidget):
+    """The Controller View with its tabs, the Mapping panel, and the Settings Panel."""
+
+    # A worker thread emits this, and Qt delivers it to _deliver on the GUI thread.
+    _finished = Signal(object, object)
+
+    def __init__(self, tools: Tools) -> None:
+        super().__init__()
+        self.setWindowTitle("Lampboard")
+        self.tools = tools
+        self.store = Store(tools.places.config, tools.shared.book, tools.now)
+        self.log = Logbook(tools.places.logs, tools.now, self._log_state)
+        self.link = Link(tools.places, self)
+        self.keyboard = tools.keyboard()
+        self.scan = self.store.load_scan()
+        self.settings = Settings()
+        self.saved = self._new_config()
+        self.draft = self.saved
+        self.layer = DEFAULT
+        self.selected = "pad-1-1"
+        self.read_only = False
+        self.has_file = False
+        self.login: LoginFacts | None = None
+        self.setup: SetupScreen | None = None
+        self.logs: LogsPanel | None = None
+        self.others: QObject | None = None  # listens for a second Editor
+        self._scanning = False
+        self._mapping_on = False  # it was asked for
+        self._mapping_seen = False  # the Daemon said it's on
+        self._shown_blocked = False
+        self._after: Callable[[], object] | None = None
+        self._countdown = QTimer(self, interval=1000)
+        self._left = 0
+        self._testing = Action("nothing")
+        self._build()
+        self._connect()
+        self._apply_theme(str(tools.options.value("theme", "system")))
+        self.log.apply(self.settings.log)
+        self.load()
+        self._look_at_login()
+        self.log.write("info", "editor.start", "The Editor started")
+
+    # Building
+
+    def _build(self) -> None:
+        shared = self.tools.shared
+        self.view = ControllerView(shared.layout)
+        self.panel = MappingPanel()
+        self.settings_panel = SettingsPanel()
+        self.notices = Notices()
+        self.side = QStackedWidget()
+        self.side.addWidget(self.panel)
+        self.side.addWidget(self.settings_panel)
+        self.side.setMinimumWidth(360)
+        self.side.setMaximumWidth(440)
+        self.side.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
+        self.mode = words("Mapping Mode: presses select", "mode")
+        self.mode.setWordWrap(False)
+        self.mode.hide()
+        self.hint = words("", "quiet")
+
+        self.header = Header()
+        self.start_button, self.pause_button = self.header.start_button, self.header.pause_button
+        self.scan_button, self.settings_button = self.header.scan_button, self.header.settings_button
+
+        top = QWidget()
+        title = QHBoxLayout(top)
+        title.setContentsMargins(0, 0, 0, 0)
+        heading = words(shared.layout.name, "heading")
+        heading.setWordWrap(False)
+        title.addWidget(heading)
+        title.addWidget(self.mode)
+        title.addStretch(1)
+        left = QWidget()
+        left_column = QVBoxLayout(left)
+        left_column.setContentsMargins(0, 0, 0, 0)
+        left_column.setSpacing(12)
+        left_column.addWidget(top)
+        left_column.addWidget(self.view, 1)
+        left_column.addWidget(self.hint)
+        main = QWidget()
+        main_line = QHBoxLayout(main)
+        main_line.setContentsMargins(20, 18, 20, 18)
+        main_line.setSpacing(20)
+        main_line.addWidget(left, 3)
+        main_line.addWidget(self.side, 2)
+        whole = QVBoxLayout(self)
+        whole.setContentsMargins(0, 0, 0, 0)
+        whole.setSpacing(0)
+        whole.addWidget(self.header)
+        whole.addWidget(self.notices)
+        whole.addWidget(main, 1)
+        self.resize(1180, 860)
+
+    def _connect(self) -> None:
+        self._finished.connect(self._deliver)
+        self.header.layer_picked.connect(self.pick_layer)
+        self.header.add_wanted.connect(lambda: self.ask_first(self.add_layer))
+        self.header.delete_wanted.connect(lambda: self.ask_first(self.delete_layer))
+        self.start_button.clicked.connect(lambda: self.start_daemon())
+        self.pause_button.clicked.connect(lambda: self.toggle_pause())
+        self.scan_button.clicked.connect(lambda: self.ask_first(self.run_scan))
+        self.settings_button.clicked.connect(lambda: self.toggle_settings())
+        self.view.picked.connect(self.pick)
+        self.panel.changed.connect(self._edited)
+        self.panel.save_clicked.connect(self.save)
+        self.panel.test_clicked.connect(self.test)
+        self.panel.scan_wanted.connect(lambda: self.ask_first(self.run_scan))
+        s = self.settings_panel
+        s.save_clicked.connect(self.save_settings)
+        s.theme_picked.connect(self._apply_theme)
+        s.setup_wanted.connect(lambda: self.ask_first(self.open_setup))
+        s.logs_wanted.connect(self.open_logs)
+        s.export_wanted.connect(lambda: self.ask_first(self.export_profile))
+        s.import_wanted.connect(lambda: self.ask_first(self.import_profile))
+        self.link.connection_changed.connect(self._link_changed)
+        self.link.state_changed.connect(self._state_changed)
+        self.link.control_used.connect(self._control_used)
+        self.link.show_requested.connect(self._show_requested)
+        self.link.bad_input.connect(
+            lambda: self.log.write("error", "link.bad_input", "The Daemon sent something unreadable")
+        )
+        self._countdown.timeout.connect(self._count_down)
+        QApplication.instance().installEventFilter(self)  # type: ignore[union-attr]  # there's always one by now
+        hints = QApplication.styleHints()
+        hints.colorSchemeChanged.connect(lambda _: self._apply_theme(str(self.tools.options.value("theme", "system"))))
+
+    def _new_config(self) -> Config:
+        return starter.new_config(self.tools.shared.layout, self.tools.system, self.tools.shared.shortcuts)
+
+    # Loading, and files that can't be used
+
+    def load(self) -> None:
+        """Read both files, upgrading older ones, and show what's there."""
+        failure = self.store.upgrade()
+        if failure:
+            self.notices.show_notice("upgrade", f"An older file couldn't be upgraded: {self._why(failure)}")
+        settings = self.store.load_settings()
+        config = self.store.load_config()
+        self.settings = settings if isinstance(settings, Settings) else Settings()
+        self.log.apply(self.settings.log)
+        self.has_file = not isinstance(config, Missing)
+        self.saved = config if isinstance(config, Config) else self._new_config()
+        self.read_only = isinstance(config, (Rejected, Failure))
+        self.draft = self.saved
+        self._explain("config", self.store.config_path, config)
+        self._explain("settings", self.store.settings_path, settings)
+        self._preflight()
+        if self.layer != DEFAULT and all(each.id != self.layer for each in self.draft.layers):
+            self.layer = DEFAULT
+        self.refresh()
+
+    def _explain(self, what: str, path: Path, result: object) -> None:
+        """Offer the ways out of a file that can't be used, or clear the banner."""
+        if isinstance(result, Failure):
+            self.notices.show_notice(what, f"{path.name} can't be read: {self._plain(result.kind)}")
+            return
+        if not isinstance(result, Rejected):
+            self.notices.clear_notice(what)
+            return
+        reasons = "\n".join(result.reasons[:6]) + ("\n\u2026" if len(result.reasons) > 6 else "")
+        fresh = ("Start fresh", lambda: self._fix(self.store.start_fresh(path, self._new_config())))
+        choices = [fresh]
+        if self.store.newest_valid_backup(path) is not None:
+            choices = [("Restore last backup", lambda: self._fix(self.store.restore_backup(path))), fresh]
+        if result.newer:
+            choices = [("Use with this version", lambda: self._fix(self.store.use_with_this_version(path))), *choices]
+        title = "Config is broken." if what == "config" else "The Settings file is broken."
+        if result.newer:
+            title = f"{path.name} is from a newer Lampboard."
+        self.notices.show_notice(what, f"{title}\n{reasons}", choices)
+
+    def _fix(self, failure: Problem | None) -> None:
+        if failure:
+            self.notices.show_notice("fix", f"That didn't work: {self._why(failure)}")
+            return
+        self.notices.clear_notice("fix")
+        self.load()
+        self.reload_daemon()
+
+    def _preflight(self) -> None:
+        problem = preflight(self.store.folder)
+        if problem:
+            self.notices.show_notice("preflight", f"Changes can't be saved right now: {self._plain(problem.kind)}")
+        else:
+            self.notices.clear_notice("preflight")
+
+    def _plain(self, kind: str, details: Sequence[tuple[str, str]] = ()) -> str:
+        return message(self.tools.shared.errors, kind, details)
+
+    def _why(self, failure: Problem) -> str:
+        return self._plain(failure.kind) if isinstance(failure, Failure) else "\n".join(failure.reasons)
+
+    def _log_state(self, kind: str) -> None:
+        if kind:
+            self.notices.show_notice("log", f"The Editor can't write its log: {self._plain(kind)}")
+        else:
+            self.notices.clear_notice("log")
+
+    # Showing things
+
+    @property
+    def dirty(self) -> bool:
+        """Whether there are Mapping edits that aren't saved."""
+        return self.draft != self.saved
+
+    @property
+    def can_save(self) -> bool:
+        """Whether Save does anything. Without a Config file, even the starting Pads are still to be saved."""
+        return self.dirty or not self.has_file
+
+    @property
+    def no_permission(self) -> bool:
+        """Whether macOS keeps the Daemon from sending keys."""
+        return self.link.is_connected and self.link.state.permission == "missing"
+
+    @property
+    def world(self) -> World:
+        """What this computer has, as far as the Editor knows."""
+        scan, shared = self.scan, self.tools.shared
+        return World(
+            apps={a.id: a.name for a in scan.apps} if scan else None,
+            imported={s.name for s in scan.shortcuts} if scan else None,
+            keyboard=self.keyboard.names,
+            builtin_shortcuts=shared.shortcuts.keys(),
+            table=shared.keysyms.keys(),
+        )
+
+    def refresh(self) -> None:
+        """Show everything from scratch."""
+        self._show_tabs()
+        self._show_view()
+        self._show_panel()
+
+    def _show_tabs(self) -> None:
+        world = self.world
+        names = [each.id for each in self.draft.layers]
+        tabs = [(n, "Default Layer" if n == DEFAULT else app_name(n, world)) for n in names]
+        self.header.show_tabs(tabs, self.layer, can_edit=not self.read_only)
+
+    def _show_view(self) -> None:
+        shared, world = self.tools.shared, self.world
+        looks = {
+            c.id: subjects.with_permission(
+                look(self.draft, shared.layout, self.layer, c, world, self.settings.translations, shared.translations),
+                self.draft,
+                self.layer,
+                c.id,
+                no_permission=self.no_permission,
+            )
+            for c in shared.layout.controls
+            if c.mappable
+        }
+        names = {c.id: subjects.describe_look(c, looks.get(c.id)) for c in shared.layout.controls}
+        self.view.show_looks(looks, names)
+        self.view.select(self.selected)
+        name = app_name(self.layer, world)
+        self.hint.setText(
+            "Every Pad has its own color. A Pad that launches an app also sets that app's color. "
+            "A red Pad always means something's wrong."
+            if self.layer == DEFAULT
+            else f"{name}'s layer: its Pads start in {name}'s app color, and any of them can have its own. "
+            "Faded Pads use their Default Layer action."
+        )
+        self._send_layer()
+
+    def _show_panel(self) -> None:
+        if self.settings_button.isChecked():
+            return
+        shared = self.tools.shared
+        control = shared.layout.by_id[self.selected]
+        if fixed := fixed_job(control):
+            self.panel.show_text(fixed, subjects.FIXED_NOTES[control.role])
+            return
+        choices = subjects.choices(shared, self.scan, self.keyboard, mac=self.tools.system == "mac")
+        subject, connected = self._subject(control), self.link.is_connected
+        self.panel.show_subject(subject, choices, dirty=self.can_save, can_test=connected)
+
+    def _subject(self, control: Control) -> Subject:
+        return subjects.subject_for(
+            control,
+            self.draft,
+            self.layer,
+            self.tools.shared,
+            self.world,
+            self.settings.translations,
+            no_permission=self.no_permission,
+            read_only=self.read_only,
+        )
+
+    def _apply_theme(self, name: str) -> None:
+        self.tools.options.setValue("theme", name)
+        scheme = QApplication.styleHints().colorScheme()
+        dark = name == "dark" or (name == "system" and scheme != Qt.ColorScheme.Light)
+        theme = DARK if dark else LIGHT
+        app = QApplication.instance()
+        if isinstance(app, QApplication):
+            app.setStyleSheet(style_sheet(theme))
+        self.view.set_theme(theme)
+
+    # Unsaved changes
+
+    def ask_first(self, then: Callable[[], object]) -> None:
+        """Do something now, or after asking about unsaved changes."""
+        if not self.dirty and not self.settings_panel.dirty:
+            then()
+            return
+        self._after = then
+        what = "settings" if self.settings_panel.dirty and not self.dirty else self._title()
+        self.notices.show_notice(
+            "ask",
+            f"You have unsaved changes to {what}.",
+            (("Save", self._ask_save), ("Discard", self._ask_discard), ("Cancel", self._ask_cancel)),
+        )
+
+    def _title(self) -> str:
+        control = self.tools.shared.layout.by_id[self.selected]
+        return describe(control)
+
+    def _ask_save(self) -> None:
+        if self.settings_panel.dirty and not self.save_settings():
+            self._ask_cancel()
+            return
+        if self.dirty and not self.save():
+            self._ask_cancel()
+            return
+        self._go_on()
+
+    def _ask_discard(self) -> None:
+        self.draft = self.saved
+        if self.settings_panel.dirty:
+            self._show_settings()
+        self.refresh()
+        self._go_on()
+
+    def _ask_cancel(self) -> None:
+        self._after = None
+        self.notices.clear_notice("ask")
+
+    def _go_on(self) -> None:
+        then, self._after = self._after, None
+        self.notices.clear_notice("ask")
+        if then:
+            then()
+
+    # Picking
+
+    def pick(self, control: str) -> None:
+        """Select a Control, by a click or a real press. Both run this same code."""
+        if control == self.selected and not self.settings_button.isChecked():
+            return
+        self.ask_first(lambda: self._select(control))
+
+    def _select(self, control: str) -> None:
+        self.settings_button.setChecked(False)
+        self.side.setCurrentWidget(self.panel)
+        self.selected = control
+        self._preflight()
+        self.view.select(control)
+        self._show_panel()
+
+    def pick_layer(self, name: str) -> None:
+        """Switch to a Layer's tab."""
+        self._show_tabs()  # the click already moved the check mark, so put it back until this is settled
+        if name != self.layer:
+            self.ask_first(lambda: self._switch_layer(name))
+
+    def _switch_layer(self, name: str) -> None:
+        self.layer = name
+        self.refresh()
+
+    def add_layer(self) -> None:
+        """Ask for an app and give it a Layer."""
+        own = APP_ID_MAC if self.tools.system == "mac" else APP_ID_LINUX
+        taken = {own, *(each.id for each in self.draft.layers)}
+        apps = [(a.id, a.name) for a in self.scan.apps if a.id not in taken] if self.scan else []
+        dialog = AppPicker(apps, taken, scanned=self.scan is not None, parent=self)
+        if dialog.exec() and dialog.chosen:
+            self.draft = model.with_layer(self.draft, dialog.chosen)
+            self._switch_layer(dialog.chosen)
+
+    def delete_layer(self) -> None:
+        """Ask, then delete the current App Layer along with its Mappings."""
+        name = app_name(self.layer, self.world)
+        count = len(self.draft.layer(self.layer).mappings)
+        what = f"its {count} mapping{'' if count == 1 else 's'}" if count else "nothing set on it yet"
+        if Confirm(f"Delete {name}'s layer?", [f"It has {what}."], "Delete", self).exec():
+            self.draft = model.without_layer(self.draft, self.layer)
+            self._switch_layer(DEFAULT)
+
+    # Editing and saving
+
+    def _edited(self, mapping: Mapping_ | None) -> None:
+        before = self.draft.layer(self.layer).find(self.selected)
+        if mapping is None:
+            self.draft = model.without_mapping(self.draft, self.layer, self.selected)
+        else:
+            self.draft = model.with_mapping(self.draft, self.layer, mapping)
+        self.panel.set_dirty(self.can_save)
+        self.panel.say("")
+        self._show_view()
+        shape = (before.action.type, before.color) if before else None
+        if shape != ((mapping.action.type, mapping.color) if mapping else None):
+            QTimer.singleShot(0, self._show_panel)  # after the click that caused this is over
+
+    def save(self) -> bool:
+        """Check the edits, back up the old Config, write the new one, and have the Daemon reload it."""
+        for layer in self.draft.layers:
+            for m in layer.mappings:
+                if part := missing_part(m.action):
+                    where = describe(self.tools.shared.layout.by_id[m.control])
+                    self.panel.say(f"Add {part} to {where} before saving.")
+                    return False
+        failure = self.store.save_config(self.draft)
+        if failure:
+            self.log.write("error", "config.save_failed", "A save didn't work", reason=_kind(failure))
+            self.panel.say(self._why(failure))
+            return False
+        self.log.write("info", "config.saved", "Config saved")
+        self.saved, self.has_file = self.draft, True
+        self.panel.set_dirty(False)
+        self.panel.say("Saved." if self.link.is_connected else "Saved. The Daemon will use it when it starts.")
+        self.reload_daemon()
+        return True
+
+    def reload_daemon(self) -> None:
+        """Have the Daemon read the files again, and show the reason if it turns them down."""
+
+        def answer(doc: Node) -> None:
+            accepted, deferred = doc.get("accepted"), doc.get("deferred")
+            if not (accepted and accepted.truth):
+                self.panel.say(f"The Daemon turned this down: {text_of(doc, 'reason')}")
+            elif deferred and deferred.truth:
+                self.panel.say("Saved. It applies once Lampboard is no longer halted.")
+
+        self.link.send("reload_config", answer)
+
+    # Testing
+
+    def test(self) -> None:
+        """Run the Action as it stands in the panel. A shortcut waits 2 seconds first."""
+        action = self.panel.action
+        if part := missing_part(action):
+            self.panel.say(f"Add {part} to test this.")
+            return
+        if action is None:
+            return
+        layer = Layer(DEFAULT, (Mapping_("pad-1-1", action),))
+        checked = model.parse_config(
+            model.config_bytes(Config(self.tools.shared.layout.id, (layer,))), "", self.tools.shared.book
+        )
+        if isinstance(checked, Rejected):
+            self.panel.say("This can't be tested: " + checked.reasons[0].rsplit(": ", 1)[-1] + ".")
+            return
+        self._testing = action
+        if action.type == "send_shortcut":
+            self._left = TEST_DELAY
+            self._say_countdown()
+            self._countdown.start()
+            return
+        self._send_test()
+
+    def _count_down(self) -> None:
+        self._left -= 1
+        if self._left > 0:
+            self._say_countdown()
+            return
+        self._countdown.stop()
+        self._send_test()
+
+    def _say_countdown(self) -> None:
+        unit = "second" if self._left == 1 else "seconds"
+        self.panel.say(f"Sending in {self._left} {unit}. Switch to the app you want.")
+
+    def _send_test(self) -> None:
+        action = self._testing
+
+        def answer(doc: Node) -> None:
+            ok, kind = doc.get("ok"), text_of(doc, "error_kind")
+            app = app_name(self.link.state.active_layer, self.world) if action.type != "launch_app" else action.app
+            app = "this app" if app == app_name(DEFAULT, self.world) else app
+            details = (
+                ("app", app),
+                ("shortcut", action.name),
+                ("program", "it"),
+                ("service", _SERVICES.get(action.type, "it")),
+            )
+            self.panel.say(
+                "It worked." if ok and ok.truth else self._plain(kind, details).replace(" (code {code})", "") + "."
+            )
+
+        self.panel.say("Testing\u2026")
+        if not self.link.send("test_action", answer, {"action": model.action_json(action)}):
+            self.panel.say("The Daemon isn't connected.")
+
+    # The Daemon
+
+    @property
+    def status(self) -> Status:
+        """What the Status Light shows."""
+        limit = self.login is not None and self.login.limit
+        link = self.link
+        return status(
+            link.connection, link.state, restart_limit=limit, daemon_protocol=link.daemon_protocol, protocol=PROTOCOL
+        )
+
+    def _link_changed(self) -> None:
+        if not self.link.is_connected:
+            self._mapping_on = self._mapping_seen = False
+            self._look_at_login()
+        self._update_mapping_mode()
+        self._state_changed()
+
+    def _state_changed(self) -> None:
+        now, state, connected = self.status, self.link.state, self.link.is_connected
+        self.header.show_status(now)
+        self.pause_button.setText("Resume" if state.paused else "Pause")
+        self.pause_button.setEnabled(connected and not state.halted)
+        self.view.set_state(connected=connected and state.controller, dim=state.paused or state.locked)
+        self.panel.set_can_test(connected)
+        if self.no_permission != self._shown_blocked:
+            self._shown_blocked = self.no_permission
+            self._show_view()
+        self.mode.setVisible(connected and state.mapping_mode)
+        halted = next((c for c in state.causes if c.code.startswith("halted")), None)
+        if halted:
+            folder = self.settings.log.folder or str(self.tools.places.logs)
+            self.notices.show_notice(
+                "halted",
+                f"{now.text}\n{folder}",
+                (("Retry", lambda: self.link.send("retry_halt")), ("Open Folder", lambda: _open_folder(folder))),
+            )
+        else:
+            self.notices.clear_notice("halted")
+        if state.mapping_mode:
+            self._mapping_seen = True
+        elif self._mapping_seen:  # the Daemon turned it off, which it does when the screen locks
+            self._mapping_on = self._mapping_seen = False
+        if not self._mapping_on:
+            self._update_mapping_mode()
+        if self.setup:
+            self.setup.refresh()
+
+    def _look_at_login(self) -> None:
+        """Find out how the Daemon is started, which means running programs, so not on this thread."""
+        tools, saved = self.tools, self.settings.start_at_login
+
+        def work() -> object:
+            method = login.choose(tools.system, tools.runner)
+            daemon = login.find_daemon(tools.system)
+            on = login.is_on(method, daemon, tools.runner, saved)
+            return LoginFacts(
+                method, daemon, on, login.limit_reached(method, tools.places.config, tools.runner, time.time())
+            )
+
+        def done(facts: object) -> None:
+            if isinstance(facts, LoginFacts):
+                self.login = facts
+                self._state_changed()
+
+        self._in_background(work, done)
+
+    def _in_background(self, work: Callable[[], object], then: Callable[[object], None]) -> None:
+        """Do slow work on another thread, then call then with the result on this one."""
+        QThreadPool.globalInstance().start(_Job(work, lambda value: self._finished.emit(then, value)))
+
+    def _deliver(self, then: Callable[[object], None], value: object) -> None:
+        then(value)
+
+    def start_daemon(self) -> None:
+        """Start the Daemon, the way it's normally started here."""
+        facts = self.login
+        if facts is None:
+            return
+
+        def done(outcome: object) -> None:
+            if isinstance(outcome, login.Outcome) and not outcome.ok:
+                self.notices.show_notice(
+                    "start", outcome.text, (("Close", lambda: self.notices.clear_notice("start")),)
+                )
+            else:
+                self.notices.clear_notice("start")
+            self._look_at_login()
+            self.link.connect_now()
+
+        config, runner = self.tools.places.config, self.tools.runner
+        self._in_background(lambda: login.start_now(facts.method, facts.daemon, config, runner), done)
+
+    def toggle_pause(self) -> None:
+        """Pause or resume Actions."""
+        self.link.send("resume" if self.link.state.paused else "pause")
+
+    def _wants_mapping(self) -> bool:
+        active = QApplication.activeWindow()
+        return self.isVisible() and active is self and self.link.is_connected
+
+    def _update_mapping_mode(self) -> None:
+        """Turn Mapping Mode on while this window has focus, and off otherwise."""
+        wanted = self._wants_mapping()
+        if wanted and not self._mapping_on and not self.link.state.locked:
+            self._mapping_on = self.link.send("enter_mapping_mode")
+            self._send_layer()
+        elif not wanted and self._mapping_on:
+            self._mapping_on = False
+            self.link.send("leave_mapping_mode")
+
+    def _send_layer(self) -> None:
+        if self._mapping_on:
+            layer = sendable(self.draft.layer(self.layer), self.tools.shared)
+            self.link.send("set_mapping_layer", None, {"layer": layer.id, "mappings": model.mappings_json(layer)})
+
+    def eventFilter(self, watched: QObject, event: QEvent) -> bool:
+        """Notice when a window gains or loses focus."""
+        if event.type() in (
+            QEvent.Type.WindowActivate,
+            QEvent.Type.WindowDeactivate,
+            QEvent.Type.ApplicationStateChange,
+        ):
+            QTimer.singleShot(0, self._update_mapping_mode)
+        return super().eventFilter(watched, event)
+
+    def _control_used(self, control: str, kind: str, value: int) -> None:
+        recorder = self.panel.recorder
+        if recorder and recorder.recording:
+            recorder.stop()
+        if control in self.tools.shared.layout.by_id:
+            self.pick(control)
+
+    def _show_requested(self, target: str, control: str, layer: str) -> None:
+        self.come_forward()
+        if target == "held_key_notice":
+            self.ask_first(self._open_notice)
+        elif control in self.tools.shared.layout.by_id:
+            self.ask_first(lambda: self._jump(control, layer))
+
+    def _jump(self, control: str, layer: str) -> None:
+        self.layer = layer if any(each.id == layer for each in self.draft.layers) else DEFAULT
+        self._select(control)
+        self.refresh()
+
+    def _open_notice(self) -> None:
+        self.settings_button.setChecked(True)
+        self._show_settings()
+        self.settings_panel.focus_notice()
+
+    def come_forward(self) -> None:
+        """Bring the window to the front."""
+        self.setWindowState(self.windowState() & ~Qt.WindowState.WindowMinimized)
+        self.show()
+        self.raise_()
+        self.activateWindow()
+
+    # Settings
+
+    def toggle_settings(self) -> None:
+        """Open the Settings Panel, or go back to the Mapping panel."""
+        opening = self.settings_button.isChecked()
+        self.settings_button.setChecked(not opening)  # until any unsaved changes are settled
+
+        def go() -> None:
+            self.settings_button.setChecked(opening)
+            if opening:
+                self._show_settings()
+            else:
+                self.side.setCurrentWidget(self.panel)
+                self._show_panel()
+
+        self.ask_first(go)
+
+    def _show_settings(self) -> None:
+        shared, places, facts = self.tools.shared, self.tools.places, self.login
+        broken = self.notices.text_of("settings")
+        self.settings_panel.show_settings(
+            self.settings,
+            Facts(
+                socket=places.socket,
+                config=places.config,
+                logs=places.logs,
+                starts_at_login=facts.on if facts else self.settings.start_at_login,
+                login_note=_login_note(facts),
+                login_fixed=facts is not None and facts.method is login.Method.GUIX,
+                lock_detection=self.link.state.lock_detection
+                if self.tools.system == "linux" and self.link.is_connected
+                else None,
+                theme=str(self.tools.options.value("theme", "system")),
+                apps=[(a.id, a.name) for a in self.scan.apps] if self.scan else [],
+                shortcuts=tuple(shared.shortcuts),
+                built_in=shared.translations,
+                keysyms=shared.keysyms,
+                read_only="The Settings file is broken, so nothing here can be changed. See the message at the top."
+                if broken
+                else "",
+            ),
+        )
+        self.side.setCurrentWidget(self.settings_panel)
+
+    def save_settings(self) -> bool:
+        """Check the settings, back up the old file, write the new one, and have the Daemon reload it."""
+        panel = self.settings_panel
+        if problem := panel.problem():
+            panel.say(problem)
+            return False
+        wanted, extra = panel.draft, ""
+        facts = self.login
+        if facts and wanted.start_at_login != facts.on:
+            units = login.unit_folder(self.tools.env, self.tools.home)
+            outcome = login.turn(wanted.start_at_login, facts.method, facts.daemon, units, self.tools.runner)
+            extra = "\n".join(filter(None, (outcome.text, outcome.line)))
+            if not outcome.ok:
+                wanted = replace(wanted, start_at_login=facts.on)
+            else:
+                self.login = replace(facts, on=wanted.start_at_login)
+        failure = self.store.save_settings(wanted)
+        if failure:
+            self.log.write("error", "settings.save_failed", "A save didn't work", reason=_kind(failure))
+            panel.say(self._why(failure))
+            return False
+        self.settings = wanted
+        self.log.apply(wanted.log)
+        self.log.write("info", "settings.saved", "Settings saved")
+        self._show_settings()
+        panel.say("\n".join(filter(None, ("Saved.", extra))))
+        self.reload_daemon()
+        self._show_view()
+        return True
+
+    # Scanning
+
+    def run_scan(self, then: Callable[[], object] | None = None) -> None:
+        """Look for apps and i3 shortcuts. It only ever runs because someone asked."""
+        if self._scanning:
+            return
+        self._scanning = True
+        self.scan_button.setText("Scanning\u2026")
+        self.scan_button.setEnabled(False)
+        tools = self.tools
+
+        def done(found: object) -> None:
+            self._scanning = False
+            self.scan_button.setText("Scan System")
+            self.scan_button.setEnabled(True)
+            if not isinstance(found, ScanResult):
+                return
+            text = summary(self.scan, found)
+            self.scan = found
+            self.keyboard = tools.keyboard()
+            failure = self.store.save_scan(found)
+            if failure:
+                text += f" The result couldn't be saved: {self._plain(failure.kind)}."
+            self.log.write("info", "scan.finished", "A Scan finished")
+            self.notices.show_notice("scan", text, (("Close", lambda: self.notices.clear_notice("scan")),))
+            self.reload_daemon()
+            self.refresh()
+            if then:
+                then()
+
+        self._in_background(lambda: scan_system(tools), done)
+
+    # Profiles
+
+    def export_profile(self) -> None:
+        """Save the saved setup as a Profile."""
+        if self.read_only:
+            self.settings_panel.say("The Config is broken. Fix it first, with Start fresh or Restore last backup.")
+            return
+        if not self.has_file:
+            self.settings_panel.say("Nothing to export.")
+            return
+        name = stamped_name(
+            self.tools.now(), f"{self.tools.shared.layout.id}.lampboard.json", lambda n: (self.tools.home / n).exists()
+        )
+        path = QFileDialog.getSaveFileName(
+            self, "Export Profile", str(self.tools.home / name), "Lampboard Profile (*.lampboard.json)"
+        )[0]
+        if path:
+            self.settings_panel.say(self.write_profile(Path(path)))
+
+    def write_profile(self, path: Path) -> str:
+        """Write a Profile and return what to tell the person."""
+        data = model.profile_bytes(profiles.export(self.saved, self.settings, self.tools.system))
+        failure = write_atomic(path, data)
+        if failure:
+            return f"The Profile couldn't be saved: {self._plain(failure.kind)}."
+        self.log.write("info", "profile.exported", "A Profile was exported")
+        return f"Saved {path.name}."
+
+    def import_profile(self) -> None:
+        """Ask for a Profile, check it, and put it in place of this setup."""
+        path = QFileDialog.getOpenFileName(self, "Import Profile", str(self.tools.home), "Lampboard Profile (*.json)")[
+            0
+        ]
+        if path:
+            self.read_profile(Path(path))
+
+    def read_profile(self, path: Path, then: Callable[[], object] | None = None) -> None:
+        """Import a Profile from a file, after showing what's in it."""
+        if self.read_only:
+            self.settings_panel.say("The Config is broken. Fix it first, with Start fresh or Restore last backup.")
+            return
+        try:
+            profile = model.parse_profile(path.read_bytes(), path.name, self.tools.shared.book)
+        except OSError:
+            self.settings_panel.say("That file can't be read.")
+            return
+        if isinstance(profile, Rejected):
+            Confirm("This Profile can't be imported.", list(profile.reasons), "", self).exec()
+            return
+        layout = self.tools.shared.layout
+        plugged = self.link.is_connected and self.link.state.controller
+        if wrong := profiles.wrong_controller(profile, layout.id, plugged, {layout.id: layout.name}):
+            if Confirm(
+                "Made for another controller", [wrong], "Load this controller's config" if plugged else "", self
+            ).exec():
+                self.load()
+                self._select(self.selected)
+            return
+        lines = list(profiles.safety_list(profile.config)) or ["No commands, files or links."]
+        if profile.os != self.tools.system:
+            lines.insert(
+                0, "This Profile comes from another system, so its apps will be marked Missing until you pick new ones."
+            )
+        if Confirm("Replace your setup with this Profile?", lines, "Import", self).exec():
+            self._finish_import(profile, then)
+
+    def _finish_import(self, profile: Profile, then: Callable[[], object] | None) -> None:
+        failure = self.store.save_import(profile, profiles.imported_settings(self.settings, profile))
+        if failure:
+            self.settings_panel.say(f"Nothing was imported: {self._why(failure)}")
+            return
+        self.log.write("info", "profile.imported", "A Profile was imported")
+        self.load()
+        self.settings_button.setChecked(False)
+        self.side.setCurrentWidget(self.panel)
+        self.reload_daemon()
+
+        def scanned() -> None:
+            gone = profiles.not_found(self.draft, self.world)
+            if gone:
+                self.notices.show_notice(
+                    "import",
+                    "Not found here, and marked Missing: " + ", ".join(gone),
+                    (("Close", lambda: self.notices.clear_notice("import")),),
+                )
+            if then:
+                then()
+
+        self.run_scan(scanned)
+
+    # Logs
+
+    def open_logs(self) -> None:
+        """Open the Logs Panel."""
+        folder = Path(self.settings.log.folder) if self.settings.log.folder else self.tools.places.logs
+        self.logs = LogsPanel(folder, self.save_diagnostics, self)
+        self.logs.show()
+
+    def save_diagnostics(self, with_setup: bool) -> str:
+        """Ask the Daemon for its state, then save the Diagnostics zip. Return what to tell the person."""
+        name = stamped_name(self.tools.now(), "lampboard-diagnostics.zip", lambda n: (self.tools.home / n).exists())
+        path = QFileDialog.getSaveFileName(self, "Save Diagnostics", str(self.tools.home / name), "Zip (*.zip)")[0]
+        return self.write_diagnostics(Path(path), with_setup) if path else ""
+
+    def write_diagnostics(self, path: Path, with_setup: bool) -> str:
+        """Save the Diagnostics zip."""
+        self.link.send("get_state")
+        folder = Path(self.settings.log.folder) if self.settings.log.folder else self.tools.places.logs
+        setup = (self.store.config_path, self.store.settings_path) if with_setup else ()
+        files = diagnostics.contents(self.tools.system, self.status, self.link.is_connected, folder, setup)
+        failure = write_atomic(path, diagnostics.make_zip(files))
+        return f"That didn't work: {self._plain(failure.kind)}." if failure else f"Saved {path.name}."
+
+    # First-Launch Setup
+
+    def open_setup(self) -> None:
+        """Open First-Launch Setup."""
+        system = self.tools.system
+        keys = steps_for(system, "/Applications/" in str(login.find_daemon(system) or "/Applications/"))
+        self.setup = SetupScreen([self._step(key) for key in keys], self._setup_done, self)
+        self.setup.ended.connect(self._setup_ended)
+        self.setup.open()
+
+    def _setup_done(self) -> frozenset[str]:
+        done = done_by_daemon(self.link.state, self.link.is_connected)
+        if self.login and self.login.on and self.login.method is not login.Method.I3:
+            done |= {"login"}
+        return done | {"scan"} if self.scan else done
+
+    def _setup_ended(self) -> None:
+        self.tools.options.setValue("setupDone", True)
+        self.setup = None
+
+    def _step(self, key: str) -> Step:
+        i3_only = self.login is not None and self.login.method is login.Method.I3
+        send = self.link.send
+        clicks: Mapping[str, tuple[Callable[[], object], ...]] = {
+            "move": (self._move_app,),
+            "login": (self._setup_login, self.start_daemon),
+            "accessibility": (self._setup_accessibility,),
+            "notifications": (lambda: send("request_notifications"),),
+            "scan": (lambda: self.run_scan(self.make_starters), self._setup_import),
+        }
+        return make_step(key, clicks.get(key, ()), tick="I've added it" if key == "login" and i3_only else "")
+
+    def _setup_accessibility(self) -> None:
+        self.link.send("request_accessibility")
+        _open_url(_ACCESSIBILITY)
+
+    def _setup_login(self) -> None:
+        facts = self.login
+        if facts is None or self.setup is None:
+            return
+        units = login.unit_folder(self.tools.env, self.tools.home)
+        outcome = login.turn(True, facts.method, facts.daemon, units, self.tools.runner)
+        self.setup.message.setText("\n".join(filter(None, (outcome.text, outcome.line))))
+        if outcome.ok:
+            self.login = replace(facts, on=True)
+            self.settings = replace(self.settings, start_at_login=True)
+            self.store.save_settings(self.settings)
+        self.setup.refresh()
+
+    def _setup_import(self) -> None:
+        path = QFileDialog.getOpenFileName(self, "Import Profile", str(self.tools.home), "Lampboard Profile (*.json)")[
+            0
+        ]
+        if path:
+            self.read_profile(Path(path), self._refresh_setup)
+
+    def _refresh_setup(self) -> None:
+        if self.setup:
+            self.setup.refresh()
+
+    def _move_app(self) -> None:
+        daemon = login.find_daemon("mac")
+        app = next((p for p in daemon.parents if p.suffix == ".app"), None) if daemon else None
+        if app and self.tools.runner(("/usr/bin/ditto", str(app), "/Applications/Lampboard.app"))[0] == 0:
+            self.tools.runner(("/usr/bin/open", "-n", "/Applications/Lampboard.app"))
+            QApplication.quit()
+        elif self.setup:
+            self.setup.message.setText(
+                "That didn't work. Drag Lampboard to Applications in the Finder, then open it from there."
+            )
+
+    def make_starters(self) -> None:
+        """Save the Starter Mappings, but only if there's no Config yet."""
+        if self.has_file or self.scan is None:
+            if self.setup:
+                self.setup.refresh()
+            return
+        shared = self.tools.shared
+        apps = {a.id for a in self.scan.apps}
+        config = starter.starter_config(shared.layout, self.tools.system, shared.shortcuts, shared.starters, apps)
+        if self.store.save_config(config) is None:
+            self.load()
+            self.reload_daemon()
+        if self.setup:
+            self.setup.message.setText("Your first Pads are set up. Close this to see them.")
+            self.setup.refresh()
+
+    # The window itself
+
+    def showEvent(self, event: QShowEvent) -> None:
+        """Connect to the Daemon once the window is up."""
+        super().showEvent(event)
+        self.view.setFocus()
+        QTimer.singleShot(0, self.link.connect_now)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        """Close, after asking about unsaved changes."""
+        if self.dirty or self.settings_panel.dirty:
+            event.ignore()
+            self.ask_first(self.close)
+            return
+        self.tools.options.setValue("geometry", self.saveGeometry())
+        self.log.write("info", "editor.stop", "The Editor stopped")
+        self.link.close()
+        super().closeEvent(event)
+
+
+_SERVICES = {
+    "media_control": "the music player",
+    "shut_down": "shutdown control",
+    "reboot": "shutdown control",
+    "lock_screen": "the screen lock",
+}
+_ACCESSIBILITY = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+
+
+def _kind(failure: Problem) -> str:
+    return failure.kind if isinstance(failure, Failure) else "invalid"
+
+
+def _login_note(facts: LoginFacts | None) -> str:
+    if facts is None:
+        return ""
+    if facts.method is login.Method.GUIX:
+        return "Your Guix Home configuration starts Lampboard. To change that, edit it and run guix home reconfigure."
+    if facts.method is login.Method.I3 and facts.daemon:
+        return f"This needs a line in your i3 config:\n{login.exec_line(facts.daemon)}"
+    return ""
+
+
+def _open_folder(folder: str) -> None:
+    _open_url(QUrl.fromLocalFile(folder).toString())
+
+
+def _open_url(url: str) -> None:
+    QDesktopServices.openUrl(QUrl(url))

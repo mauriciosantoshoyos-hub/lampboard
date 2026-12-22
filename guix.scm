@@ -1,0 +1,94 @@
+;;; Lampboard for Guix.
+;;;
+;;;   guix build -f guix.scm            build it
+;;;   guix shell -D -f guix.scm         a shell with everything needed to work on it
+;;;   guix package -f guix.scm          install it
+;;;
+;;; packaging/guix/lampboard-home.scm holds the Guix Home service.
+
+(use-modules (gnu packages)
+             (guix build-system go)
+             (guix gexp)
+             (guix git-download)
+             (guix packages)
+             ((guix licenses) #:prefix license:))
+
+(define %source-dir (dirname (current-filename)))
+
+(define (source-file? file stat)
+  "Say whether FILE belongs in the build. In a git checkout that's what git
+tracks. Without git, build output and caches are left out."
+  (let ((name (basename file)))
+    (not (or (member name '("bin" "build" "dist" "__pycache__" ".git" ".mypy_cache"
+                            ".pytest_cache" ".ruff_cache" ".hypothesis"))
+             (string-suffix? ".pyc" name)))))
+
+(define-public lampboard
+  (package
+    (name "lampboard")
+    (version "0.1.0")
+    (source (local-file %source-dir "lampboard-checkout"
+                        #:recursive? #t
+                        #:select? (or (git-predicate %source-dir) source-file?)))
+    (build-system go-build-system)
+    (arguments
+     (list
+      #:import-path "lampboard"
+      #:install-source? #f
+      #:phases
+      #~(modify-phases %standard-phases
+          (replace 'build
+            (lambda _
+              (invoke "go" "install" "-v" "-ldflags=-s -w" "lampboard/cmd/...")))
+          (replace 'check
+            (lambda* (#:key tests? #:allow-other-keys)
+              (when tests?
+                ;; The rest need an X server, a message bus or a network of
+                ;; processes, which the build container doesn't have.
+                (apply invoke "go" "test"
+                       (map (lambda (name) (string-append "lampboard/internal/" name))
+                            '("config" "core" "desktop" "keys" "link" "logs" "midi"
+                              "paths" "throttle"))))))
+          (add-after 'install 'install-editor
+            (lambda* (#:key inputs #:allow-other-keys)
+              (let* ((share (string-append #$output "/share"))
+                     (data (string-append share "/lampboard"))
+                     (editor (string-append #$output "/bin/lampboard-editor")))
+                (with-directory-excursion "src/lampboard"
+                  (copy-recursively "editor/lampboard_editor"
+                                    (string-append data "/editor/lampboard_editor"))
+                  (copy-recursively "shared/schema" (string-append data "/shared/schema"))
+                  (copy-recursively "shared/data" (string-append data "/shared/data"))
+                  (install-file "packaging/linux/lampboard-editor.desktop"
+                                (string-append share "/applications"))
+                  (install-file "packaging/linux/lampboard.svg"
+                                (string-append share "/icons/hicolor/scalable/apps"))
+                  (install-file "LICENSE" (string-append share "/doc/lampboard")))
+                (call-with-output-file editor
+                  (lambda (port)
+                    (format port "#!~a~%exec ~a -m lampboard_editor \"$@\"~%"
+                            (search-input-file inputs "/bin/sh")
+                            (search-input-file inputs "/bin/python3"))))
+                (chmod editor #o755)
+                (wrap-program editor
+                  `("LAMPBOARD_SHARED" = (,(string-append data "/shared")))
+                  `("LAMPBOARD_DAEMON" = (,(string-append #$output "/bin/lampboard-daemon")))
+                  `("GUIX_PYTHONPATH" ":" prefix
+                    (,(string-append data "/editor") ,(getenv "GUIX_PYTHONPATH")))
+                  `("QT_PLUGIN_PATH" ":" prefix
+                    (,(string-append #$(this-package-input "qtbase") "/lib/qt6/plugins"))))))))))
+    (native-inputs (list (specification->package "pkg-config")))
+    (inputs
+     (map specification->package
+          '("alsa-lib" "bash-minimal" "go-github-com-godbus-dbus-v5" "go-github-com-jezek-xgb"
+            "python" "python-pyside-6" "python-xlib" "qtbase")))
+    (home-page #f)                     ;fill this in once the source has a public home
+    (synopsis "Launcher and shortcut deck for the Akai APC mini mk2")
+    (description
+     "Lampboard turns the Akai APC mini mk2 MIDI controller into a launcher and
+shortcut deck.  Press a pad to open an application, send a shortcut or control
+music, and move a fader to change the volume or scroll.  A graphical editor sets
+up what each control does, by pressing the real one.")
+    (license license:expat)))
+
+lampboard

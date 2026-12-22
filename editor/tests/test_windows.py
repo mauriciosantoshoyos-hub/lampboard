@@ -1,0 +1,439 @@
+"""The Editor's windows, against a pretend Daemon."""
+
+from __future__ import annotations
+
+import json
+import zipfile
+from collections.abc import Callable
+from pathlib import Path
+from typing import TypeAlias
+
+import pytest
+from PySide6.QtCore import QPoint, Qt
+from PySide6.QtWidgets import QLineEdit, QPushButton
+from pytestqt.qtbot import QtBot
+
+from lampboard_editor import model
+from lampboard_editor.dialogs import AppPicker, Confirm
+from lampboard_editor.files import Failure
+from lampboard_editor.keyboard import Keyboard
+from lampboard_editor.main_window import MainWindow
+from lampboard_editor.model import DEFAULT, Action, Config, Layer, Mapping_, Settings
+from lampboard_editor.recorder import Recorder
+from lampboard_editor.status import Connection, Light
+from lampboard_editor.tools import Tools
+
+from .conftest import FakeDaemon
+
+Open: TypeAlias = Callable[..., MainWindow]
+
+
+def pick_type(window: MainWindow, kind: str, qtbot: QtBot) -> None:
+    box = window.panel.type_box
+    box.setCurrentIndex(box.findData(kind))
+    box.activated.emit(box.currentIndex())
+    qtbot.waitUntil(lambda: window.panel.type_box is not box)
+
+
+def type_in(window: MainWindow, name: str, text: str, qtbot: QtBot) -> None:
+    field = next(f for f in window.panel.findChildren(QLineEdit) if f.accessibleName() == name)
+    field.clear()
+    qtbot.keyClicks(field, text)
+
+
+def test_map_save_and_reload(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    window = open_window()
+    spot = window.view.rect_of(tools.shared.layout.by_id["pad-3-4"]).center().toPoint()
+    qtbot.mouseClick(window.view, Qt.MouseButton.LeftButton, pos=spot)
+    assert window.selected == "pad-3-4"
+    pick_type(window, "run_command", qtbot)
+    window.save()
+    assert window.panel.message.text() == "Add a command to Pad, row 3, column 4 before saving."
+    type_in(window, "Command", "make tea", qtbot)
+    assert daemon.count("reload_config") == 0 and not (tools.places.config / "apc-mini-mk2.json").exists()
+    qtbot.mouseClick(window.panel.save_button, Qt.MouseButton.LeftButton)
+    saved = window.store.load_config()
+    assert isinstance(saved, Config)
+    assert saved.layer(DEFAULT).find("pad-3-4") == Mapping_(
+        "pad-3-4", Action("run_command", command="make tea"), "white"
+    )
+    assert saved.layer(DEFAULT).find("pad-8-1") is not None, "a New Config has the System Row's preset"
+    qtbot.waitUntil(lambda: daemon.count("reload_config") == 1)
+    assert not window.panel.save_button.isEnabled()
+
+
+def test_a_rejected_reload_shows_why(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    daemon.answers["reload_config"] = {"accepted": False, "reason": "apc-mini-mk2.json: /layers: no"}
+    window.save()
+    qtbot.waitUntil(lambda: "apc-mini-mk2.json: /layers: no" in window.panel.message.text())
+
+
+def test_unsaved_changes_are_asked_about(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.save()
+    pick_type(window, "lock_screen", qtbot)
+    for leave in (
+        lambda: window.pick("pad-5-5"),
+        lambda: daemon.send({"type": "control_event", "control_id": "pad-5-5", "kind": "press", "value": 127}),
+        window.close,
+        window.scan_button.click,
+        window.settings_button.click,
+    ):
+        leave()
+        qtbot.waitUntil(lambda: "unsaved changes to Pad, row 1, column 1" in window.notices.text_of("ask"))
+        window.notices.press("ask", "Cancel")
+        assert window.selected == "pad-1-1" and window.dirty and window.isVisible()
+        assert not window.settings_button.isChecked()
+    window.pick("pad-5-5")
+    window.notices.press("ask", "Discard")
+    assert window.selected == "pad-5-5" and not window.dirty
+    pick_type(window, "reboot", qtbot)
+    window.close()
+    window.notices.press("ask", "Save")
+    assert not window.isVisible()
+    saved = window.store.load_config()
+    assert isinstance(saved, Config) and saved.layer(DEFAULT).find("pad-5-5")
+
+
+def test_mapping_mode_follows_the_window(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    assert daemon.count("enter_mapping_mode") == 1
+    qtbot.waitUntil(lambda: daemon.count("set_mapping_layer") > 0)
+    daemon.send({"type": "control_event", "control_id": "fader-2", "kind": "move", "value": 3})
+    qtbot.waitUntil(lambda: window.selected == "fader-2")
+    pick_type(window, "scroll", qtbot)
+    qtbot.waitUntil(
+        lambda: {"control": "fader-2", "action": {"type": "scroll"}} in daemon.asked[-1].get("mappings", [])
+    )
+    daemon.change(locked=True, mapping_mode=False)
+    qtbot.wait(50)
+    assert daemon.count("enter_mapping_mode") == 1
+    daemon.change(locked=False)
+    qtbot.waitUntil(lambda: daemon.count("enter_mapping_mode") == 2)
+    window.open_logs()
+    qtbot.waitUntil(lambda: daemon.count("leave_mapping_mode") == 1)
+    assert window.logs is not None
+    window.logs.close()
+    window.activateWindow()
+    qtbot.waitUntil(lambda: daemon.count("enter_mapping_mode") == 3)
+
+
+def test_unfinished_edits_are_kept_from_the_daemon(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    pick_type(window, "open_url", qtbot)
+    qtbot.wait(20)
+    assert all(m["control"] != "pad-1-1" for m in daemon.asked[-1]["mappings"])
+    type_in(window, "Link", "https://e.org", qtbot)
+    qtbot.waitUntil(lambda: any(m["control"] == "pad-1-1" for m in daemon.asked[-1]["mappings"]))
+
+
+def test_fixed_controls_open_no_panel(daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    for control, title in {
+        "side-1": "Clip Stop: switches layers", "shift": "Edit key", "fader-button-3": "Scroll light", "fader-master": "Scroll switch",
+    }.items():  # fmt: skip
+        window.pick(control)
+        assert title in [w.text() for w in window.panel.findChildren(type(window.hint))]
+
+
+def test_layers(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, monkeypatch: pytest.MonkeyPatch) -> None:
+    window = open_window()
+    window.save()
+
+    def choose(self: AppPicker) -> int:
+        self.chosen = "emacs.desktop"
+        return 1
+
+    monkeypatch.setattr(AppPicker, "exec", choose)
+    window.add_layer()
+    assert window.layer == "emacs.desktop" and window.dirty
+    window._select("pad-8-1")
+    assert any("Default Layer only" in w.text() for w in window.panel.findChildren(type(window.hint)))
+    window._select("pad-1-1")
+    pick_type(window, "lock_screen", qtbot)
+    assert window.draft.layer("emacs.desktop").find("pad-1-1") == Mapping_("pad-1-1", Action("lock_screen"))
+    monkeypatch.setattr(Confirm, "exec", lambda self: 1)
+    window.delete_layer()
+    assert [layer.id for layer in window.draft.layers] == [DEFAULT]
+
+
+def test_the_app_picker(qtbot: QtBot) -> None:
+    picker = AppPicker([("a.desktop", "Ann"), ("b.desktop", "Bob")], {"lampboard-editor.desktop"}, scanned=True)
+    qtbot.addWidget(picker)
+    add = next(b for b in picker.findChildren(QPushButton) if b.text() == "Add")
+    qtbot.keyClicks(picker.field, "bo")
+    assert picker.list.item(0).isHidden() and not add.isEnabled()
+    picker.list.item(1).setSelected(True)
+    add.click()
+    assert picker.chosen == "b.desktop"
+    picker.field.setText("lampboard-editor.desktop")
+    assert not add.isEnabled()
+    picker.field.setText("new.desktop")
+    assert add.isEnabled()
+
+
+def test_the_test_button(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    pick_type(window, "launch_app", qtbot)
+    qtbot.mouseClick(window.panel.test_button, Qt.MouseButton.LeftButton)
+    assert window.panel.message.text() == "Add an app to test this." and daemon.count("test_action") == 0
+    window._edited(Mapping_("pad-1-1", Action("launch_app", app="gone.desktop"), "white"))
+    window._show_panel()
+    daemon.answers["test_action"] = {"ok": False, "error_kind": "app_not_found"}
+    window.test()
+    qtbot.waitUntil(lambda: window.panel.message.text() == "Couldn't find the app gone.desktop.")
+    daemon.answers.clear()
+    window._countdown.setInterval(30)
+    window._edited(Mapping_("pad-1-1", Action("send_shortcut", keys="C-c"), "white"))
+    window._show_panel()
+    window.test()
+    assert window.panel.message.text() == "Sending in 2 seconds. Switch to the app you want."
+    qtbot.waitUntil(lambda: window.panel.message.text() == "It worked.")
+    window._select("fader-1")
+    pick_type(window, "volume", qtbot)
+    assert not window.panel.test_button.isEnabled()
+
+
+def test_recording(qtbot: QtBot) -> None:
+    field = Recorder(Keyboard(), mac=False)
+    qtbot.addWidget(field)
+    field.show()
+    field.start()
+    qtbot.keyClick(field, Qt.Key.Key_X, Qt.KeyboardModifier.ControlModifier)
+    qtbot.keyClick(field, Qt.Key.Key_A, Qt.KeyboardModifier.ShiftModifier | Qt.KeyboardModifier.AltModifier)
+    qtbot.keyPress(field, Qt.Key.Key_R)
+    qtbot.keyPress(field, Qt.Key.Key_E)
+    qtbot.keyRelease(field, Qt.Key.Key_R)
+    qtbot.keyRelease(field, Qt.Key.Key_E)
+    qtbot.keyClick(field, Qt.Key.Key_Tab)
+    qtbot.keyClick(field, Qt.Key.Key_Escape)
+    qtbot.keyClick(field, Qt.Key.Key_Control)
+    assert field.text() == "C-x M-S-a r e Tab Escape Control_L"
+    field.stop()
+    qtbot.keyClick(field, Qt.Key.Key_Z)
+    assert field.text().endswith("Control_L")
+
+
+def test_record_button(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    pick_type(window, "send_shortcut", qtbot)
+    recorder = window.panel.recorder
+    assert recorder is not None
+    record = next(b for b in window.panel.findChildren(QPushButton) if b.text() == "Record")
+    record.click()
+    assert record.text() == "Done"
+    qtbot.keyClick(recorder, Qt.Key.Key_G, Qt.KeyboardModifier.ControlModifier)
+    record.click()
+    assert record.text() == "Record" and not recorder.recording
+    assert window.panel.action == Action("send_shortcut", keys="C-g")
+
+
+def test_broken_config(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    folder = tools.places.config
+    folder.mkdir(parents=True)
+    good = model.config_bytes(Config("apc-mini-mk2", (Layer(DEFAULT, (Mapping_("pad-1-1", Action("reboot")),)),)))
+    (folder / "2026-01-01T000000-apc-mini-mk2.v1.json.bak").write_bytes(good)
+    (folder / "apc-mini-mk2.json").write_text("{ nope")
+    window = open_window()
+    assert window.notices.text_of("config").startswith("Config is broken.\napc-mini-mk2.json: invalid JSON at line 1")
+    assert window.read_only and not window.panel.findChildren(QLineEdit)
+    window.notices.press("config", "Restore last backup")
+    assert not window.read_only and not window.notices.text_of("config")
+    assert window.saved.layer(DEFAULT).find("pad-1-1") == Mapping_("pad-1-1", Action("reboot"))
+    qtbot.waitUntil(lambda: daemon.count("reload_config") == 1)
+    (folder / "apc-mini-mk2.json").write_text('{"schema":1}')
+    window.load()
+    window.notices.press("config", "Start fresh")
+    assert window.saved.layer(DEFAULT).find("pad-8-1") is not None
+    (folder / "settings.json").write_text('{"schema":1,"log":5}')
+    window.load()
+    assert window.notices.text_of("settings").startswith("The Settings file is broken.") and not window.read_only
+    window.notices.press("settings", "Start fresh")
+    assert window.store.load_settings() == Settings()
+
+
+def test_scan_and_starter_mappings(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    window = open_window()
+    assert not (tools.places.config / "scan.json").exists(), "a Scan never starts by itself"
+    window.open_setup()
+    assert window.setup is not None
+    window.setup.show_step(2)
+    scan = next(b for b in window.setup.findChildren(QPushButton) if b.text() == "Scan System")
+    scan.click()
+    qtbot.waitUntil(lambda: window.setup is not None and window.setup.is_done("scan") and window.has_file)
+    assert window.notices.text_of("scan").startswith("Found 3 apps and ")
+    base = window.saved.layer(DEFAULT)
+    assert [m.action.app for m in base.mappings if m.action.type == "launch_app"] == [
+        "firefox.desktop",
+        "kitty.desktop",
+        "emacs.desktop",
+    ]
+    assert base.find("fader-1") == Mapping_("fader-1", Action("volume"))
+    qtbot.waitUntil(lambda: daemon.count("reload_config") >= 2)
+    window.setup.close()
+    assert tools.options.value("setupDone", False, bool)
+    (Path(tools.env["XDG_DATA_HOME"]) / "applications/kitty.desktop").unlink()
+    window.run_scan()
+    qtbot.waitUntil(lambda: "Removed: kitty." in window.notices.text_of("scan"))
+    window.pick("pad-1-2")
+    assert any(w.text().startswith("Missing: this app") for w in window.panel.findChildren(type(window.hint)))
+
+
+def test_settings(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    window = open_window()
+    window.save()
+    window.settings_button.click()
+    panel = window.settings_panel
+    panel.notice_box.click()
+    copy = next(f for f in panel.keys_grid.findChildren(QLineEdit) if f.accessibleName() == "Copy in this app")
+    assert copy.text() == "M-w"
+    copy.clear()
+    qtbot.keyClicks(copy, "C-nokey")
+    assert not tools.places.config.joinpath("settings.json").exists()
+    assert not window.save_settings() and "isn't a key Lampboard knows" in panel.message.text()
+    copy.clear()
+    qtbot.keyClicks(copy, "C-/")
+    panel._log(max_file_mb=20)
+    assert not window.save_settings() and "12 MB at most" in panel.message.text()
+    panel._log(max_file_mb=5, level="debug")
+    before = tools.places.config.joinpath("apc-mini-mk2.json").read_bytes()
+    assert window.save_settings()
+    saved = window.store.load_settings()
+    assert isinstance(saved, Settings) and not saved.held_key_notice and saved.log.level == "debug"
+    assert saved.translations == {"emacs.desktop": {"Copy": model.Override("C-slash")}}
+    assert tools.places.config.joinpath("apc-mini-mk2.json").read_bytes() == before
+    qtbot.waitUntil(lambda: daemon.count("reload_config") == 2)
+    panel.notice_box.click()
+    window.settings_button.click()
+    assert "unsaved changes to settings" in window.notices.text_of("ask")
+    window.notices.press("ask", "Discard")
+    assert not window.settings_button.isChecked()
+
+
+def test_the_held_key_reminder_opens_its_switch(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    daemon.send({"type": "show", "target": "held_key_notice"})
+    qtbot.waitUntil(lambda: window.settings_button.isChecked())
+    assert window.settings_panel.notice_box.isChecked(), "it only opens the switch, and changes nothing"
+
+
+def test_shift_to_edit(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.draft = window.saved = model.with_layer(window.saved, "emacs.desktop")
+    daemon.send({"type": "show", "target": "control", "control_id": "pad-6-6", "layer": "emacs.desktop"})
+    qtbot.waitUntil(lambda: window.selected == "pad-6-6" and window.layer == "emacs.desktop")
+
+
+def test_profiles(
+    qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = open_window()
+    window.save()
+    file = tools.home / "a.lampboard.json"
+    assert window.write_profile(file) == "Saved a.lampboard.json."
+    raw = json.loads(file.read_text())
+    raw["layers"][0]["mappings"] = [{"control": "pad-1-1", "action": {"type": "launch_app", "app": "gone.desktop"}}]
+    file.write_text(json.dumps(raw))
+    asked: list[str] = []
+    answer = 0
+
+    def answered(self: Confirm) -> int:
+        asked.append(" ".join(w.text() for w in self.findChildren(type(window.hint))))
+        return answer
+
+    monkeypatch.setattr(Confirm, "exec", answered)
+    window.read_profile(file)
+    assert "No commands, files or links." in asked[0] and window.saved.layer(DEFAULT).find("pad-8-1")
+    answer = 1
+    window.read_profile(file)
+    qtbot.waitUntil(lambda: "gone.desktop" in window.notices.text_of("import"))
+    assert window.saved.layer(DEFAULT).find("pad-8-1") is None
+    raw["controller"] = "launchpad"
+    file.write_text(json.dumps(raw))
+    answer = 0
+    window.read_profile(file)
+    assert "made for launchpad" in asked[-1] and "Load this controller's config" not in asked[-1]
+
+
+def test_link_troubles(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    window = open_window()
+    link = window.link
+    link._retry.setInterval(50)
+    daemon.stop()
+    qtbot.waitUntil(lambda: window.status.text == "Daemon not started")
+    assert window.start_button.isVisible() and not window.pause_button.isEnabled()
+    assert not window.panel.test_button.isEnabled() and window.status.light is Light.RED
+    silent = FakeDaemon(tools.places.socket)
+    silent.greets = False
+    link._hello.setInterval(50)
+    qtbot.waitUntil(lambda: link.connection is Connection.NOT_ANSWERING)
+    silent.greets = True
+    qtbot.waitUntil(lambda: link.is_connected)
+    silent.wires[-1].write(b"not json\n")
+    qtbot.waitUntil(lambda: not link.is_connected)
+    qtbot.waitUntil(lambda: link.is_connected)
+    silent.protocol = 9
+    silent.wires[-1].abort()
+    qtbot.waitUntil(lambda: link.connection is Connection.MISMATCH)
+    tries = len(silent.wires)
+    qtbot.wait(200)
+    assert len(silent.wires) == tries and window.status.text == "Daemon protocol 9, Editor protocol 1"
+    silent.stop()
+
+
+def test_halted_and_paused(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.pause_button.click()
+    qtbot.waitUntil(lambda: daemon.count("pause") == 1)
+    daemon.change(paused=True, causes=[{"code": "paused"}])
+    qtbot.waitUntil(lambda: window.pause_button.text() == "Resume")
+    daemon.change(halted=True, causes=[{"code": "halted_full"}, {"code": "paused"}])
+    qtbot.waitUntil(lambda: "logs are full" in window.notices.text_of("halted"))
+    assert not window.pause_button.isEnabled() and window.status.light is Light.RED
+    window.notices.press("halted", "Retry")
+    qtbot.waitUntil(lambda: daemon.count("retry_halt") == 1)
+    daemon.change(halted=False, causes=[])
+    qtbot.waitUntil(lambda: not window.notices.text_of("halted"))
+
+
+def test_diagnostics(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    window = open_window()
+    window.save()
+    for with_setup in (False, True):
+        path = tools.home / f"{with_setup}.zip"
+        window.write_diagnostics(path, with_setup)
+        with zipfile.ZipFile(path) as z:
+            names = set(z.namelist())
+        assert names == {"about.json", "daemon.log", "editor.log"} | ({"apc-mini-mk2.json"} if with_setup else set())
+    qtbot.waitUntil(lambda: daemon.count("get_state") == 2)
+
+
+def test_a_failed_save_keeps_the_edits(
+    qtbot: QtBot, daemon: FakeDaemon, open_window: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = open_window()
+    window.save()
+    pick_type(window, "lock_screen", qtbot)
+    monkeypatch.setattr("lampboard_editor.store.back_up", lambda *_: Failure("ENOSPC"))
+    assert not window.save() and window.dirty and window.panel.message.text() == "The disk is full"
+
+
+def test_arrow_keys_move_between_controls(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    for key, control in ((Qt.Key.Key_Right, "pad-1-2"), (Qt.Key.Key_Down, "pad-2-2"), (Qt.Key.Key_Left, "pad-2-1")):
+        qtbot.keyClick(window.view, key)
+        assert window.selected == control
+
+
+def test_every_control_can_be_clicked(daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    window = open_window()
+    for c in tools.shared.layout.controls:
+        assert window.view.control_at(window.view.rect_of(c).center()) == c.id
+    assert window.view.control_at(QPoint(1, 1).toPointF()) == ""
+
+
+def test_themes(daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    window = open_window()
+    window._apply_theme("light")
+    assert tools.options.value("theme") == "light" and not (tools.places.config / "settings.json").exists()
