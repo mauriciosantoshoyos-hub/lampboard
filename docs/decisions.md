@@ -7,6 +7,7 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 - **MIDI on Linux talks to the ALSA sequencer directly, not through RtMidi.** RtMidi doesn't report a controller being plugged in or out, and the spec needs that. It's also one library less to package.
 - **One new Link message, `request_accessibility`.** Setup has to put Lampboard in the Mac's Accessibility list, and only the Daemon can ask for that.
 - **`lampboard-daemon --login-item on|off|status`** is new, for the Mac. Only the main app may register itself to start at login, so the Editor runs this.
+- **Three new log events on Linux,** for when the controller can't be used: `midi.unavailable`, `controller.not_found` and `controller.busy`. The last two list MIDI port names.
 
 ## Where the skills and the spec disagree
 
@@ -39,7 +40,7 @@ Nothing here has touched the real controller or a Mac.
 - Every Pad, Button and Fader, and every color.
 - The dim level: channel 1, which is 25%.
 - \* The message that puts the controller back in grid mode, and the one it sends when its mode changes. They come from other people's write-ups, and one person reports that sending it did nothing. If so, Shift with the 6th or 7th Button on the right leaves the controller in its Drum or Note mode until you press it again.
-- \* The port name, "APC mini mk2 Control".
+- \* The port name, "APC mini mk2 Control". On Linux the kernel puts the card's name in front and cuts it off, which gives "APC mini mk2 APC mini mk2 Contr". The first version missed that.
 
 If a value is wrong, change `tools/make_data.py`, then run `make data` and rebuild.
 

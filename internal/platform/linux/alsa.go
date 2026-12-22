@@ -7,12 +7,15 @@ package linux
 import "C"
 
 import (
+	"fmt"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
 	"time"
 	"unsafe"
 
+	"lampboard/internal/core"
 	"lampboard/internal/midi"
 	"lampboard/internal/platform"
 )
@@ -30,16 +33,21 @@ type port struct {
 	clientName, portName string
 }
 
-// matchPorts returns the ports whose name starts with one of the prefixes. ALSA
-// may give the port the whole name, or only its last part after the client's.
+// names returns what a port may be called. The kernel puts the card's name in
+// front of the port's, so the real one is "APC mini mk2 APC mini mk2 Contr", cut
+// off at 31 letters. Some setups leave the card's name out.
+func (p port) names() []string {
+	return []string{p.portName, strings.TrimPrefix(p.portName, p.clientName+" "), p.clientName + " " + p.portName}
+}
+
+// matchPorts returns the ports with a name that starts with one of the prefixes.
 func matchPorts(ports []port, prefixes []string) []port {
 	var out []port
 	for _, p := range ports {
-		for _, prefix := range prefixes {
-			if strings.HasPrefix(p.portName, prefix) || strings.HasPrefix(p.clientName+" "+p.portName, prefix) {
-				out = append(out, p)
-				break
-			}
+		if slices.ContainsFunc(prefixes, func(prefix string) bool {
+			return slices.ContainsFunc(p.names(), func(name string) bool { return strings.HasPrefix(name, prefix) })
+		}) {
+			out = append(out, p)
 		}
 	}
 	return out
@@ -56,6 +64,8 @@ type alsa struct {
 	mu       sync.Mutex // guards handle and attached, and sending
 	handle   *C.lb_midi
 	attached bool
+
+	noticed string // the last trouble that was logged, so each is logged once; only run's thread uses it
 }
 
 func newAlsa(prefixes []string, events func() platform.Events) *alsa {
@@ -70,6 +80,7 @@ func (a *alsa) run() {
 	for {
 		if handle := C.lb_open(); handle != nil {
 			wait = midiRetryFirst
+			a.noticed = ""
 			a.mu.Lock()
 			a.handle = handle
 			a.mu.Unlock()
@@ -83,6 +94,8 @@ func (a *alsa) run() {
 			if again {
 				continue
 			}
+		} else {
+			a.notice("midi.unavailable", "Linux's MIDI system can't be opened (/dev/snd/seq)", "")
 		}
 		select {
 		case <-a.done:
@@ -137,7 +150,8 @@ func (a *alsa) find() {
 		a.mu.Unlock()
 		return
 	}
-	fits := matchPorts(a.ports(), a.prefixes)
+	ports := a.ports()
+	fits := matchPorts(ports, a.prefixes)
 	for _, p := range fits {
 		if C.lb_attach(a.handle, C.int(p.client), C.int(p.number)) == 0 {
 			a.attached = true
@@ -146,8 +160,31 @@ func (a *alsa) find() {
 	}
 	attached := a.attached
 	a.mu.Unlock()
-	if attached {
+	switch {
+	case attached:
+		a.noticed = ""
 		a.events().Plugged(len(fits))
+	case len(fits) > 0:
+		a.notice("controller.busy", "The controller is there, but it can't be opened", fits[0].portName)
+	default:
+		a.notice("controller.not_found", "No MIDI port looks like the controller", describe(ports))
+	}
+}
+
+// describe lists MIDI ports in one line, for the log.
+func describe(ports []port) string {
+	out := make([]string, len(ports))
+	for i, p := range ports {
+		out[i] = fmt.Sprintf("%s: %s", p.clientName, p.portName)
+	}
+	return strings.Join(out, "; ")
+}
+
+// notice logs trouble with finding the controller, unless it's what was logged last.
+func (a *alsa) notice(event, text, ports string) {
+	if now := event + ports; now != a.noticed {
+		a.noticed = now
+		a.events().Log(core.Log{Level: "warn", Event: event, Text: text, Fields: []core.LogField{{Name: "ports", Value: ports}}})
 	}
 }
 

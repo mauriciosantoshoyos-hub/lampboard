@@ -89,9 +89,11 @@ func TestMatchPorts(t *testing.T) {
 	ports := []port{
 		{20, 0, "Midi Through", "Midi Through Port-0"}, {24, 1, "APC mini mk2", "APC mini mk2 Notes"}, {24, 0, "APC mini mk2", "APC mini mk2 Contr"},
 		{28, 0, "APC mini mk2", "Control"},
+		{32, 0, "APC mini mk2", "APC mini mk2 APC mini mk2 Contr"}, {32, 1, "APC mini mk2", "APC mini mk2 APC mini mk2 Notes"},
+		{36, 0, "APC mini mk2", "APC mini mk2 MIDI 1"}, {36, 1, "APC mini mk2", "APC mini mk2 MIDI 2"},
 	}
-	got := matchPorts(ports, []string{"APC mini mk2 Contr"})
-	if len(got) != 2 || got[0].client != 24 || got[0].number != 0 || got[1].client != 28 {
+	got := matchPorts(ports, []string{"APC mini mk2 Contr", "APC mini mk2 MIDI 1"})
+	if len(got) != 4 || got[0].client != 24 || got[0].number != 0 || got[1].client != 28 || got[2] != ports[4] || got[3] != ports[6] {
 		t.Fatalf("%+v", got)
 	}
 }
