@@ -10,11 +10,64 @@ What it does and why is in the spec, one folder up: `lampboard-spec.md`, with th
 
     guix package -f guix.scm
 
-To start it at login, use the Guix Home service in [packaging/guix/lampboard-home.scm](packaging/guix/lampboard-home.scm). For lock detection, lock the screen with `xss-lock -- lampboard-lock`. For the tray icon on i3bar, run `snixembed`.
-
 **Mac:** build the app on a Mac with `make mac CERTIFICATE="..."`. [packaging/macos/build.sh](packaging/macos/build.sh) explains the certificate. macOS warns the first time it's opened: allow it in System Settings, under Privacy & Security.
 
 **Other Linux:** `make install`. You need Go, the ALSA headers, Python 3.11 with PySide6 and python-xlib.
+
+## Run it
+
+Lampboard is two programs. The **Daemon** (`lampboard-daemon`) runs in the background and does the work. The **Editor** (`lampboard-editor`) is the window where you set up the controller. You can close the Editor and the pads keep working.
+
+**First time:** plug in the controller, then run
+
+    lampboard-editor
+
+It walks you through setup. Press **Start It Now** to start the Daemon, then **Scan System** to set up a few pads.
+
+**Start the Daemon yourself:**
+
+    lampboard-daemon        # stays in this terminal, Ctrl+C stops it
+    lampboard-daemon &      # the same, in the background
+
+**Stop it:** choose Quit in the tray icon's menu, or run `pkill lampboard-daemo`. (The name is cut short on purpose: Linux only matches the first 15 letters.)
+
+**Start it at login**, one of:
+
+- **i3:** add `exec --no-startup-id lampboard-daemon` to your i3 config.
+- **Guix Home:** use the service in [packaging/guix/lampboard-home.scm](packaging/guix/lampboard-home.scm). Then `herd status lampboard`, `herd start lampboard` and `herd stop lampboard` work too.
+
+### Commands
+
+| Command | What it does |
+|---|---|
+| `lampboard-editor` | opens the Editor, or brings it to the front if it's already open |
+| `lampboard-editor --setup-if-needed` | opens it only if setup hasn't been done |
+| `lampboard-editor --version` | prints the version |
+| `lampboard-daemon` | runs the Daemon |
+| `lampboard-daemon --simulate SOCKET` | runs it with a pretend controller, for testing |
+| `lampboard-daemon --version` | prints the version |
+| `lampboard reload` | makes the Daemon read its files again, after you edit them by hand |
+| `lampboard-lock` | locks the screen with i3lock, so Lampboard knows not to type into it |
+
+`lampboard-editor` and `lampboard-daemon` also take `--help`.
+
+### Files
+
+| What | Where |
+|---|---|
+| Your setup | `~/.config/lampboard/apc-mini-mk2.json` |
+| Settings | `~/.config/lampboard/settings.json` |
+| Logs | `~/.local/state/lampboard/daemon.log` and `editor.log` |
+
+### Optional, on Linux
+
+- **Volume:** needs `pactl`, from the `pulseaudio` package.
+- **Tray icon on i3bar:** install `snixembed` and run it from your i3 config.
+- **Screen lock:** put `exec --no-startup-id xss-lock -- lampboard-lock` in your i3 config, in place of any other `xss-lock` line. Lampboard then does nothing while the screen is locked.
+
+### If it doesn't work
+
+The light at the top of the Editor says what's wrong. For more, look at the last lines of `daemon.log`.
 
 ## Work on it
 
