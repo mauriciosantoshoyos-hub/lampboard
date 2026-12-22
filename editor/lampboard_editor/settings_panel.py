@@ -104,7 +104,7 @@ class SettingsPanel(QFrame):
     logs_wanted = Signal()
     export_wanted = Signal()
     import_wanted = Signal()
-    suggested_wanted = Signal()
+    reset_wanted = Signal()
     pdf_wanted = Signal()
 
     def __init__(self) -> None:
@@ -142,6 +142,10 @@ class SettingsPanel(QFrame):
         column.setContentsMargins(18, 16, 18, 16)
         column.setSpacing(14)
         column.addWidget(words("Settings", "title"))
+        column.addWidget(row(button("Reset to Defaults\u2026", self.reset_wanted.emit)))
+        column.addWidget(
+            words("Starts over with ready-made Pads for your apps. It asks first, and keeps a backup.", "quiet")
+        )
         if facts.read_only:
             column.addWidget(words(facts.read_only, "note"))
         editable = QWidget()
@@ -338,8 +342,6 @@ class SettingsPanel(QFrame):
         )
         column.addWidget(row(button("Save Layout as PDF\u2026", self.pdf_wanted.emit)))
         column.addWidget(words("One page per layer, to print and keep next to the controller.", "quiet"))
-        column.addWidget(row(button("Use Suggested Pads\u2026", self.suggested_wanted.emit)))
-        column.addWidget(words("Your apps by kind, with ready-made layers. It replaces your setup.", "quiet"))
         column.addWidget(section("Files"))
         column.addWidget(
             words(

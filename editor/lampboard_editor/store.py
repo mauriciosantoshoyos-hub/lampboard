@@ -166,6 +166,21 @@ class Store:
     def _setup_changes(self, config: Config, before: Config | None, names: Mapping[str, str]) -> Changes | Problem:
         now = self.load_setup()
         setup = now if isinstance(now, Setup) else Setup(Config(config.controller))
+        changes = self._new_files(config, before, names, setup)
+        if isinstance(changes, Rejected):
+            return changes
+        kept = {layer.id for layer in config.layers}
+        gone = {layer.id for layer in (before or setup.config).layers} - kept
+        changes = {
+            **changes,
+            **{self.setup_folder / f.file: None for app in gone if (f := setup.file_for(app)) and f.layer},
+        }
+        return {**changes, self.old_path: None} if self.old_path.exists() else changes
+
+    def _new_files(
+        self, config: Config, before: Config | None, names: Mapping[str, str], setup: Setup
+    ) -> Changes | Rejected:
+        """Return the files to write for a setup, made from the ones that are there."""
         changes: dict[Path, bytes | None] = {}
         taken = list(setup.files)
         for layer in config.layers:
@@ -180,10 +195,7 @@ class Store:
                 return Rejected(made.problems or (f"{name}: couldn't be written",))
             if old is None or old.data != data:
                 changes[self.setup_folder / name] = data
-        kept = {layer.id for layer in config.layers}
-        gone = {layer.id for layer in (before or setup.config).layers} - kept
-        changes |= {self.setup_folder / f.file: None for app in gone if (f := setup.file_for(app)) and f.layer}
-        return {**changes, self.old_path: None} if self.old_path.exists() else changes
+        return changes
 
     def _base(self, old: AppFile | None, app: str, names: Mapping[str, str]) -> AppFile:
         """Return the file to start from: the one that's there, the one that ships with Lampboard, or a new one."""
@@ -220,6 +232,24 @@ class Store:
             return changes
         rest = self._settings_bytes(settings)
         return rest if isinstance(rest, Rejected) else self._commit({**changes, self.settings_path: rest})
+
+    def save_reset(self, config: Config, settings: Settings | None, names: Mapping[str, str]) -> Problem | None:
+        """Start the setup over, as if nothing had been there, or change nothing if that fails.
+
+        Args:
+            config: The new setup. Every app file that it has no use for goes, with a backup.
+            settings: The new settings, or None to leave them alone.
+            names: What to call each app in its file, by App ID.
+        """
+        made = self._new_files(config, None, names, Setup(Config(config.controller)))
+        if isinstance(made, Rejected):
+            return made
+        rest = self._settings_bytes(settings) if settings else None
+        if isinstance(rest, Rejected):
+            return rest
+        old = {path: None for path in (*self.setup_folder.glob("*.json"), self.old_path) if path.exists()}
+        wanted = {**old, **made, **({self.settings_path: rest} if rest else {})}
+        return self._commit({path: data for path, data in wanted.items() if data is None or _read(path) != data})
 
     # Fixing
 

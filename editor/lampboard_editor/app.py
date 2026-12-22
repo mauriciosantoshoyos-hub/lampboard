@@ -16,10 +16,11 @@ from PySide6.QtCore import QSettings
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
-from . import VERSION, WM_CLASS, data, login
+from . import VERSION, WM_CLASS, data, login, reset
 from .keyboard import Keyboard, read_x11
 from .main_window import MainWindow
 from .places import Places, make_safe, places
+from .store import Store
 from .tools import Tools
 
 
@@ -107,8 +108,22 @@ def main() -> int:
     parser.add_argument(
         "--setup-if-needed", action="store_true", help="open only if First-Launch Setup hasn't been done"
     )
+    # These are for lampboard reset, which has the Daemon use the new files afterwards.
+    parser.add_argument("--reset", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--pads-only", action="store_true", help=argparse.SUPPRESS)
+    parser.add_argument("--yes", action="store_true", help=argparse.SUPPRESS)
     args, rest = parser.parse_known_args()
     system = "mac" if sys.platform == "darwin" else "linux"
+    if args.reset:
+        tools = make_tools(places(system, Path.home(), os.getuid(), os.environ), system)
+        said, done = reset.from_terminal(
+            tools,
+            Store(tools.places.config, tools.shared.book, tools.now, tools.shared.apps),
+            pads_only=args.pads_only,
+            yes=args.yes,
+        )
+        print(said)
+        return 0 if done else 1
     # The Daemon knows the Editor's window by this name. Qt takes WM_CLASS from the program's name.
     app = QApplication([WM_CLASS, *rest])
     app.setApplicationName(WM_CLASS)

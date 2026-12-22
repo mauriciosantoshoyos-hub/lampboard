@@ -42,6 +42,11 @@ class LoginFacts:
     limit: bool
 
 
+def has_i3(tools: Tools) -> bool:
+    """Return whether i3 is running."""
+    return tools.runner(("i3-msg", "-t", "get_version"))[0] == 0
+
+
 def scan_system(tools: Tools) -> ScanResult:
     """Find the apps, and on Linux the i3 shortcuts too. It reads a lot of files, so it runs off the GUI thread."""
     built_in = tuple(Shortcut(name, keys) for name, keys in tools.shared.shortcuts.items())

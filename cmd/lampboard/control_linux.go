@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"syscall"
 )
@@ -27,4 +28,13 @@ func launch(daemon string) string {
 		return "The Daemon couldn't be started."
 	}
 	return ""
+}
+
+// editorProgram returns the Editor's program, or "": the one LAMPBOARD_EDITOR
+// names, or the one that was installed with this command.
+func editorProgram() string {
+	if named := os.Getenv("LAMPBOARD_EDITOR"); named != "" {
+		return named
+	}
+	return findProgram("lampboard-editor")
 }

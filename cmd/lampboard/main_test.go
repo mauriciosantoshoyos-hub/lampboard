@@ -18,7 +18,7 @@ func TestTheRealDaemon(t *testing.T) {
 		t.Skipf("the programs can't be built here: %s", out)
 	}
 	run := func(argument string) (string, int) {
-		command := exec.Command(filepath.Join(bin, "lampboard"), argument)
+		command := exec.Command(filepath.Join(bin, "lampboard"), strings.Fields(argument)...)
 		command.Env = []string{"HOME=" + home, "XDG_RUNTIME_DIR=" + home, "PATH=/none"}
 		out, _ := command.CombinedOutput()
 		return strings.TrimSpace(string(out)), command.ProcessState.ExitCode()
@@ -46,6 +46,8 @@ func TestTheRealDaemon(t *testing.T) {
 		{"stop", "Stopped.", 0, "start start stop stop "},
 		{"restart", "Started. Status: ", 0, "start start start stop stop "},
 		{"nonsense", "usage: lampboard", 2, ""},
+		{"reset", "lampboard-editor isn't installed", 1, ""},
+		{"reset --yes nonsense", "usage: lampboard", 2, ""},
 		{"--help", "usage: lampboard", 0, ""},
 	} {
 		got, code := run(c.argument)

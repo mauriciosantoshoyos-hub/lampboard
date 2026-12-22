@@ -253,3 +253,19 @@ def test_dropping_in_an_apps_file(desk: Desk) -> None:
     (folder / "notes.json").write_text(text.replace(',"Notes: Bye"', ""))
     assert desk.run("lampboard", "reload") == "Accepted."
     until("no red Pad", lambda: desk.light(49) == (6, 0))
+
+
+def test_reset_from_a_terminal(desk: Desk) -> None:
+    config = desk.home / "config/lampboard/apc-mini-mk2.json"
+    config.parent.mkdir(parents=True)
+    config.write_text(
+        '{"schema":1,"controller":"apc-mini-mk2","layers":[{"id":"default","mappings":['
+        '{"control":"pad-5-5","color":"sky-3","action":{"type":"reboot"}}]}]}'
+    )
+    lampboard = str(desk.home / "bin/lampboard")
+    assert desk.run(lampboard, "reload") == "Accepted."
+    until("the old pad", lambda: desk.light(28) == (6, 36))
+    assert "Nothing was changed" in desk.run(lampboard, "reset") and desk.light(28) == (6, 36)
+    said = desk.run(lampboard, "reset", "--yes")
+    assert said.startswith("Reset. Your old files are in ") and said.endswith("The controller has the new pads now.")
+    until("the new pads", lambda: desk.light(28) == (6, 0) and desk.light(56)[1] and desk.light(63)[1])

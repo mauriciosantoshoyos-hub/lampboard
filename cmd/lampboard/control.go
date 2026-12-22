@@ -28,10 +28,10 @@ type place struct {
 // manager is a service manager that looks after the Daemon.
 type manager struct{ start, stop [][]string }
 
-// findDaemon returns the Daemon that was installed with this command, so that a
-// restart after an update gives the new one, or else the one on the PATH.
-func findDaemon() string {
-	const name = "lampboard-daemon"
+// findProgram returns the program of that name that was installed with this
+// command, so that a restart after an update gives the new one, or else the one on
+// the PATH.
+func findProgram(name string) string {
 	if own, err := os.Executable(); err == nil {
 		if own, err = filepath.EvalSymlinks(own); err == nil {
 			beside := filepath.Join(filepath.Dir(own), name)

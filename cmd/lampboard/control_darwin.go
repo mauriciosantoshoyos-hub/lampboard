@@ -15,3 +15,9 @@ func launch(string) string {
 	}
 	return ""
 }
+
+// editorProgram returns the Editor's program inside the app that this command is
+// part of, or "".
+func editorProgram() string {
+	return findProgram("../Helpers/Lampboard Editor.app/Contents/MacOS/Lampboard Editor")
+}

@@ -24,7 +24,7 @@ Lampboard is two programs. The **Daemon** (`lampboard-daemon`) runs in the backg
 
 It walks you through setup. Press **Start It Now** to start the Daemon, then **Scan System** to set up a few pads.
 
-**Ready-made pads:** in the Editor, open Settings and press **Use Suggested Pads**. It puts your apps on the pads by kind, and gives each of them a layer of its own. i3, browsers, kitty, Alacritty, Emacs, gVim, Blender and PCManFM come with ready-made pads there, and the other layers start empty. It replaces your setup, and keeps a backup.
+**Ready-made pads, or starting over:** in the Editor, open Settings and press **Reset to Defaults**, or run `lampboard reset`. It puts your apps on the pads by kind, and gives each of them a layer of its own. i3, browsers, kitty, Alacritty, Emacs, gVim, Blender and PCManFM come with ready-made pads there, and the other layers start empty. It asks first, replaces your setup and settings, and keeps a backup. You can also reset only the pads.
 
 - **Drag a pad** in the Editor to move it, or drop it on another one to swap them. **Right-click** one to copy, paste, test or delete it. Then press Save.
 - **To color a whole row,** click the swatch to its left. Pick a color, and whether it fades left to right or right to left. **Color Every Row** does them all. A pad also has 8 shades of its own to pick from.
@@ -58,6 +58,7 @@ It walks you through setup. Press **Start It Now** to start the Daemon, then **S
 | `lampboard status` | says how it's doing, such as "Controller not connected" |
 | `lampboard doctor` | checks everything, from the controller's plug to its lights, and says what's wrong |
 | `lampboard reload` | makes the Daemon read your files again, after you edit them by hand |
+| `lampboard reset` | starts over with the default pads and settings, the same as Reset to Defaults. It asks first and keeps a backup. `--pads-only` keeps your settings, and `--yes` skips the question |
 | `lampboard-daemon` | runs the Daemon in this terminal |
 | `lampboard-daemon --simulate SOCKET` | runs it with a pretend controller, for testing |
 | `lampboard-daemon --version` | prints the version |

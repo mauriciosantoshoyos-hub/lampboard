@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_ID_LINUX, APP_ID_MAC, PROTOCOL, diagnostics, login, model, profiles, rows, starter, subjects
+from . import APP_ID_LINUX, APP_ID_MAC, PROTOCOL, diagnostics, login, model, profiles, reset, rows, starter, subjects
 from .apps import AppFile
 from .controller_view import ControllerView
 from .data import Shared
@@ -44,7 +44,7 @@ from .status import Status, message, status
 from .store import Missing, Problem, Store
 from .store import Setup as SetupFiles
 from .theme import DARK, LIGHT, style_sheet
-from .tools import LoginFacts, Tools, scan_system
+from .tools import LoginFacts, Tools, has_i3, scan_system
 from .view_rules import Look, World, app_name, look, lookup
 from .widgets import Notices, words
 
@@ -219,7 +219,7 @@ class MainWindow(QWidget):
         s.export_wanted.connect(lambda: self.ask_first(self.export_profile))
         s.import_wanted.connect(lambda: self.ask_first(self.import_profile))
         s.pdf_wanted.connect(lambda: self.ask_first(self.save_pdf))
-        s.suggested_wanted.connect(lambda: self.ask_first(self.use_suggested))
+        s.reset_wanted.connect(lambda: self.ask_first(self.reset_to_defaults))
         self.link.connection_changed.connect(self._link_changed)
         self.link.state_changed.connect(self._state_changed)
         self.link.control_used.connect(self._control_used)
@@ -648,7 +648,7 @@ class MainWindow(QWidget):
         own = APP_ID_MAC if self.tools.system == "mac" else APP_ID_LINUX
         taken = {own, *(each.id for each in self.draft.layers)}
         apps = [(a.id, a.name) for a in self.scan.apps if a.id not in taken] if self.scan else []
-        if I3 not in taken and self._has_i3():
+        if I3 not in taken and has_i3(self.tools):
             apps = [(I3, "i3 (window manager)"), *apps]
         dialog = AppPicker(apps, taken, scanned=self.scan is not None, parent=self)
         if dialog.exec() and dialog.chosen:
@@ -657,36 +657,31 @@ class MainWindow(QWidget):
             if self.draft.layer(dialog.chosen).mappings:
                 self.panel.say("These Pads are a start. Change any you like, then press Save.")
 
-    def _has_i3(self) -> bool:
-        return self.tools.runner(("i3-msg", "-t", "get_version"))[0] == 0
+    def reset_to_defaults(self) -> None:
+        """Scan, then ask before putting the Starter Mappings and the usual settings in place of yours."""
 
-    def _suggested(self, scan: ScanResult) -> Config:
-        apps = {a.id for a in scan.apps}
-        return starter.starter_config(self.shared, apps, i3=self._has_i3())
-
-    def use_suggested(self) -> None:
-        """Scan, then ask before putting the Starter Mappings in place of this setup."""
-        if self.read_only:
-            self.settings_panel.say("The Config is broken. Fix it first, with Start fresh or Restore last backup.")
-            return
-
-        def ask() -> None:
+        def ask_now() -> None:
             if self.scan is None:
                 return
-            config = self._suggested(self.scan)
-            names = ", ".join(app_name(layer.id, self.world) for layer in config.layers[1:]) or "none"
-            lines = [f"Layers: {names}.", "Your setup is replaced. A backup of it goes in the Config folder."]
-            if not Confirm("Use the suggested Pads?", lines, "Replace My Setup", self).exec():
+            known = None if self.notices.text_of("settings") else self.settings
+            plan = reset.make_plan(self.tools.shared, self.scan, known, i3=has_i3(self.tools))
+            go, only = ("Reset Everything", "Only My Pads") if plan.settings else ("Reset", "")
+            answer = Confirm(reset.TITLE, plan.lines, go, self, other=only).exec()
+            if not answer:
                 return
-            if failure := self.store.save_setup(config, names=self._names()):
+            pads_only = answer == Confirm.OTHER
+            if failure := reset.carry_out(self.store, plan, self.scan, pads_only=pads_only):
                 self.settings_panel.say(self._why(failure))
                 return
+            self.log.write("info", "config.saved", "Config reset to the defaults")
             self.settings_button.setChecked(False)
             self.side.setCurrentWidget(self.panel)
+            self.layer = DEFAULT
             self.load()
             self.reload_daemon()
+            self.panel.say("Reset. Your old files are in the backups folder.")
 
-        self.run_scan(ask)
+        self.run_scan(ask_now)
 
     def delete_layer(self) -> None:
         """Ask, then delete the current App Layer along with its Mappings."""
@@ -1447,7 +1442,12 @@ class MainWindow(QWidget):
             if self.setup:
                 self.setup.refresh()
             return
-        if self.store.save_setup(self._suggested(self.scan), names=self._names()) is None:
+        if (
+            self.store.save_setup(
+                reset.make_plan(self.tools.shared, self.scan, None, i3=has_i3(self.tools)).config, names=self._names()
+            )
+            is None
+        ):
             self.load()
             self.reload_daemon()
         if self.setup:

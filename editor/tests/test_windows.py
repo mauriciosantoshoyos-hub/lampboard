@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from lampboard_editor import login, model, rows, subjects
+from lampboard_editor import login, model, reset, rows, subjects
 from lampboard_editor.dialogs import AppPicker, Confirm
 from lampboard_editor.files import Failure
 from lampboard_editor.keyboard import Keyboard
@@ -189,13 +189,13 @@ def test_ready_made_layers(
         return 1
 
     monkeypatch.setattr(Confirm, "exec", agree)
-    window.use_suggested()
+    window.reset_to_defaults()
     qtbot.waitUntil(lambda: len(window.saved.layers) > 1)
     assert asked and [layer.id for layer in window.saved.layers] == [
         DEFAULT, "emacs.desktop", "firefox.desktop", "kitty.desktop",
     ]  # fmt: skip
     assert list(tools.places.config.glob("apc-mini-mk2/backups/*.bak")), "the old setup is backed up"
-    monkeypatch.setattr(window, "_has_i3", lambda: True)
+    monkeypatch.setattr("lampboard_editor.main_window.has_i3", lambda _: True)
 
     def choose(self: AppPicker) -> int:
         assert self.list.item(0).text() == "i3 (window manager)"
@@ -216,6 +216,74 @@ def test_ready_made_layers(
     assert window.write_pdf(path) == "Saved layout.pdf."
     data = path.read_bytes()
     assert data.startswith(b"%PDF") and data.count(b"/Type /Page\n") == 5
+
+
+def test_resetting_the_settings_too(
+    qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = open_window()
+    mine = Settings(held_key_notice=False, translations={"emacs.desktop": {"Copy": model.Override("C-c")}})
+    window.settings_button.click()
+    window.settings_panel._set(mine)
+    assert window.save_settings() and window.settings == mine
+    answers = [0, Confirm.OTHER, 1]
+    seen: list[list[str]] = []
+
+    def answer(self: Confirm) -> int:
+        seen.append([b.text() for b in self.findChildren(QPushButton)])
+        return answers.pop(0)
+
+    monkeypatch.setattr(Confirm, "exec", answer)
+    for left, wanted, there in ((2, mine, False), (1, mine, True), (0, Settings(), True)):
+        window.settings_button.setChecked(True)
+        window._show_settings()
+        top = window.settings_panel.findChildren(QPushButton)
+        next(b for b in top if b.text().startswith("Reset to Defaults")).click()
+        qtbot.waitUntil(lambda left=left: len(answers) == left and not window._scanning)  # type: ignore[misc]
+        assert window.settings == wanted and window.store.load_settings() == wanted
+        assert (len(window.saved.layers) > 1) == there
+    assert seen[0] == ["Cancel", "Only My Pads", "Reset Everything"]
+    assert window.side.currentWidget() is window.panel and window.panel.message.text().startswith("Reset.")
+
+
+def test_resetting_from_a_terminal(tools: Tools) -> None:
+    store = Store(tools.places.config, tools.shared.book, tools.now, tools.shared.apps)
+    store.save_settings(Settings(held_key_notice=False))
+    store.setup_folder.mkdir()
+    (store.setup_folder / "mine.json").write_text("{ oops")
+    asked: list[str] = []
+
+    def say(answer: str) -> Callable[[str], str]:
+        def ask(question: str) -> str:
+            asked.append(question)
+            if not answer:
+                raise EOFError
+            return answer
+
+        return ask
+
+    assert reset.from_terminal(tools, store, pads_only=False, yes=False, ask=say("n")) == (
+        "Nothing was changed.",
+        False,
+    )
+    assert "--yes" in reset.from_terminal(tools, store, pads_only=False, yes=False, ask=say(""))[0]
+    assert "Firefox, kitty, Emacs" in asked[0] and "translations" in asked[0]
+    assert (store.setup_folder / "mine.json").exists() and not store.backup_folder.exists()
+
+    text, done = reset.from_terminal(tools, store, pads_only=True, yes=False, ask=say("y"))
+    assert done and str(store.backup_folder) in text and "translations" not in asked[2]
+    assert store.load_settings() == Settings(held_key_notice=False)
+    setup = store.load_setup()
+    assert (
+        isinstance(setup, Setup) and not any(f.problems for f in setup.files.values()) and len(setup.config.layers) == 4
+    )
+    assert not (store.setup_folder / "mine.json").exists() and len(list(store.backup_folder.glob("*mine*"))) == 1
+
+    # A Settings file that can't be read is put right as well.
+    store.settings_path.write_text("{ oops")
+    assert reset.from_terminal(tools, store, pads_only=False, yes=True, ask=say("n"))[1]
+    assert store.load_settings() == Settings() and len(asked) == 3
+    assert len(list(store.backup_folder.iterdir())) == 1, "files that stay the same aren't backed up again"
 
 
 def test_the_app_picker(qtbot: QtBot) -> None:
