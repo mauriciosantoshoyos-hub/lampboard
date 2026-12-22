@@ -2,6 +2,8 @@
 # Build Lampboard.app. Run it on a Mac with macOS 13 or later.
 #
 # You need: Xcode's command line tools (xcode-select --install), Go, and Python 3.11 or later.
+# An older Xcode is fine. Homebrew isn't needed, and on an Intel Mac it wants an Xcode that may not run there: use the
+# installers from go.dev and python.org.
 #
 #   packaging/macos/build.sh                           for your own Mac
 #   packaging/macos/build.sh "Lampboard Self-Signed"   with a certificate
@@ -13,12 +15,12 @@ set -eu
 
 certificate=${1:-}
 [ "$(uname)" = Darwin ] || { echo "This only works on a Mac." >&2; exit 1; }
-need() { command -v "$1" >/dev/null 2>&1 || { echo "$1 isn't installed. Run: $2" >&2; exit 1; }; }
+need() { command -v "$1" >/dev/null 2>&1 || { echo "$1 isn't installed. Get it from $2, then open a new terminal." >&2; exit 1; }; }
 xcode-select -p >/dev/null 2>&1 || { echo "Apple's build tools aren't installed. Run: xcode-select --install" >&2; exit 1; }
-need go "brew install go"
-need python3 "brew install python"
+need go https://go.dev/dl
+need python3 https://www.python.org/downloads/macos
 python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
-  { echo "Python is too old: it has to be 3.11 or later. Run: brew install python" >&2; exit 1; }
+  { echo "Python is too old: it has to be 3.11 or later. Get it from https://www.python.org/downloads/macos, then open a new terminal." >&2; exit 1; }
 
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here="$root/packaging/macos"
