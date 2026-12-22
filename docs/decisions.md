@@ -19,6 +19,7 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 - **Saving only writes the files that changed,** and backs up those. Backups are in `apc-mini-mk2/backups/`.
 - **The Editor looks at the files again** when its window comes to the front, unless there are unsaved changes.
 - **Every Scroll Fader has its own dead zone and max speed.** The spec has one of each for all of them, and those are still what a Fader starts with: 13% either side of the middle (56 to 72) and 40 steps a second. In the setup they're `dead_zone` (2 to 50) and `max_speed` (2 to 100). Volume keeps the spec's.
+- **A Control can be dragged** to another one of the same kind, on the same Layer. If that one is set, the two swap. It's an edit like any other, so it isn't kept until Save, and several can be made before saving.
 - **LibreOffice** can get Pads that launch it too, as the kind `office`.
 - **Record takes over the keyboard,** so i3 can't act on a combo that's being recorded. A combo can also be pressed one key at a time. Because of that, a modifier on its own is only recorded once Done is pressed.
 - **Save Layout as PDF** is new, in Settings.

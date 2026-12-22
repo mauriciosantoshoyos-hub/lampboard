@@ -183,6 +183,11 @@ class MainWindow(QWidget):
         self.scan_button.clicked.connect(lambda: self.ask_first(self.run_scan))
         self.settings_button.clicked.connect(lambda: self.toggle_settings())
         self.view.picked.connect(self.pick)
+        self.view.moved.connect(self.move_control)
+        self.view.can_move = lambda source, target: (
+            not self._locked(self.layer)
+            and subjects.can_move(self.draft, self.shared.layout, self.layer, source, target)
+        )
         self.panel.changed.connect(self._edited)
         self.panel.save_clicked.connect(self.save)
         self.panel.test_clicked.connect(self.test)
@@ -462,8 +467,10 @@ class MainWindow(QWidget):
         )
 
     def _title(self) -> str:
-        control = self.shared.layout.by_id[self.selected]
-        return describe(control)
+        changed = {
+            m.control for layer in self.draft.layers for m in {*layer.mappings} ^ {*self.saved.layer(layer.id).mappings}
+        }
+        return "your Pads" if len(changed) > 1 else describe(self.shared.layout.by_id[self.selected])
 
     def _ask_save(self) -> None:
         if self.settings_panel.dirty and not self.save_settings():
@@ -585,6 +592,17 @@ class MainWindow(QWidget):
         shape = (before.action.type, before.color) if before else None
         if shape != ((mapping.action.type, mapping.color) if mapping else None):
             QTimer.singleShot(0, self._show_panel)  # after the click that caused this is over
+
+    def move_control(self, source: str, target: str) -> None:
+        """Move what a Control does to another one, or swap the two. Like any edit, it isn't saved until Save."""
+        if self.settings_panel.dirty:
+            self.ask_first(lambda: self.move_control(source, target))
+            return
+        swapped = self.draft.layer(self.layer).find(target) is not None
+        self.draft = model.with_moved(self.draft, self.layer, source, target)
+        self._select(target)
+        self._show_view()
+        self.panel.say(f"{'Swapped' if swapped else 'Moved'}. Move more if you like, then press Save.")
 
     def save(self) -> bool:
         """Check the edits, back up the old Config, write the new one, and have the Daemon reload it."""

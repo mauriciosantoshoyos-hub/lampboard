@@ -153,8 +153,8 @@ class MappingPanel(QFrame):
         column.addWidget(self._line())
         column.addWidget(
             words(
-                "Click a control here, or press the real one, to select it. Away from the Editor, hold Shift and press "
-                "a control to open it here.",
+                "Click a control here, or press the real one, to select it. Drag one to move it, or to swap "
+                "two. Away from the Editor, hold Shift and press a control to open it here.",
                 "quiet",
             )
         )

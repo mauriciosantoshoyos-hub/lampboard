@@ -5,11 +5,13 @@ from __future__ import annotations
 import json
 import zipfile
 from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 from typing import TypeAlias
 
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, Qt
+from PySide6.QtGui import QMouseEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QPushButton, QScrollArea, QSlider, QSpinBox
 from pytestqt.qtbot import QtBot
 
@@ -654,3 +656,68 @@ def test_a_scroll_faders_feel(qtbot: QtBot, daemon: FakeDaemon, open_window: Ope
     assert window.save()
     text = (window.store.setup_folder / "default.json").read_text()
     assert '{ "control": "fader-3", "action": { "type": "scroll" } }' in text, "the usual values aren't saved"
+
+
+def drag(window: MainWindow, source: str, target: str, qtbot: QtBot, *, cancel: bool = False) -> None:
+    view, by_id = window.view, window.shared.layout.by_id
+    start, end = (view.rect_of(by_id[c]).center().toPoint() for c in (source, target))
+    left = Qt.MouseButton.LeftButton
+    qtbot.mousePress(view, left, pos=start)
+    for at in ((start * 2 + end) / 3, end):
+        move = QMouseEvent(
+            QEvent.Type.MouseMove, at.toPointF(), view.mapToGlobal(at).toPointF(), left, left, Qt.KeyboardModifier(0)
+        )
+        QApplication.sendEvent(view, move)
+    view.grab()  # draws it while it's being dragged
+    if cancel:
+        qtbot.keyClick(view, Qt.Key.Key_Escape)
+    qtbot.mouseRelease(view, left, pos=end)
+
+
+def test_dragging_pads(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    copy, cut = (window.saved.layer(DEFAULT).find(f"pad-8-{x}") for x in (1, 2))
+    assert copy and cut
+    drag(window, "pad-8-1", "pad-3-3", qtbot)
+    now = window.draft.layer(DEFAULT)
+    assert now.find("pad-3-3") == replace(copy, control="pad-3-3") and now.find("pad-8-1") is None
+    assert window.selected == "pad-3-3" and window.dirty and window.panel.message.text().startswith("Moved.")
+
+    # The next drag doesn't stop to ask about the first one.
+    drag(window, "pad-3-3", "pad-8-2", qtbot)
+    now = window.draft.layer(DEFAULT)
+    assert now.find("pad-8-2") == replace(copy, control="pad-8-2") and now.find("pad-3-3") == replace(
+        cut, control="pad-3-3"
+    )
+    assert window.panel.message.text().startswith("Swapped.") and not window.notices.text_of("ask")
+    window.pick("pad-1-1")
+    assert "unsaved changes to your Pads" in window.notices.text_of("ask")
+    window.notices.press("ask", "Save")
+    assert saved_config(window) == window.draft and window.selected == "pad-1-1"
+
+    # Nothing moves to another kind of Control, from an empty Pad, to nowhere, or after Escape.
+    before = window.draft
+    for source, target in (("pad-8-2", "side-2"), ("pad-8-2", "shift"), ("pad-5-5", "pad-8-2"), ("pad-8-2", "fader-1")):
+        drag(window, source, target, qtbot)
+    drag(window, "pad-8-2", "pad-5-5", qtbot, cancel=True)
+    assert window.draft == before and window.selected == "pad-1-1"
+
+    # On an app's Layer, its own Pads move, but not the ones that show through, or the System Row.
+    window.draft = with_mapping(window.draft, "emacs.desktop", Mapping_("pad-2-1", Action("reboot")))
+    window._switch_layer("emacs.desktop")
+    window.save()
+    before = window.draft
+    for source, target in (("pad-3-3", "pad-4-4"), ("pad-2-1", "pad-8-8"), ("pad-8-2", "pad-2-2")):
+        drag(window, source, target, qtbot)
+    assert window.draft == before
+    drag(window, "pad-2-1", "pad-3-3", qtbot)
+    assert window.draft.layer("emacs.desktop").mappings == (Mapping_("pad-3-3", Action("reboot")),)
+    assert window.draft.layer(DEFAULT) == before.layer(DEFAULT)
+    window.draft = window.saved
+
+
+def test_a_red_pad_can_be_dragged() -> None:
+    raw = '{"control": "pad-2-1", "action": {"type": "jump"}}'
+    red = Mapping_("pad-2-1", Action("broken", name="why", command=raw))
+    moved = model.with_moved(Config("c", (Layer(DEFAULT, (red,)),)), DEFAULT, "pad-2-1", "pad-3-1")
+    assert model.mappings_json(moved.layers[0]) == [{"control": "pad-3-1", "action": {"type": "jump"}}]

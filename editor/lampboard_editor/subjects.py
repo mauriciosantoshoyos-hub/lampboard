@@ -7,7 +7,7 @@ from dataclasses import replace
 
 from .data import Shared
 from .keyboard import Keyboard
-from .layout import Control, describe, fixed_job
+from .layout import Control, Layout, describe, fixed_job
 from .mapping_panel import Choices, Subject
 from .model import BROKEN, DEFAULT, Config, Mapping_, Translations
 from .scan import ScanResult
@@ -37,6 +37,18 @@ def with_permission(shown: Look, config: Config, layer: str, control: str, *, no
     """
     mapping, _ = lookup(config, layer, control)
     return replace(shown, blocked=no_permission and mapping is not None and mapping.action.type in NEED_PERMISSION)
+
+
+def can_move(config: Config, layout: Layout, layer: str, source: str, target: str) -> bool:
+    """Say whether a Control's Mapping can be dragged to another Control, or be picked up at all if they're the same.
+
+    Only what's set on this Layer can be moved, and only to the same kind of Control. The System Row stays out of it
+    on an app's Layer, because it's set only on the Default Layer.
+    """
+    one, two = layout.by_id[source], layout.by_id[target]
+    fixed = layer != DEFAULT and (one.system_row or two.system_row)
+    alike = one.kind == two.kind and one.mappable and two.mappable
+    return alike and not fixed and config.layer(layer).find(source) is not None
 
 
 def describe_look(control: Control, shown: Look | None) -> str:

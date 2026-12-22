@@ -458,6 +458,24 @@ def with_mapping(config: Config, layer: str, mapping: Mapping_) -> Config:
     return _with_layer(config, replace(old, mappings=mappings))
 
 
+def with_moved(config: Config, layer: str, source: str, target: str) -> Config:
+    """Return the Config with a Control's Mapping moved to another Control on the same Layer.
+
+    If the other Control has a Mapping there, the two change places.
+    """
+    places = {source: target, target: source}
+    old = config.layer(layer)
+    return _with_layer(config, replace(old, mappings=tuple(_put_on(m, places) for m in old.mappings)))
+
+
+def _put_on(mapping: Mapping_, places: Mapping[str, str]) -> Mapping_:
+    control = places.get(mapping.control, mapping.control)
+    action = mapping.action
+    if action.type == BROKEN and action.command:  # what the file says about it has to name its new place
+        action = replace(action, command=json.dumps({**json.loads(action.command), "control": control}))
+    return replace(mapping, control=control, action=action)
+
+
 def without_mapping(config: Config, layer: str, control: str) -> Config:
     """Return the Config with a Control not set on a Layer."""
     old = config.layer(layer)

@@ -2,11 +2,11 @@
 
 from __future__ import annotations
 
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QFontMetricsF, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
-from PySide6.QtWidgets import QSizePolicy, QWidget
+from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from .layout import Control, Layout
 from .theme import DARK, Theme
@@ -33,9 +33,13 @@ def ink_on(rgb: str) -> str:
 
 
 class ControllerView(QWidget):
-    """Shows every Control. Clicking one, or moving to it with the arrow keys, selects it."""
+    """Shows every Control. Clicking one, or moving to it with the arrow keys, selects it. Dragging one moves it.
+
+    can_move says whether a Control can be dropped on another one. Until it's set, nothing can be dragged.
+    """
 
     picked = Signal(str)
+    moved = Signal(str, str)
 
     def __init__(self, layout: Layout, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -46,6 +50,10 @@ class ControllerView(QWidget):
         self._connected = True
         self._dim = False
         self._theme: Theme = DARK
+        self.can_move: Callable[[str, str], bool] = lambda source, target: False
+        self._pressed = ""  # the Control the mouse button went down on
+        self._from, self._at = QPointF(), QPointF()  # where that was, and where the pointer is now
+        self._dragging = False
         self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
         self.setMinimumSize(420, 540)
         policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
@@ -105,12 +113,37 @@ class ControllerView(QWidget):
         return ""
 
     def mousePressEvent(self, event: QMouseEvent) -> None:
-        """Select the Control that was clicked."""
-        if found := self.control_at(event.position()):
-            self.picked.emit(found)
+        """Remember what the button went down on. It's a click or the start of a drag."""
+        if event.button() is Qt.MouseButton.LeftButton:
+            self._pressed, self._from, self._at = self.control_at(event.position()), event.position(), event.position()
+
+    def mouseReleaseEvent(self, event: QMouseEvent) -> None:
+        """Select the Control that was clicked, or drop the one that was dragged."""
+        if event.button() is not Qt.MouseButton.LeftButton:
+            return
+        source, target, dragged = self._pressed, self.control_at(event.position()), self._dragging
+        self._stop_dragging()
+        if dragged and target and self.can_move(source, target):
+            self.moved.emit(source, target)
+        elif source and source == target:
+            self.picked.emit(source)
+
+    def _stop_dragging(self) -> None:
+        self._pressed, self._dragging = "", False
+        self.unsetCursor()
+        self.update()
 
     def mouseMoveEvent(self, event: QMouseEvent) -> None:
-        """Say what's under the pointer."""
+        """Say what's under the pointer, or drag a Control along with it."""
+        self._at = event.position()
+        far = (self._at - self._from).manhattanLength() >= QApplication.startDragDistance()
+        if self._pressed and far and not self._dragging and self.can_move(self._pressed, self._pressed):
+            self._dragging = True
+            self.setToolTip("")
+            self.setCursor(Qt.CursorShape.ClosedHandCursor)
+        if self._dragging:
+            self.update()
+            return
         found = self.control_at(event.position())
         self.setToolTip(self._labels.get(found, ""))
         self.setCursor(Qt.CursorShape.PointingHandCursor if found else Qt.CursorShape.ArrowCursor)
@@ -120,7 +153,10 @@ class ControllerView(QWidget):
         way = {
             Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1),
         }.get(Qt.Key(event.key()))  # fmt: skip
-        if way is None:
+        if self._dragging:
+            if event.key() == Qt.Key.Key_Escape:
+                self._stop_dragging()
+        elif way is None:
             super().keyPressEvent(event)
         elif following := self._neighbor(*way):
             self.picked.emit(following)
@@ -149,17 +185,35 @@ class ControllerView(QWidget):
         painter.drawRoundedRect(body, 0.25 * unit, 0.25 * unit)
         painter.setOpacity(1.0 if self._connected else 0.35)
         for control in self._layout.controls:
-            look = self._looks.get(control.id, Look("", ""))
-            if control.kind == "fader":
-                self._draw_fader(painter, control, look, unit)
-            else:
-                self._draw_key(painter, control, look, unit)
+            taken = self._dragging and control.id == self._pressed
+            self._draw(painter, control, Look("", "") if taken else self._looks.get(control.id, Look("", "")), unit)
             if note := NOTES.get(control.role):
                 self._draw_hint(painter, control, note, unit)
+        if self._dragging:
+            self._draw_dragged(painter, unit)
         if not self._connected:
             painter.setOpacity(1.0)
             self._draw_note(painter, "Controller not connected", unit)
         painter.end()
+
+    def _draw(self, painter: QPainter, control: Control, look: Look, unit: float) -> None:
+        if control.kind == "fader":
+            self._draw_fader(painter, control, look, unit)
+        else:
+            self._draw_key(painter, control, look, unit)
+
+    def _draw_dragged(self, painter: QPainter, unit: float) -> None:
+        """Mark where a dragged Control would land, and draw it under the pointer."""
+        target = self._layout.by_id.get(self.control_at(self._at))
+        if target and target.id != self._pressed and self.can_move(self._pressed, target.id):
+            painter.setPen(QPen(QColor(self._theme.accent), 4))
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.drawRoundedRect(self.rect_of(target).adjusted(-3, -3, 3, 3), 0.12 * unit, 0.12 * unit)
+        painter.save()
+        painter.translate(self._at - self._from)
+        painter.setOpacity(0.85)
+        self._draw(painter, self._layout.by_id[self._pressed], self._looks.get(self._pressed, Look("", "")), unit)
+        painter.restore()
 
     def _edge(self, control: Control) -> QPen:
         chosen = control.id == self._selected
