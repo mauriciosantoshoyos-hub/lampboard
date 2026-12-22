@@ -389,7 +389,12 @@ class MappingPanel(QFrame):
             out.append(
                 row(button("Scan System", self.scan_wanted.emit), words("to list your apps.", "quiet"), stretch=1)
             )
-        return out
+        again = QComboBox()
+        again.addItem("Bring it to the front", False)
+        again.addItem("Open another window", True)
+        again.setCurrentIndex(int(action.new_window))
+        again.activated.connect(lambda i: self._edit(new_window=again.itemData(i)))
+        return [*out, labelled("If it's already open", again)]
 
     def _shortcut_field(self, action: Action, choices: Choices) -> list[QWidget]:
         box = QComboBox()

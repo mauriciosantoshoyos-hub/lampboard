@@ -1219,3 +1219,24 @@ def test_a_pad_that_closes_the_window_in_front(qtbot: QtBot, daemon: FakeDaemon,
     assert not window.panel.test_button.isEnabled() and not window._menu_for("pad-8-7").test
     assert window.save()
     assert saved_config(window).layer(DEFAULT).find("pad-8-7") == Mapping_("pad-8-7", Action("close_window"), "white")
+
+
+def test_what_a_pad_does_when_its_app_is_open(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.draft = with_mapping(
+        window.draft, DEFAULT, Mapping_("pad-1-1", Action("launch_app", app="kitty.desktop"), "sky")
+    )
+    window.save()
+    window.selected = "pad-1-1"
+    window.refresh()
+
+    def box() -> QComboBox:
+        return next(b for b in window.panel.findChildren(QComboBox) if b.findText("Open another window") >= 0)
+
+    file = window.store.setup_folder / "default.json"
+    assert box().currentText() == "Bring it to the front" and "new_window" not in file.read_text()
+    box().setCurrentIndex(1)
+    box().activated.emit(1)
+    assert window.save() and '"new_window": true' in file.read_text()
+    again = saved_config(window).layer(DEFAULT).find("pad-1-1")
+    assert again is not None and again.action == Action("launch_app", app="kitty.desktop", new_window=True)

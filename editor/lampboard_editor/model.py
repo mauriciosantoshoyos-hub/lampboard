@@ -37,8 +37,8 @@ TYPES = {"pad": PAD_TYPES, "fader": FADER_TYPES}
 """The Action Types each kind of Control can have. Any other kind has PRESS_TYPES."""
 
 FIELDS: Mapping[str, tuple[str, ...]] = {
-    "launch_app": ("app",), "send_shortcut": ("name", "keys"), "open_url": ("url",), "open_file": ("path",),
-    "run_command": ("name", "command"), "media_control": ("media",), "show_layer": ("layer",),
+    "launch_app": ("app", "new_window"), "send_shortcut": ("name", "keys"), "open_url": ("url",),
+    "open_file": ("path",), "run_command": ("name", "command"), "media_control": ("media",), "show_layer": ("layer",),
     "volume": ("device", "name", "dead_zone", "max_speed"), "scroll": ("dead_zone", "max_speed"),
 }  # fmt: skip
 """The fields each Action Type has besides its type."""
@@ -57,6 +57,8 @@ class Action:
     command: str = ""
     media: str = ""
     layer: str = ""
+    new_window: bool = False
+    """For Launch App: whether to start the app even if it's open, instead of bringing it to the front."""
     device: str = ""
     """For Volume: the sound server's name for an output. Empty is the default output."""
     dead_zone: int = 0
@@ -304,6 +306,7 @@ def _decode_action(doc: Node) -> Action:
         value = doc.get(name)
         return (whole_number(value) if value else None) or 0
 
+    again = doc.get("new_window")
     return Action(
         type=text_of(doc, "type"),
         app=text_of(doc, "app"),
@@ -314,6 +317,7 @@ def _decode_action(doc: Node) -> Action:
         command=text_of(doc, "command"),
         media=text_of(doc, "media"),
         layer=text_of(doc, "layer"),
+        new_window=again.truth if again else False,
         device=text_of(doc, "device"),
         dead_zone=number("dead_zone"),
         max_speed=number("max_speed"),
@@ -394,7 +398,7 @@ def action_json(action: Action) -> dict[str, object]:
     out: dict[str, object] = {"type": action.type}
     for name in FIELDS.get(action.type, ()):
         value: str | int = getattr(action, name)
-        if value or name not in ("name", "device", "dead_zone", "max_speed"):
+        if value or name not in ("name", "device", "dead_zone", "max_speed", "new_window"):
             out[name] = value
     return out
 

@@ -134,6 +134,8 @@ def test_the_whole_thing(desk: Desk) -> None:
         {"control":"pad-1-1","color":"orange","action":{"type":"launch_app","app":"emacs.desktop"}},
         {"control":"pad-1-2","color":"teal","action":{"type":"launch_app","app":"notes.desktop"}},
         {"control":"pad-1-3","color":"teal","action":{"type":"launch_app","app":"gone.desktop"}},
+        {"control":"pad-1-4","action":{"type":"launch_app","app":"notes.desktop","new_window":true}},
+        {"control":"pad-8-7","action":{"type":"close_window"}},
         {"control":"pad-8-1","color":"sky","action":{"type":"send_shortcut","keys":"h i Return"}},
         {"control":"pad-8-5","color":"yellow","action":{"type":"send_shortcut","name":"Redo","keys":"C-S-z"}}]},
         {"id":"emacs.desktop","mappings":[{"control":"pad-2-1","action":{"type":"send_shortcut","keys":"e m Return"}},
@@ -158,6 +160,17 @@ def test_the_whole_thing(desk: Desk) -> None:
     assert len(desk.run("xdotool", "search", "--class", "^Notes$").split()) == 1
     desk.press(0)
     until("typing in Notes", lambda: (desk.home / "Notes").read_text() == "hi\n")
+
+    # Another window opens if that's asked for, and Close Window closes only that one.
+    def notes() -> int:
+        return len(desk.run("xdotool", "search", "--class", "^Notes$").split())
+
+    time.sleep(2)
+    desk.press(59)
+    until("a second window", lambda: notes() == 2 and focused(desk) == "Notes")
+    time.sleep(0.5)
+    desk.press(6)
+    until("it closing", lambda: notes() == 1)
 
     # Shift starts the Editor.
     desk.press(122)

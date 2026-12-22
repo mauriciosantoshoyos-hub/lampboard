@@ -339,11 +339,12 @@ func answer(kind *C.char) platform.Result {
 	return platform.Fail(C.GoString(kind))
 }
 
-// Launch brings an app to the front if it's open, and starts it if it isn't.
-func (p *Platform) Launch(app config.AppID) platform.Result {
+// Launch brings an app to the front if it's open, and starts it if it isn't or if
+// another window is wanted.
+func (p *Platform) Launch(app config.AppID, newWindow bool) platform.Result {
 	name := C.CString(string(app))
 	defer C.free(unsafe.Pointer(name))
-	return answer(C.lb_launch(name))
+	return answer(C.lb_launch(name, C.bool(newWindow)))
 }
 
 func open(args ...string) platform.Result {

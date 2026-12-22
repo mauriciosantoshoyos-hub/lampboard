@@ -274,17 +274,19 @@ char *lb_app_ids(void) {
     }
 }
 
-const char *lb_launch(const char *bundle) {
+const char *lb_launch(const char *bundle, bool again) {
     @autoreleasepool {
         NSString *name = text(bundle);
         NSRunningApplication *open = [NSRunningApplication runningApplicationsWithBundleIdentifier:name].firstObject;
-        if (open && [open activateWithOptions:NSApplicationActivateAllWindows]) return NULL;
+        if (!again && open && [open activateWithOptions:NSApplicationActivateAllWindows]) return NULL;
         NSURL *url = [NSWorkspace.sharedWorkspace URLForApplicationWithBundleIdentifier:name];
         if (!url) return "app_not_found";
         __block BOOL failed = NO;
         dispatch_semaphore_t done = dispatch_semaphore_create(0);
+        NSWorkspaceOpenConfiguration *how = [NSWorkspaceOpenConfiguration configuration];
+        how.createsNewApplicationInstance = again;
         [NSWorkspace.sharedWorkspace openApplicationAtURL:url
-                                            configuration:[NSWorkspaceOpenConfiguration configuration]
+                                            configuration:how
                                         completionHandler:^(NSRunningApplication *started, NSError *error) {
                                             failed = error != nil;
                                             dispatch_semaphore_signal(done);

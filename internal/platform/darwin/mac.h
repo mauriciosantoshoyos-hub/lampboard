@@ -31,7 +31,7 @@ void lb_scroll(int lines);
 char *lb_app_ids(void);
 
 /* These return NULL when it worked, or an error kind. */
-const char *lb_launch(const char *bundle);
+const char *lb_launch(const char *bundle, bool again);
 const char *lb_close_window(void);
 const char *lb_power(bool restart);
 const char *lb_volume(int steps);

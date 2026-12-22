@@ -92,12 +92,17 @@ func (f *fake) SendKeys(combos []keys.Combo) platform.Result {
 	}
 	return f.note(text)
 }
-func (f *fake) Scroll(int) platform.Result               { return f.note("scroll") }
-func (f *fake) SendMediaKey(m string) platform.Result    { return f.note("media key " + m) }
-func (f *fake) SendLockKeys() platform.Result            { return f.note("lock keys") }
-func (f *fake) ReleaseKeys()                             { f.note("release") }
-func (f *fake) Look() core.World                         { f.mu.Lock(); defer f.mu.Unlock(); return f.world }
-func (f *fake) Launch(a config.AppID) platform.Result    { return f.note("launch " + string(a)) }
+func (f *fake) Scroll(int) platform.Result            { return f.note("scroll") }
+func (f *fake) SendMediaKey(m string) platform.Result { return f.note("media key " + m) }
+func (f *fake) SendLockKeys() platform.Result         { return f.note("lock keys") }
+func (f *fake) ReleaseKeys()                          { f.note("release") }
+func (f *fake) Look() core.World                      { f.mu.Lock(); defer f.mu.Unlock(); return f.world }
+func (f *fake) Launch(a config.AppID, again bool) platform.Result {
+	if again {
+		return f.note("launch another " + string(a))
+	}
+	return f.note("launch " + string(a))
+}
 func (f *fake) OpenURL(u string) platform.Result         { return f.note("url " + u) }
 func (f *fake) OpenFile(p string) platform.Result        { return f.note("file " + p) }
 func (f *fake) Media(m string) platform.Result           { return f.note("media " + m) }

@@ -54,7 +54,10 @@
     "keys": { "type": "string", "minLength": 1, "x-maxBytes": 4096, "x-keys": true },
     "launch_app": {
       "type": "object", "additionalProperties": false, "required": ["type", "app"],
-      "properties": { "type": { "const": "launch_app" }, "app": { "type": "string", "minLength": 1, "x-maxBytes": 256 } }
+      "properties": {
+        "type": { "const": "launch_app" }, "app": { "type": "string", "minLength": 1, "x-maxBytes": 256 },
+        "new_window": { "description": "Start the app again, even if it's open. Left out, an app that's open comes to the front.", "type": "boolean" }
+      }
     },
     "send_shortcut": {
       "type": "object", "additionalProperties": false, "required": ["type", "keys"],

@@ -35,6 +35,7 @@ const goodConfig = `{"schema":1,"controller":"apc-mini-mk2","layers":[{"id":"def
 {"control":"pad-2-3","action":{"type":"run_command","command":"echo secret-command; exit 4"}},
 {"control":"pad-2-4","action":{"type":"media_control","media":"next"}},
 {"control":"pad-8-1","color":"sky","action":{"type":"send_shortcut","name":"Copy","keys":"C-c"}},
+{"control":"pad-3-3","action":{"type":"launch_app","app":"emacs.desktop","new_window":true}},
 {"control":"pad-8-7","action":{"type":"close_window"}},
 {"control":"pad-8-8","action":{"type":"lock_screen"}},
 {"control":"fader-1","action":{"type":"volume"}},{"control":"fader-2","action":{"type":"scroll"}}]}]}`
@@ -389,6 +390,13 @@ func TestShadesAreOnlySentForShades(t *testing.T) {
 	r := newRig(t, strings.Replace(goodConfig, `"color":"purple"`, `"color":"purple-4"`, 1), "")
 	defer r.stop()
 	r.wait("the shade", func() bool { return r.fake.light(57) == [2]byte{6, 81} && r.fake.shades() == 1 })
+}
+
+func TestAnotherWindow(t *testing.T) {
+	r := newRig(t, goodConfig, "")
+	defer r.stop()
+	r.press(42)
+	r.wait("another window", func() bool { return slices.Contains(r.fake.history(), "launch another emacs.desktop") })
 }
 
 func TestCloseWindow(t *testing.T) {

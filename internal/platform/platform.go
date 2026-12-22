@@ -86,7 +86,9 @@ type Platform interface {
 	// disk, and what it finds is also used to match windows to apps.
 	Look() core.World
 
-	Launch(app config.AppID) Result
+	// Launch brings an app to the front if it's open, and starts it if it isn't or
+	// if another window is wanted.
+	Launch(app config.AppID, newWindow bool) Result
 	OpenURL(url string) Result
 	OpenFile(path string) Result
 	Media(media string) Result

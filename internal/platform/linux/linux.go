@@ -146,13 +146,14 @@ func (p *Platform) SendLockKeys() platform.Result { return serviceFailed }
 // ReleaseKeys lets go of everything held.
 func (p *Platform) ReleaseKeys() { p.display.releaseKeys() }
 
-// Launch brings an app to the front if it's open, and starts it if it isn't.
-func (p *Platform) Launch(id config.AppID) platform.Result {
+// Launch brings an app to the front if it's open, and starts it if it isn't or if
+// another window is wanted.
+func (p *Platform) Launch(id config.AppID, newWindow bool) platform.Result {
 	app, ok := desktop.Find(p.appList(), id)
 	if !ok {
 		return platform.Fail("app_not_found")
 	}
-	if p.display.raise(id) {
+	if !newWindow && p.display.raise(id) {
 		return platform.OK
 	}
 	args := commandFor(app, os.Getenv("TERMINAL"), installed)

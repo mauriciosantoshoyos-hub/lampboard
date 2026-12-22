@@ -62,6 +62,8 @@ type Action struct {
 	Media   string
 	Layer   LayerID // the Layer to show
 
+	NewWindow bool // for LaunchApp: start the app even if it's open
+
 	Device string // the audio output for Volume, empty for the default one
 
 	// For Volume and Scroll. 0 means the usual one.

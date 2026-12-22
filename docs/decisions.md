@@ -12,6 +12,7 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 
 - **A new Action, Show Layer,** opens a layer until its Pad or Clip Stop is pressed. i3 needs it: it's never the app in front, so its layer, `i3`, can't open by itself.
 - **Shift by itself opens the Editor,** or brings it to the front. In the spec it's held while pressing a control, to open the Editor on that one. Held or not, it changes nothing about the other controls.
+- **Launch App can open another window,** with `new_window`. Without it, an app that's open comes to the front, as in the spec. Some apps only ever have one window, and decide for themselves.
 - **A new Action, Close Window,** has the window manager close the window in front, the way its close button does, so an app can still ask about unsaved work. It never closes the Editor. On the Mac it presses the close button through Accessibility.
 - **Run Command can have a `name`,** which is what the Pad shows. i3's Pads run `i3-msg`, so they don't depend on your own key bindings.
 - **Starter Mappings** keep apps of the same kind together and can use two rows. Browsers, kitty, Alacritty, Emacs, Blender and i3 get ready-made layers. The other apps get an empty layer. Reset to Defaults puts them in place of a setup that's already there.

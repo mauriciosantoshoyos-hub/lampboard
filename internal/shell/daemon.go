@@ -356,7 +356,7 @@ func (d *Daemon) act(a config.Action) platform.Result {
 	p := d.Platform
 	switch a.Type {
 	case config.LaunchApp:
-		return p.Launch(a.App)
+		return p.Launch(a.App, a.NewWindow)
 	case config.OpenURL:
 		return p.OpenURL(a.URL)
 	case config.OpenFile:
