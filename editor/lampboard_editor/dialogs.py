@@ -11,9 +11,16 @@ from .widgets import button, row, words
 
 
 class Confirm(QDialog):
-    """Shows a question and some lines, with one way to go ahead. With no action it can only be closed."""
+    """Shows a question and some lines, with one or two ways to go ahead. With no action it can only be closed.
 
-    def __init__(self, title: str, lines: Sequence[str], action: str, parent: QWidget | None = None) -> None:
+    exec returns 0 for Cancel, 1 for the action, and OTHER for the other one.
+    """
+
+    OTHER = 2
+
+    def __init__(
+        self, title: str, lines: Sequence[str], action: str, parent: QWidget | None = None, *, other: str = ""
+    ) -> None:
         super().__init__(parent)
         self.setWindowTitle("Lampboard")
         self.setMinimumWidth(480)
@@ -29,7 +36,8 @@ class Confirm(QDialog):
             column.addWidget(words("\n".join(lines)))
         close = button("Cancel" if action else "Close", self.reject)
         close.setDefault(True)
-        go = [button(action, self.accept, "primary")] if action else []
+        go = [button(other, lambda: self.done(self.OTHER))] if other else []
+        go += [button(action, self.accept, "primary")] if action else []
         column.addWidget(row(words(""), close, *go, stretch=0))
 
 

@@ -181,7 +181,7 @@ def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str,
 
 def subject_for(
     control: Control, config: Config, layer: str, shared: Shared, world: World, overrides: Translations,
-    *, no_permission: bool, locked: str,
+    *, no_permission: bool, locked: str, offer_layer: bool | None = None,
 ) -> Subject:  # fmt: skip
     """Return everything the Mapping panel shows about a Control on a Layer.
 
@@ -194,6 +194,7 @@ def subject_for(
         overrides: Your own Translations.
         no_permission: Whether macOS keeps Lampboard from sending keys.
         locked: Why nothing can be edited on this Layer, or "".
+        offer_layer: Whether the box for adding the app's Layer is ticked, or None for no box.
     """
     on_app = layer != DEFAULT
     fixed_row = on_app and control.system_row
@@ -217,6 +218,7 @@ def subject_for(
         note=note_for(control, mapping, shown, name, no_permission=no_permission),
         bad=shown.missing or shown.broken,
         locked=locked,
+        offer_layer=offer_layer,
     )
 
 

@@ -2,6 +2,89 @@
   "name": "gVim",
   "kind": "editor",
   "linux": {
-    "id": "gvim.desktop"
+    "id": "gvim.desktop",
+    "shortcuts": {
+      "gVim: Save and Quit": "Escape S-semicolon w q Return",
+      "gVim: Split Right": "Escape C-w v",
+      "gVim: Split Below": "Escape C-w s",
+      "gVim: Other Window": "Escape C-w w",
+      "gVim: Close Split": "Escape C-w c",
+      "gVim: One Window": "Escape C-w o",
+      "gVim: Files": "Escape S-semicolon S-e x Return",
+      "gVim: Buffers": "Escape S-semicolon l s Return",
+      "gVim: Previous Buffer": "Escape S-semicolon b p Return",
+      "gVim: Next Buffer": "Escape S-semicolon b n Return",
+      "gVim: Fold": "Escape z a",
+      "gVim: Clear Search": "Escape S-semicolon n o h Return",
+      "gVim: Repeat": "Escape period"
+    },
+    "translations": {
+      "Copy": { "keys": "S-apostrophe S-equal y" },
+      "Cut": { "keys": "S-apostrophe S-equal d" },
+      "Paste": { "keys": "Escape S-apostrophe S-equal p" },
+      "Undo": { "keys": "Escape u" },
+      "Redo": { "keys": "Escape C-r" },
+      "Select All": { "keys": "Escape g g S-v S-g" },
+      "Save": { "keys": "Escape S-semicolon w Return" },
+      "Find": { "keys": "Escape slash" },
+      "Find Next": { "keys": "Escape n" },
+      "New Tab": { "keys": "Escape S-semicolon t a b n e w Return" },
+      "Close Tab": { "keys": "Escape S-semicolon t a b c l o s e Return" },
+      "Next Tab": { "keys": "Escape g t" },
+      "Previous Tab": { "keys": "Escape g S-t" },
+      "Go to Top": { "keys": "Escape g g" },
+      "Go to Bottom": { "keys": "Escape S-g" },
+      "Page Up": { "keys": "Escape C-b" },
+      "Page Down": { "keys": "Escape C-f" },
+      "Replace": { "unavailable": true },
+      "Zoom In": { "unavailable": true },
+      "Zoom Out": { "unavailable": true },
+      "Reset Zoom": { "unavailable": true }
+    },
+    "layer": [
+      {
+        "color": "sky",
+        "shortcuts": [
+          "gVim: Split Right",
+          "gVim: Split Below",
+          "gVim: Other Window",
+          "gVim: Close Split",
+          "gVim: One Window"
+        ]
+      },
+      {
+        "color": "green",
+        "shortcuts": [
+          "Save",
+          "gVim: Save and Quit",
+          "gVim: Files",
+          "gVim: Buffers",
+          "gVim: Previous Buffer",
+          "gVim: Next Buffer"
+        ]
+      },
+      {
+        "color": "purple",
+        "shortcuts": [
+          "Find",
+          "Find Next",
+          "gVim: Clear Search",
+          "gVim: Fold",
+          "gVim: Repeat",
+          "Go to Top",
+          "Go to Bottom"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
+          "New Tab",
+          "Close Tab",
+          "Previous Tab",
+          "Next Tab",
+          "Escape"
+        ]
+      }
+    ]
   }
 }

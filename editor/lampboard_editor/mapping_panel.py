@@ -8,6 +8,7 @@ from functools import partial
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (
+    QCheckBox,
     QComboBox,
     QCompleter,
     QFileDialog,
@@ -100,6 +101,8 @@ class Subject:
     note: str = ""
     bad: bool = False
     locked: str = ""
+    offer_layer: bool | None = None
+    """Whether the box for adding a layer for the app is ticked, or None for no box."""
 
 
 def missing_part(action: Action | None) -> str:
@@ -119,6 +122,7 @@ class MappingPanel(QFrame):
     scan_wanted = Signal()
     off_wanted = Signal()
     default_wanted = Signal()
+    layer_wanted = Signal(bool)
 
     def __init__(self) -> None:
         super().__init__()
@@ -237,6 +241,12 @@ class MappingPanel(QFrame):
         if action:
             for widget in self._fields(action, choices):
                 column.addWidget(widget)
+            if subject.offer_layer is not None:
+                box = QCheckBox("Also add a layer for this app")
+                box.setToolTip("A layer is the app's own set of Pads. It shows while that app is in front.")
+                box.setChecked(subject.offer_layer)
+                box.toggled.connect(self.layer_wanted.emit)
+                column.addWidget(box)
             if hint := HINTS.get(action.type):
                 column.addWidget(words(hint, "note"))
             if subject.control.kind == "pad" and action.type != "nothing":

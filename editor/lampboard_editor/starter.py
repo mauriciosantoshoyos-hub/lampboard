@@ -10,37 +10,32 @@ from .data import Shared
 from .layout import Layout
 from .model import DEFAULT, I3, Action, Config, Layer, Mapping_, with_layer, with_mapping
 
-MUTE_COMMAND = "pactl set-sink-mute @DEFAULT_SINK@ toggle"
 
-
-def system_row(system: str, shortcuts: Mapping[str, str]) -> tuple[Mapping_, ...]:
-    """Return the System Row's default preset.
+def system_row(shortcuts: Mapping[str, str]) -> tuple[Mapping_, ...]:
+    """Return the System Row's default preset. The seventh Pad is left free.
 
     Args:
-        system: "linux" or "mac". On Linux, Mute runs a command.
         shortcuts: The built-in Shortcuts, by name.
     """
 
     def named(name: str) -> Action:
         return Action("send_shortcut", name=name, keys=shortcuts[name])
 
-    mute = Action("run_command", command=MUTE_COMMAND) if system == "linux" else named("Mute")
     row = (
-        (named("Copy"), "sky"),
-        (named("Cut"), "sky"),
-        (named("Paste"), "sky"),
-        (named("Undo"), "yellow"),
-        (named("Redo"), "yellow"),
-        (Action("media_control", media="play_pause"), "green"),
-        (mute, "amber"),
-        (Action("lock_screen"), "white"),
+        (1, named("Copy"), "sky"),
+        (2, named("Cut"), "sky"),
+        (3, named("Paste"), "sky"),
+        (4, named("Undo"), "yellow"),
+        (5, named("Redo"), "yellow"),
+        (6, Action("media_control", media="play_pause"), "green"),
+        (8, Action("lock_screen"), "white"),
     )
-    return tuple(Mapping_(f"pad-8-{i}", action, color) for i, (action, color) in enumerate(row, 1))
+    return tuple(Mapping_(f"pad-8-{place}", action, color) for place, action, color in row)
 
 
-def new_config(layout: Layout, system: str, shortcuts: Mapping[str, str]) -> Config:
+def new_config(layout: Layout, shortcuts: Mapping[str, str]) -> Config:
     """Return a New Config: the System Row's preset and nothing else."""
-    return Config(layout.id, (Layer(DEFAULT, system_row(system, shortcuts)),))
+    return Config(layout.id, (Layer(DEFAULT, system_row(shortcuts)),))
 
 
 def pick_apps(starters: Mapping[str, tuple[str, ...]], installed: Collection[str], limit: int = 16) -> tuple[str, ...]:
@@ -72,14 +67,43 @@ def add_layer(config: Config, ready: Mapping[str, tuple[Mapping_, ...]], layer: 
     return with_mapping(out, DEFAULT, Mapping_(free, Action("show_layer", layer=I3), "white"))
 
 
-def starter_config(shared: Shared, system: str, installed: Collection[str], *, i3: bool) -> Config:
+def launched(config: Config) -> tuple[str, ...]:
+    """Return the App IDs that the Default Layer's Pads and Buttons launch, each once."""
+    found = (m.action.app for m in config.layer(DEFAULT).mappings if m.action.type == "launch_app" and m.action.app)
+    return tuple(dict.fromkeys(found))
+
+
+def with_app_layers(
+    config: Config, before: Config, ready: Mapping[str, tuple[Mapping_, ...]], without: Collection[str] = ()
+) -> Config:
+    """Return the Config with a Layer for every app that the Default Layer launches now and didn't before.
+
+    An app that was there before keeps what it has, so a Layer that was deleted doesn't come back.
+
+    Args:
+        config: The Config as it's about to be saved.
+        before: The Config as it was.
+        ready: The ready-made Layers' Mappings. An app without one gets an empty Layer.
+        without: The App IDs that shouldn't get a Layer.
+    """
+    new = (app for app in launched(config) if app not in launched(before) and app not in without)
+    return reduce(lambda c, app: add_layer(c, ready, app), new, config)
+
+
+def left_behind(config: Config, before: Config) -> tuple[str, ...]:
+    """Return the App IDs whose last Pad on the Default Layer is gone, though they still have a Layer."""
+    layers, now = {layer.id for layer in config.layers}, launched(config)
+    return tuple(app for app in launched(before) if app not in now and app in layers)
+
+
+def starter_config(shared: Shared, installed: Collection[str], *, i3: bool) -> Config:
     """Return the Starter Mappings: apps from the top left, Volume on Fader 1, Scroll on Fader 2, and the System Row.
 
-    Every app that has a ready-made Layer gets it. Apps can take up two rows, but on those Layers only the first shows.
+    Every app gets a Layer, ready-made if there's one for it. Apps can take up two rows, but on a ready-made Layer only
+    the first shows.
 
     Args:
         shared: The files that ship with Lampboard.
-        system: "linux" or "mac".
         installed: The App IDs on this computer.
         i3: Whether i3 is running, so it gets a Layer and the last Pad of the top row.
     """
@@ -91,6 +115,6 @@ def starter_config(shared: Shared, system: str, installed: Collection[str], *, i
         for i, (spot, app) in enumerate(zip(spots, picked, strict=False))
     )
     faders = (Mapping_("fader-1", Action("volume")), Mapping_("fader-2", Action("scroll")))
-    base = Config(shared.layout.id, (Layer(DEFAULT, (*apps, *system_row(system, shared.shortcuts), *faders)),))
-    layers = (*((I3,) if i3 else ()), *(app for app in picked if app in shared.ready))
+    base = Config(shared.layout.id, (Layer(DEFAULT, (*apps, *system_row(shared.shortcuts), *faders)),))
+    layers = (*((I3,) if i3 else ()), *picked)
     return reduce(lambda config, layer: add_layer(config, shared.ready, layer), layers, base)

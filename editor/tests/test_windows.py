@@ -12,7 +12,17 @@ from typing import TypeAlias
 import pytest
 from PySide6.QtCore import QEvent, QPoint, Qt
 from PySide6.QtGui import QContextMenuEvent, QMouseEvent
-from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QPushButton, QScrollArea, QSlider, QSpinBox
+from PySide6.QtWidgets import (
+    QApplication,
+    QCheckBox,
+    QComboBox,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QSlider,
+    QSpinBox,
+)
 from pytestqt.qtbot import QtBot
 
 from lampboard_editor import login, model, subjects
@@ -24,7 +34,7 @@ from lampboard_editor.model import DEFAULT, PRESS_TYPES, Action, Config, Layer, 
 from lampboard_editor.recorder import Recorder
 from lampboard_editor.scan import App, ScanResult
 from lampboard_editor.status import Connection, Light
-from lampboard_editor.store import Setup
+from lampboard_editor.store import Setup, Store
 from lampboard_editor.tools import LoginFacts, Tools
 
 from .conftest import FakeDaemon
@@ -849,8 +859,6 @@ def test_clearing_what_comes_from_the_default_layer(qtbot: QtBot, daemon: FakeDa
     window.refresh()
     next(b for b in window.panel.findChildren(QPushButton) if b.text() == "Edit on Default Layer").click()
     assert window.layer == DEFAULT and window.selected == "pad-1-7"
-    window.edit_control("delete", "pad-1-7")
-    assert window.draft.layer(DEFAULT).find("pad-1-7") is None and window.save()
 
 
 def test_the_buttons_over_the_faders_say_what_they_do(daemon: FakeDaemon, open_window: Open) -> None:
@@ -859,3 +867,99 @@ def test_the_buttons_over_the_faders_say_what_they_do(daemon: FakeDaemon, open_w
     draft = with_mapping(draft, DEFAULT, Mapping_("fader-2", Action("scroll")))
     looks = subjects.fader_button_looks({}, draft, window.shared.layout, "kitty.desktop")
     assert [looks[f"fader-button-{i}"].label for i in (1, 2, 3)] == ["Mute", "Scroll", ""]
+
+
+def tabs(window: MainWindow) -> list[str]:
+    return [each.id for each in window.draft.layers]
+
+
+def test_an_app_and_its_layer_come_and_go_together(
+    qtbot: QtBot, daemon: FakeDaemon, open_window: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = open_window()
+    asked: list[str] = []
+    answers: list[int] = []
+
+    def answer(self: Confirm) -> int:
+        asked.append(next(w.text() for w in self.findChildren(QLabel) if w.objectName() == "heading"))
+        return answers.pop(0)
+
+    monkeypatch.setattr(Confirm, "exec", answer)
+
+    def box() -> QCheckBox | None:
+        return next((b for b in window.panel.findChildren(QCheckBox) if "layer" in b.text()), None)
+
+    def add(control: str, app: str, *, layer: bool = True) -> None:
+        window.pick(control)
+        pick_type(window, "launch_app", qtbot)
+        ticked = box()
+        assert ticked is not None and ticked.isChecked() and ticked.text() == "Also add a layer for this app"
+        window.panel._edit(app=app)
+        if not layer:
+            ticked.click()
+        assert window.save()
+
+    add("pad-1-1", "emacs.desktop")
+    assert tabs(window) == [DEFAULT, "emacs.desktop"] and "Emacs now has its own layer" in window.panel.message.text()
+    assert window.draft.layer("emacs.desktop").mappings == window.shared.ready["emacs.desktop"]
+    assert box() is None, "it has one now"
+    add("pad-1-2", "notes.desktop")
+    add("pad-1-3", "kitty.desktop", layer=False)
+    assert tabs(window) == [DEFAULT, "emacs.desktop", "notes.desktop"]
+
+    # One that was turned down can still be added later.
+    later = box()
+    assert later is not None and not later.isChecked()
+    later.click()
+    qtbot.waitUntil(lambda: box() is None)
+    assert "kitty.desktop" in tabs(window) and window.dirty and window.save()
+
+    # Cancel puts the Pad back, and nothing is asked about a layer with nothing on it.
+    answers += [0]
+    window.edit_control("delete", "pad-1-1")
+    assert not window.dirty and asked == ["Remove Emacs from the Default Layer?"]
+    window.edit_control("delete", "pad-1-2")
+    assert len(asked) == 1 and "notes.desktop" not in tabs(window) and window.save()
+
+    # Keep Its Layer is only asked once.
+    answers += [Confirm.OTHER]
+    window.edit_control("delete", "pad-1-1")
+    assert window.save() and "emacs.desktop" in tabs(window) and len(asked) == 2
+
+    # The same goes for picking Not set, and for another app on the same Pad, which is asked about on Save.
+    window.pick("pad-1-3")
+    answers += [1]
+    pick_type(window, "", qtbot)
+    qtbot.waitUntil(lambda: "kitty.desktop" not in tabs(window))
+    assert window.draft.layer(DEFAULT).find("pad-1-3") is None and window.save()
+    add("pad-1-4", "firefox.desktop")
+    window.panel._edit(app="chromium.desktop")
+    answers += [1]
+    assert window.save() and tabs(window) == [DEFAULT, "emacs.desktop", "chromium.desktop"]
+
+    # An app that's on two Pads keeps its layer when one goes, and a deleted layer doesn't come back.
+    add_again = Mapping_("pad-1-5", Action("launch_app", app="chromium.desktop"))
+    window.draft = with_mapping(window.draft, DEFAULT, add_again)
+    assert window.save()
+    window.edit_control("delete", "pad-1-4")
+    assert "chromium.desktop" in tabs(window) and window.save()
+    window.draft = model.without_layer(window.draft, "chromium.desktop")
+    assert window.save() and window.save() and "chromium.desktop" not in tabs(window)
+    assert not answers and len(asked) == 4
+
+
+def test_an_older_setup_gets_its_layers_once(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    pads = tuple(
+        Mapping_(f"pad-1-{x}", Action("launch_app", app=f"{app}.desktop"))
+        for x, app in enumerate(("emacs", "pcmanfm", "notes"), 1)
+    )
+    before = Config("apc-mini-mk2", (Layer(DEFAULT, pads),))
+    assert Store(tools.places.config, tools.shared.book, tools.now, tools.shared.apps).save_setup(before) is None
+    window = open_window()
+    assert set(tabs(window)) == {DEFAULT, "emacs.desktop", "notes.desktop", "pcmanfm.desktop"} and not window.dirty
+    assert window.notices.text_of("layers").endswith("Added: Emacs, Pcmanfm, Notes.")
+    qtbot.waitUntil(lambda: daemon.count("reload_config") >= 1)
+    window.draft = model.without_layer(window.draft, "emacs.desktop")
+    assert window.save()
+    window.load()
+    assert "emacs.desktop" not in tabs(window)

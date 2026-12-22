@@ -219,7 +219,7 @@ def test_a_setup_is_a_folder_with_a_file_for_each_app(tmp_path: Path) -> None:
 
 def test_ready_made_pads_are_saved_as_the_file_that_ships(tmp_path: Path) -> None:
     s = store(tmp_path)
-    config = starter.starter_config(SHARED, "linux", {"blender.desktop", "kitty.desktop"}, i3=True)
+    config = starter.starter_config(SHARED, {"blender.desktop", "kitty.desktop"}, i3=True)
     assert s.save_setup(config) is None and set(setup(s).config.layers) == set(config.layers)
     for name in ("blender", "kitty", "i3"):
         shipped = (SHARED.folder / f"data/apps/{name}.json").read_bytes()
@@ -356,12 +356,13 @@ def test_starter_mappings() -> None:
     for system in ("linux", "mac"):
         shared = data.load(SHARED.folder, system)
         everything = {a for apps in shared.starters.values() for a in apps}
-        config = starter.starter_config(shared, system, everything, i3=False)
+        config = starter.starter_config(shared, everything, i3=False)
         assert model.parse_config(model.config_bytes(config), "f", shared.book) == config
         base = config.layer(DEFAULT)
         assert sum(m.action.type == "launch_app" for m in base.mappings) == min(len(everything), 16)
-        mute = base.find("pad-8-7")
-        assert mute and mute.action.type == ("run_command" if system == "linux" else "send_shortcut")
+        assert base.find("pad-8-7") is None and base.find("pad-8-8") == Mapping_(
+            "pad-8-8", Action("lock_screen"), "white"
+        )
 
 
 def test_apps_of_a_kind_are_sorted_by_ready_made_pads_and_name() -> None:
@@ -376,8 +377,9 @@ def test_apps_of_a_kind_are_sorted_by_ready_made_pads_and_name() -> None:
 
 
 def test_the_i3_layer() -> None:
-    config = starter.starter_config(SHARED, "linux", {"kitty.desktop", "thunar.desktop"}, i3=True)
-    assert [layer.id for layer in config.layers] == [DEFAULT, "i3", "kitty.desktop"]
+    config = starter.starter_config(SHARED, {"kitty.desktop", "thunar.desktop"}, i3=True)
+    assert [layer.id for layer in config.layers] == [DEFAULT, "i3", "kitty.desktop", "thunar.desktop"]
+    assert config.layer("thunar.desktop").mappings == (), "an app without ready-made Pads gets an empty Layer"
     base = config.layer(DEFAULT)
     assert base.find("pad-1-8") == Mapping_("pad-1-8", Action("show_layer", layer="i3"), "white")
     assert starter.add_layer(config, SHARED.ready, "i3") == config

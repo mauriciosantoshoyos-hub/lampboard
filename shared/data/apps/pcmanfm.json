@@ -2,6 +2,80 @@
   "name": "PCManFM",
   "kind": "files",
   "linux": {
-    "id": "pcmanfm.desktop"
+    "id": "pcmanfm.desktop",
+    "shortcuts": {
+      "PCManFM: Parent Folder": "M-Up",
+      "PCManFM: Home Folder": "M-Home",
+      "PCManFM: New Folder": "C-S-n",
+      "PCManFM: Rename": "F2",
+      "PCManFM: Properties": "M-Return",
+      "PCManFM: Invert Selection": "C-i",
+      "PCManFM: Show Hidden": "C-h",
+      "PCManFM: Filter": "C-e",
+      "PCManFM: Terminal Here": "F4",
+      "PCManFM: Side Pane": "F9",
+      "PCManFM: Two Panes": "F3"
+    },
+    "translations": {
+      "Find": { "keys": "C-S-f" },
+      "Zoom In": { "keys": "C-equal" },
+      "Close Window": { "keys": "C-q" },
+      "Undo": { "unavailable": true },
+      "Redo": { "unavailable": true },
+      "Save": { "unavailable": true },
+      "Replace": { "unavailable": true },
+      "Reopen Closed Tab": { "unavailable": true },
+      "Private Window": { "unavailable": true },
+      "History": { "unavailable": true }
+    },
+    "layer": [
+      {
+        "color": "sky",
+        "shortcuts": [
+          "New Tab",
+          "Close Tab",
+          "Previous Tab",
+          "Next Tab",
+          "New Window",
+          "PCManFM: Two Panes",
+          "PCManFM: Side Pane",
+          "PCManFM: Terminal Here"
+        ]
+      },
+      {
+        "color": "green",
+        "shortcuts": [
+          "Back",
+          "Forward",
+          "PCManFM: Parent Folder",
+          "PCManFM: Home Folder",
+          "Reload",
+          "Address Bar",
+          "Bookmark",
+          "Find"
+        ]
+      },
+      {
+        "color": "purple",
+        "shortcuts": [
+          "PCManFM: New Folder",
+          "PCManFM: Rename",
+          "PCManFM: Properties",
+          "Select All",
+          "PCManFM: Invert Selection",
+          "PCManFM: Show Hidden",
+          "PCManFM: Filter"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
+          "Zoom Out",
+          "Reset Zoom",
+          "Zoom In",
+          "Full Screen"
+        ]
+      }
+    ]
   }
 }

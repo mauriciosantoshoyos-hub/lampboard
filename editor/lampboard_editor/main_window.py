@@ -105,6 +105,9 @@ class MainWindow(QWidget):
         self.login: LoginFacts | None = None
         self.outputs: tuple[Output, ...] = ()
         self.copied: Mapping_ | None = None
+        self._no_layer: frozenset[str] = frozenset()  # Controls whose app shouldn't get a Layer on the next save
+        self._kept: frozenset[str] = frozenset()  # apps whose Layer stays though their Pad is gone
+        self._reload_due = False
         self.setup: SetupScreen | None = None
         self.logs: LogsPanel | None = None
         self.others: QObject | None = None  # listens for a second Editor
@@ -192,6 +195,7 @@ class MainWindow(QWidget):
         self.view.key_wanted.connect(lambda what: self.edit_control(what, self.selected))
         self.panel.off_wanted.connect(lambda: self.edit_control("delete", self.selected))
         self.panel.default_wanted.connect(lambda: self.pick_layer(DEFAULT))
+        self.panel.layer_wanted.connect(self._layer_wanted)
         self.view.can_move = lambda source, target: (
             not self._locked(self.layer)
             and subjects.can_move(self.draft, self.shared.layout, self.layer, source, target)
@@ -222,7 +226,7 @@ class MainWindow(QWidget):
         hints.colorSchemeChanged.connect(lambda _: self._apply_theme(str(self.tools.options.value("theme", "system"))))
 
     def _new_config(self) -> Config:
-        return starter.new_config(self.shared.layout, self.tools.system, self.shared.shortcuts)
+        return starter.new_config(self.shared.layout, self.shared.shortcuts)
 
     # Loading, and files that can't be used
 
@@ -239,7 +243,11 @@ class MainWindow(QWidget):
         self.has_file = not isinstance(setup, Missing)
         self.saved = setup.config if isinstance(setup, SetupFiles) else self._new_config()
         self.read_only = isinstance(setup, (Rejected, Failure))
+        if isinstance(setup, SetupFiles):
+            self._add_missing_layers()
+            setup = self.store.load_setup()
         self.draft = self.saved
+        self._forget_answers()
         self._use_files(setup)
         self._explain("config", self.store.old_path, setup)
         self._explain("settings", self.store.settings_path, settings)
@@ -247,6 +255,25 @@ class MainWindow(QWidget):
         if self.layer != DEFAULT and all(each.id != self.layer for each in self.draft.layers):
             self.layer = DEFAULT
         self.refresh()
+
+    def _add_missing_layers(self) -> None:
+        """Give every app on the Default Layer its Layer, once, for a setup from before that happened by itself."""
+        options, before = self.tools.options, self.saved
+        if options.value("appLayers", False, bool):
+            return
+        nothing = Config(before.controller)
+        wanted = starter.with_app_layers(before, nothing, self.tools.shared.ready)
+        added = [app_name(each.id, self.world) for each in wanted.layers[len(before.layers) :]]
+        if added:
+            if self.store.save_setup(wanted, before, self._names()):
+                return  # it's tried again next time
+            self.saved, self._reload_due, self._stamp = wanted, True, self.store.stamp()
+            text = f"Every app on your Default Layer has its own layer now. Added: {', '.join(added)}."
+            self.notices.show_notice("layers", text, (("Close", lambda: self.notices.clear_notice("layers")),))
+        options.setValue("appLayers", True)
+
+    def _forget_answers(self) -> None:
+        self._no_layer, self._kept = frozenset(), frozenset()
 
     def _use_files(self, setup: object) -> None:
         """Take over what the setup's files say about shortcuts, and point out their mistakes."""
@@ -451,6 +478,18 @@ class MainWindow(QWidget):
 
         self._in_background(lambda: find_outputs(runner), done)
 
+    def _offer_layer(self, control: str) -> bool | None:
+        """Return whether the box for adding the app's Layer is ticked, or None if there's nothing to offer.
+
+        It's ticked for a new Pad. For one that was there already the Layer was deleted or turned down, so it isn't.
+        """
+        mapping = self.draft.layer(DEFAULT).find(control) if self.layer == DEFAULT else None
+        if mapping is None or mapping.action.type != "launch_app":
+            return None
+        if any(each.id == mapping.action.app for each in self.draft.layers):
+            return None
+        return mapping.action.app not in starter.launched(self.saved) and control not in self._no_layer
+
     def _subject(self, control: Control) -> Subject:
         return subjects.subject_for(
             control,
@@ -461,6 +500,7 @@ class MainWindow(QWidget):
             self.settings.translations,
             no_permission=self.no_permission,
             locked=self._locked(self.layer),
+            offer_layer=self._offer_layer(control.id),
         )
 
     def _apply_theme(self, name: str) -> None:
@@ -565,7 +605,7 @@ class MainWindow(QWidget):
 
     def _suggested(self, scan: ScanResult) -> Config:
         apps = {a.id for a in scan.apps}
-        return starter.starter_config(self.shared, self.tools.system, apps, i3=self._has_i3())
+        return starter.starter_config(self.shared, apps, i3=self._has_i3())
 
     def use_suggested(self) -> None:
         """Scan, then ask before putting the Starter Mappings in place of this setup."""
@@ -603,7 +643,8 @@ class MainWindow(QWidget):
     # Editing and saving
 
     def _edited(self, mapping: Mapping_ | None) -> None:
-        before = self.draft.layer(self.layer).find(self.selected)
+        whole = self.draft
+        before = whole.layer(self.layer).find(self.selected)
         if mapping is None:
             self.draft = model.without_mapping(self.draft, self.layer, self.selected)
         else:
@@ -614,6 +655,52 @@ class MainWindow(QWidget):
         shape = (before.action.type, before.color) if before else None
         if shape != ((mapping.action.type, mapping.color) if mapping else None):
             QTimer.singleShot(0, self._show_panel)  # after the click that caused this is over
+        if before and before.action.type == "launch_app" and (mapping is None or mapping.action.type != "launch_app"):
+            QTimer.singleShot(0, lambda: self._settle_layers(whole))
+
+    def _settle_layers(self, before: Config) -> bool:
+        """Ask about the Layer of every app whose last Pad on the Default Layer is gone. An empty one just goes.
+
+        Args:
+            before: What to go back to on Cancel.
+
+        Returns:
+            Whether to go on, which is what everything but Cancel means.
+        """
+        for app in starter.left_behind(self.draft, self.saved):
+            name, pads = app_name(app, self.world), len(self.draft.layer(app).mappings)
+            if app in self._kept:
+                continue
+            if pads:
+                count = "1 control" if pads == 1 else f"{pads} controls"
+                lines = [f"{name} also has its own layer, with {count} set. Remove that too?"]
+                title = f"Remove {name} from the Default Layer?"
+                answer = Confirm(title, lines, "Remove Both", self, other="Keep Its Layer").exec()
+                if not answer:
+                    self.draft = before
+                    self.refresh()
+                    return False
+                if answer == Confirm.OTHER:
+                    self._kept |= {app}
+                    continue
+            self.draft = model.without_layer(self.draft, app)
+            self._show_tabs()
+        return True
+
+    def _layer_added(self, app: str) -> None:
+        self.refresh()
+        self.panel.say(f"Added {app_name(app, self.world)}'s layer. Press Save to keep it.")
+
+    def _layer_wanted(self, on: bool) -> None:
+        """Remember whether the app on this Control should get a Layer, or add it now if the Pad isn't new."""
+        mapping = self.draft.layer(DEFAULT).find(self.selected)
+        if on and mapping and mapping.action.app in starter.launched(self.saved):
+            self.draft = starter.add_layer(self.draft, self.shared.ready, mapping.action.app)
+            QTimer.singleShot(0, lambda: self._layer_added(mapping.action.app))  # after the click on the box is over
+        elif on:
+            self._no_layer -= {self.selected}
+        else:
+            self._no_layer |= {self.selected}
 
     def move_control(self, source: str, target: str) -> None:
         """Move what a Control does to another one, or swap the two. Like any edit, it isn't saved until Save."""
@@ -675,12 +762,15 @@ class MainWindow(QWidget):
             self._select(control)
             self.test()
             return
+        before = self.draft
         if what == "paste" and self.copied:
             pad = self.shared.layout.by_id[control].kind == "pad"
             said = "Pasted"
             self.draft = model.with_pasted(self.draft, self.layer, self.copied, control, colored=pad)
         else:
             self.draft, said = subjects.without_control(self.draft, self.layer, control)
+        if not self._settle_layers(before):
+            return
         self._select(control)
         self._show_view()
         self.panel.say(f"{said}. Press Save to keep it.")
@@ -693,6 +783,13 @@ class MainWindow(QWidget):
                     where = describe(self.shared.layout.by_id[m.control])
                     self.panel.say(f"Add {part} to {where} before saving.")
                     return False
+        if not self._settle_layers(self.draft):
+            return False
+        base = self.draft.layer(DEFAULT)
+        without = [m.action.app for m in base.mappings if m.control in self._no_layer]
+        had = len(self.draft.layers)
+        self.draft = starter.with_app_layers(self.draft, self.saved, self.shared.ready, without)
+        added = [app_name(each.id, self.world) for each in self.draft.layers[had:]]
         failure = self.store.save_setup(self.draft, self.saved, self._names())
         if failure:
             self.log.write("error", "config.save_failed", "A save didn't work", reason=_kind(failure))
@@ -702,8 +799,13 @@ class MainWindow(QWidget):
         self.saved, self.has_file = self.draft, True
         self._stamp = self.store.stamp()
         self._use_files(self.store.load_setup())
+        self._forget_answers()
         self.panel.set_dirty(False)
-        self.panel.say("Saved." if self.link.is_connected else "Saved. The Daemon will use it when it starts.")
+        said = "Saved." if self.link.is_connected else "Saved. The Daemon will use it when it starts."
+        if added:
+            self.refresh()
+            said += f" {' and '.join(added)} now {'has its' if len(added) == 1 else 'have their'} own layer."
+        self.panel.say(said)
         self.reload_daemon()
         return True
 
@@ -791,6 +893,9 @@ class MainWindow(QWidget):
         )
 
     def _link_changed(self) -> None:
+        if self.link.is_connected and self._reload_due:
+            self._reload_due = False
+            self.reload_daemon()
         if not self.link.is_connected:
             self._mapping_on = self._mapping_seen = False
             self._look_at_login()

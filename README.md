@@ -24,11 +24,11 @@ Lampboard is two programs. The **Daemon** (`lampboard-daemon`) runs in the backg
 
 It walks you through setup. Press **Start It Now** to start the Daemon, then **Scan System** to set up a few pads.
 
-**Ready-made pads:** in the Editor, open Settings and press **Use Suggested Pads**. It puts your apps on the pads by kind, and gives i3, browsers, kitty, Alacritty, Emacs and Blender their own pads. It replaces your setup, and keeps a backup.
+**Ready-made pads:** in the Editor, open Settings and press **Use Suggested Pads**. It puts your apps on the pads by kind, and gives each of them a layer of its own. i3, browsers, kitty, Alacritty, Emacs, gVim, Blender and PCManFM come with ready-made pads there, and the other layers start empty. It replaces your setup, and keeps a backup.
 
 - **Drag a pad** in the Editor to move it, or drop it on another one to swap them. **Right-click** one to copy, paste, test or delete it. Then press Save.
 - **The button over a fader** mutes a volume fader's output, or turns a scroll fader off and on.
-- **App layers** show by themselves when that app is in front.
+- **App layers** show by themselves when that app is in front. An app you put on a pad gets one too, unless you untick the box. Take its last pad away, and the Editor asks whether its layer should go as well.
 - **i3's layer** opens with the i3 pad. Press it again, or Clip Stop, to go back.
 - **Save Layout as PDF**, also in Settings, makes one page per layer to print.
 
