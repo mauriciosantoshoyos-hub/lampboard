@@ -10,7 +10,13 @@ What it does and why is in the spec, one folder up: `lampboard-spec.md`, with th
 
     guix package -f guix.scm
 
-**Mac:** build the app on a Mac with `make mac CERTIFICATE="..."`. [packaging/macos/build.sh](packaging/macos/build.sh) explains the certificate. macOS warns the first time it's opened: allow it in System Settings, under Privacy & Security.
+**Mac** (13 or later):
+
+    xcode-select --install
+    brew install go python
+    make install-mac
+
+It builds the app, puts it in Applications and opens it. Allow it under Accessibility when it asks. After an update, run `make install-mac` again, and allow it again too: [packaging/macos/build.sh](packaging/macos/build.sh) says how a certificate avoids that. It hasn't been tried on a Mac yet, so the first build may stop with an error.
 
 **Other Linux:** `make install`. You need Go, the ALSA headers, Python 3.11 with PySide6 and python-xlib.
 

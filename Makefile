@@ -2,12 +2,14 @@
 # make test     every test
 # make try      run everything from here, with a pretend controller and throwaway settings
 # make install  PREFIX=/usr/local, for a Linux without Guix
-# make mac      Lampboard.app; run it on a Mac, with CERTIFICATE="name of your signing certificate"
+# make mac      Lampboard.app; run it on a Mac. CERTIFICATE="name of a signing certificate" is optional
+# make install-mac   the same, then puts it in Applications and opens it
 
 PREFIX ?= /usr/local
 SHARE = $(DESTDIR)$(PREFIX)/share
+MAC_APP = /Applications/Lampboard.app
 
-.PHONY: build test test-go test-editor data try install mac clean
+.PHONY: build test test-go test-editor data try install mac install-mac clean
 
 build:
 	go build -o bin/ ./cmd/...
@@ -40,6 +42,12 @@ install: build
 
 mac:
 	packaging/macos/build.sh "$(CERTIFICATE)"
+
+install-mac: mac
+	-[ ! -x $(MAC_APP)/Contents/MacOS/lampboard ] || $(MAC_APP)/Contents/MacOS/lampboard stop
+	rm -rf $(MAC_APP)
+	ditto dist/Lampboard.app $(MAC_APP)
+	open $(MAC_APP)
 
 clean:
 	rm -rf bin build dist

@@ -1,17 +1,25 @@
 #!/bin/sh
-# Build and sign Lampboard.app. Run it on a Mac with macOS 13 or later.
+# Build Lampboard.app. Run it on a Mac with macOS 13 or later.
 #
 # You need: Xcode's command line tools (xcode-select --install), Go, and Python 3.11 or later.
 #
-#   packaging/macos/build.sh "Lampboard Self-Signed"
+#   packaging/macos/build.sh                           for your own Mac
+#   packaging/macos/build.sh "Lampboard Self-Signed"   with a certificate
 #
-# The argument is the name of a code-signing certificate in your keychain. Make one once, in Keychain Access:
-# Certificate Assistant > Create a Certificate, Identity Type "Self Signed Root", Certificate Type "Code Signing".
-# Always sign with the same one, and keep a backup of it: macOS ties the Accessibility permission to it, so with a new
-# certificate everyone has to allow Lampboard again.
+# Without a certificate, macOS forgets that Lampboard is allowed under Accessibility every time it's built again. To
+# avoid that, make a certificate once, in Keychain Access: Certificate Assistant > Create a Certificate, Identity Type
+# "Self Signed Root", Certificate Type "Code Signing". Always sign with the same one, and keep a backup of it.
 set -eu
 
-certificate=${1:?"Give the name of your code-signing certificate, for example: build.sh \"Lampboard Self-Signed\""}
+certificate=${1:-}
+[ "$(uname)" = Darwin ] || { echo "This only works on a Mac." >&2; exit 1; }
+need() { command -v "$1" >/dev/null 2>&1 || { echo "$1 isn't installed. Run: $2" >&2; exit 1; }; }
+xcode-select -p >/dev/null 2>&1 || { echo "Apple's build tools aren't installed. Run: xcode-select --install" >&2; exit 1; }
+need go "brew install go"
+need python3 "brew install python"
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' ||
+  { echo "Python is too old: it has to be 3.11 or later. Run: brew install python" >&2; exit 1; }
+
 root=$(cd "$(dirname "$0")/../.." && pwd)
 here="$root/packaging/macos"
 work="$root/build/macos"
@@ -50,7 +58,12 @@ cp "$here/io.github.lampboard.daemon.plist" "$app/Contents/Library/LaunchAgents/
 cp "$root/LICENSE" "$app/Contents/Resources/LICENSE.txt"
 cp "$here/QT-LICENSE-NOTE.txt" "$here/licenses/LGPL-3.txt" "$here/licenses/GPL-3.txt" "$app/Contents/Resources/"
 
-echo "Signing with \"$certificate\""
+if [ -n "$certificate" ]; then
+  echo "Signing with \"$certificate\""
+else
+  echo "Signing for this Mac only"
+  certificate=-
+fi
 codesign --force --deep --sign "$certificate" "$app/Contents/Helpers/Lampboard Editor.app"
 codesign --force --sign "$certificate" --identifier io.github.lampboard.cli "$app/Contents/MacOS/lampboard"
 codesign --force --sign "$certificate" --identifier io.github.lampboard "$app"
