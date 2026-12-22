@@ -11,16 +11,52 @@ import (
 
 func itoa(n int) string { return strconv.Itoa(n) }
 
+// Joystick is how one Fader answers to being pushed (see spec: Joystick Faders).
+type Joystick struct {
+	low, high int     // the ends of the Dead Zone
+	fastest   float64 // steps a second at either end
+}
+
+const (
+	middle          = 64
+	defaultDeadZone = 13 // percent of the way from the middle to either end
+	defaultSpeed    = 40
+)
+
+// NewJoystick returns the Joystick for an Action. A Scroll that says nothing
+// about its Dead Zone or its speed gets the same ones as Volume.
+func NewJoystick(a config.Action) Joystick {
+	zone, speed := defaultDeadZone, defaultSpeed
+	if a.DeadZone > 0 {
+		zone = a.DeadZone
+	}
+	if a.MaxSpeed > 0 {
+		speed = a.MaxSpeed
+	}
+	half := int(math.Round(float64(zone) * (127 - middle) / 100))
+	return Joystick{low: middle - half, high: middle + half, fastest: float64(speed)}
+}
+
+// Rests reports whether a value is in the Dead Zone.
+func (j Joystick) Rests(value int) bool { return value >= j.low && value <= j.high }
+
 // Speed returns how many steps a second a Fader makes at a value: positive for
-// up, negative for down, 0 in the Dead Zone (see spec: Joystick Faders).
-func Speed(value int) float64 {
+// up, negative for down, 0 in the Dead Zone.
+func (j Joystick) Speed(value int) float64 {
+	from := min(slowest, j.fastest)
 	switch {
-	case value > deadHigh:
-		return slowest + (fastest-slowest)*float64(value-deadHigh-1)/float64(127-deadHigh-1)
-	case value < deadLow:
-		return -(slowest + (fastest-slowest)*float64(deadLow-1-value)/float64(deadLow-1))
+	case value > j.high:
+		return from + (j.fastest-from)*float64(value-j.high-1)/float64(127-j.high-1)
+	case value < j.low:
+		return -(from + (j.fastest-from)*float64(j.low-1-value)/float64(j.low-1))
 	}
 	return 0
+}
+
+// joystick returns how a Fader works on the Active Layer.
+func (s State) joystick(id layout.ControlID) Joystick {
+	m, _, _ := s.lookup(id)
+	return NewJoystick(m.Action)
 }
 
 // move handles a Fader reaching a new value.
@@ -34,7 +70,7 @@ func move(s State, now Moment, e Move) (State, []Effect) {
 	}
 	f := s.faders[c.ID]
 	f.known, f.value = true, e.Value
-	f.armed = f.armed || inDeadZone(e.Value)
+	f.armed = f.armed || s.joystick(c.ID).Rests(e.Value)
 	if f.used && now-f.usedAt < FaderMergeTime {
 		f.pending = true
 		return withFader(s, c.ID, f), nil
@@ -57,9 +93,9 @@ func useFader(s State, now Moment, id layout.ControlID, keyDown bool) (State, []
 		return dropped(s, id, why)
 	case keyDown:
 		s, out := keyHeld(s, now, id)
-		return withFader(s, id, disarm(f)), out
+		return disarm(s, id, f), out
 	case s.shift:
-		s = withFader(s, id, disarm(f))
+		s = disarm(s, id, f)
 		if s.shown == id {
 			return s, nil
 		}
@@ -81,7 +117,7 @@ func useFader(s State, now Moment, id layout.ControlID, keyDown bool) (State, []
 // drives reports whether a Fader's current value makes something happen.
 func (s State) drives(id layout.ControlID, f fader) bool {
 	m, _, ok := s.lookup(id)
-	if !ok || !f.armed || inDeadZone(f.value) {
+	if !ok || !f.armed || NewJoystick(m.Action).Rests(f.value) {
 		return false
 	}
 	return m.Action.Type == config.Volume || m.Action.Type == config.Scroll && f.scrollOn
@@ -113,7 +149,7 @@ func moveSwitch(s State, now Moment, e Move) (State, []Effect) {
 	for id, f := range s.faders {
 		if f.scrollOn != on {
 			f.scrollOn = on
-			s = withFader(s, id, disarm(f))
+			s = disarm(s, id, f)
 		}
 	}
 	return s, nil
@@ -150,7 +186,7 @@ func tickFaders(s State, now Moment, keyDown bool) (State, []Effect) {
 			continue
 		}
 		if s.blocked() != "" || !s.drives(c.ID, f) {
-			s = withFader(s, c.ID, disarm(f))
+			s = disarm(s, c.ID, f)
 			continue
 		}
 		any = true
@@ -165,7 +201,7 @@ func tickFaders(s State, now Moment, keyDown bool) (State, []Effect) {
 // advance moves one Fader on by one 50 ms tick, and sends the whole steps it owes.
 func advance(s State, now Moment, id layout.ControlID, keyDown bool) (State, []Effect) {
 	f := s.faders[id]
-	f.total += Speed(f.value) * FaderTick.Seconds()
+	f.total += s.joystick(id).Speed(f.value) * FaderTick.Seconds()
 	steps := int(math.Trunc(f.total + math.Copysign(1e-9, f.total)))
 	f.total -= float64(steps)
 	s = withFader(s, id, f)
@@ -174,7 +210,7 @@ func advance(s State, now Moment, id layout.ControlID, keyDown bool) (State, []E
 	}
 	if keyDown {
 		s, out := keyHeld(s, now, id)
-		return withFader(s, id, disarm(f)), out
+		return disarm(s, id, f), out
 	}
 	m, layer, _ := s.lookup(id)
 	j := job{control: id, action: m.Action, app: s.focus, layer: layer, fader: id}

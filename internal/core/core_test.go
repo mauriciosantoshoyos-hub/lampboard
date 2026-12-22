@@ -376,10 +376,46 @@ func (r *rig) moveTo(id string, values ...int) []Effect {
 }
 
 func TestSpeed(t *testing.T) {
-	for v, want := range map[int]float64{0: -40, 55: -2, 56: 0, 64: 0, 72: 0, 73: 2, 127: 40} {
-		if got := Speed(v); got != want {
-			t.Errorf("Speed(%d) = %v, want %v", v, got, want)
+	for _, c := range []struct {
+		action config.Action
+		want   map[int]float64
+	}{
+		{config.Action{Type: config.Volume}, map[int]float64{0: -40, 55: -2, 56: 0, 64: 0, 72: 0, 73: 2, 127: 40}},
+		{config.Action{Type: config.Scroll}, map[int]float64{0: -40, 55: -2, 56: 0, 64: 0, 72: 0, 73: 2, 127: 40}},
+		{config.Action{Type: config.Scroll, DeadZone: 2, MaxSpeed: 10}, map[int]float64{0: -10, 62: -2, 63: 0, 65: 0, 66: 2, 127: 10}},
+		{config.Action{Type: config.Scroll, DeadZone: 50, MaxSpeed: 100}, map[int]float64{0: -100, 31: -2, 32: 0, 96: 0, 97: 2, 127: 100}},
+		{config.Action{Type: config.Scroll, MaxSpeed: 2}, map[int]float64{0: -2, 30: -2, 64: 0, 100: 2, 127: 2}},
+	} {
+		for v, want := range c.want {
+			if got := NewJoystick(c.action).Speed(v); got != want {
+				t.Errorf("%+v at %d: %v, want %v", c.action, v, got, want)
+			}
 		}
+	}
+}
+
+func TestEveryScrollFaderHasItsOwnFeel(t *testing.T) {
+	r := newRig(t, false)
+	r.load(
+		`default|{"control":"fader-1","action":{"type":"scroll","dead_zone":40,"max_speed":10}}`,
+		`default|{"control":"fader-2","action":{"type":"scroll","dead_zone":3,"max_speed":60}}`,
+	)
+	r.moveTo("fader-1", 64, 85)
+	if got := r.drain(time.Second); got != 0 {
+		t.Fatalf("85 is in the wide Dead Zone, got %d steps", got)
+	}
+	r.moveTo("fader-1", 127)
+	if got := r.drain(time.Second); got < 9 || got > 11 {
+		t.Fatalf("got %d steps in a second, want 10", got)
+	}
+	r.moveTo("fader-1", 64)
+	r.moveTo("fader-2", 70)
+	if got := r.drain(time.Second); got != 0 {
+		t.Fatalf("70 is outside the narrow Dead Zone, so it isn't Armed yet, got %d steps", got)
+	}
+	r.moveTo("fader-2", 64, 0)
+	if got := r.drain(time.Second); got > -58 || got < -62 {
+		t.Fatalf("got %d steps in a second, want -60", got)
 	}
 }
 

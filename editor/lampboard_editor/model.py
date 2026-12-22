@@ -33,6 +33,7 @@ FADER_TYPES = ("volume", "scroll", "nothing")
 FIELDS: Mapping[str, tuple[str, ...]] = {
     "launch_app": ("app",), "send_shortcut": ("name", "keys"), "open_url": ("url",), "open_file": ("path",),
     "run_command": ("name", "command"), "media_control": ("media",), "show_layer": ("layer",),
+    "scroll": ("dead_zone", "max_speed"),
 }  # fmt: skip
 """The fields each Action Type has besides its type."""
 
@@ -50,6 +51,10 @@ class Action:
     command: str = ""
     media: str = ""
     layer: str = ""
+    dead_zone: int = 0
+    """For Scroll: how far from the middle nothing happens, as a percentage. 0 is the usual 13."""
+    max_speed: int = 0
+    """For Scroll: steps a second with the Fader all the way up or down. 0 is the usual 40."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -285,8 +290,22 @@ def decode_mapping(doc: Node) -> Mapping_:
 
 
 def _decode_action(doc: Node) -> Action:
+    def number(name: str) -> int:
+        value = doc.get(name)
+        return (whole_number(value) if value else None) or 0
+
     return Action(
-        *(text_of(doc, name) for name in ("type", "app", "keys", "name", "url", "path", "command", "media", "layer"))
+        type=text_of(doc, "type"),
+        app=text_of(doc, "app"),
+        keys=text_of(doc, "keys"),
+        name=text_of(doc, "name"),
+        url=text_of(doc, "url"),
+        path=text_of(doc, "path"),
+        command=text_of(doc, "command"),
+        media=text_of(doc, "media"),
+        layer=text_of(doc, "layer"),
+        dead_zone=number("dead_zone"),
+        max_speed=number("max_speed"),
     )
 
 
@@ -359,12 +378,12 @@ def parse_profile(data: bytes, file: str, book: Rulebook) -> Profile | Rejected:
 # Writing
 
 
-def action_json(action: Action) -> dict[str, str]:
+def action_json(action: Action) -> dict[str, object]:
     """Return an Action the way the Config writes it."""
-    out = {"type": action.type}
+    out: dict[str, object] = {"type": action.type}
     for name in FIELDS.get(action.type, ()):
-        value: str = getattr(action, name)
-        if value or name != "name":
+        value: str | int = getattr(action, name)
+        if value or name not in ("name", "dead_zone", "max_speed"):
             out[name] = value
     return out
 

@@ -18,6 +18,7 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 - **A file with a mistake is loaded all the same,** and what's wrong with it is red. The spec turns down the whole Config. A mistake in one Pad turns that Pad red, and any other mistake turns all of the app's Pads red, because they can't be trusted. The Status Light is amber and says why. The Editor never writes to a file that it can't use, unless you press Start fresh or Restore last backup.
 - **Saving only writes the files that changed,** and backs up those. Backups are in `apc-mini-mk2/backups/`.
 - **The Editor looks at the files again** when its window comes to the front, unless there are unsaved changes.
+- **Every Scroll Fader has its own dead zone and max speed.** The spec has one of each for all of them, and those are still what a Fader starts with: 13% either side of the middle (56 to 72) and 40 steps a second. In the setup they're `dead_zone` (2 to 50) and `max_speed` (2 to 100). Volume keeps the spec's.
 - **LibreOffice** can get Pads that launch it too, as the kind `office`.
 - **Record takes over the keyboard,** so i3 can't act on a combo that's being recorded. A combo can also be pressed one key at a time. Because of that, a modifier on its own is only recorded once Done is pressed.
 - **Save Layout as PDF** is new, in Settings.

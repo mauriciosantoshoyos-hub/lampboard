@@ -29,12 +29,9 @@ const (
 const (
 	MaxCommands = 8
 	MaxQueue    = 64
-	deadLow     = 56
-	deadHigh    = 72
 	switchLow   = 60
 	switchHigh  = 68
 	slowest     = 2.0
-	fastest     = 40.0
 )
 
 // Env holds what never changes while the Daemon runs.

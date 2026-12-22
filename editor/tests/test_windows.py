@@ -10,7 +10,7 @@ from typing import TypeAlias
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QPushButton, QScrollArea
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QPushButton, QScrollArea, QSlider, QSpinBox
 from pytestqt.qtbot import QtBot
 
 from lampboard_editor import login, model
@@ -603,8 +603,8 @@ def test_nothing_is_cut_off_in_the_side_panel(
             body = scroll.widget()
             assert body is not None and body.width() <= scroll.viewport().width(), f"too wide at {width}"
 
-    for kind in (*PRESS_TYPES, "volume"):
-        control = "fader-3" if kind == "volume" else "pad-3-3"
+    for kind in (*PRESS_TYPES, "volume", "scroll"):
+        control = "fader-3" if kind in ("volume", "scroll") else "pad-3-3"
         window.draft = with_mapping(window.saved, DEFAULT, Mapping_(control, Action(kind, app="1.desktop"), "sky"))
         window.selected = control
         window.refresh()
@@ -628,3 +628,29 @@ def test_exit(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
     assert window.isVisible() and "unsaved changes" in window.notices.text_of("ask")
     window.notices.press("ask", "Discard")
     assert not window.isVisible()
+
+
+def test_a_scroll_faders_feel(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.pick("fader-3")
+    pick_type(window, "scroll", qtbot)
+
+    def field(kind: type[QSpinBox] | type[QSlider], name: str) -> QSpinBox | QSlider:
+        return next(w for w in window.panel.findChildren(kind) if w.accessibleName() == name)
+
+    assert (field(QSpinBox, "Dead zone").value(), field(QSpinBox, "Max speed").value()) == (13, 40)
+    field(QSlider, "Dead zone").setValue(5)
+    field(QSpinBox, "Max speed").setValue(80)
+    assert field(QSpinBox, "Dead zone").value() == 5 and field(QSlider, "Max speed").value() == 80
+    assert window.save()
+    assert saved_config(window).layer(DEFAULT).find("fader-3") == Mapping_(
+        "fader-3", Action("scroll", dead_zone=5, max_speed=80)
+    )
+    window.pick("pad-1-1")
+    window.pick("fader-3")
+    assert field(QSpinBox, "Dead zone").value() == 5
+    field(QSlider, "Dead zone").setValue(13)
+    field(QSlider, "Max speed").setValue(40)
+    assert window.save()
+    text = (window.store.setup_folder / "default.json").read_text()
+    assert '{ "control": "fader-3", "action": { "type": "scroll" } }' in text, "the usual values aren't saved"

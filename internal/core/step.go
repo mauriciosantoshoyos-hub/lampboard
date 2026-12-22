@@ -96,8 +96,6 @@ func warn(event, text string, f ...LogField) Log  { return logAt("warn", event, 
 
 func field(name, value string) LogField { return LogField{Name: name, Value: value} }
 
-func inDeadZone(v int) bool { return v >= deadLow && v <= deadHigh }
-
 // withFader returns s with one Fader replaced.
 func withFader(s State, id layout.ControlID, f fader) State {
 	s.faders = maps.Clone(s.faders)
@@ -107,18 +105,16 @@ func withFader(s State, id layout.ControlID, f fader) State {
 
 // disarm stops a Fader until its value is inside the Dead Zone. One that's
 // already resting there is ready straight away.
-func disarm(f fader) fader {
-	f.armed = f.known && inDeadZone(f.value)
+func disarm(s State, id layout.ControlID, f fader) State {
+	f.armed = f.known && s.joystick(id).Rests(f.value)
 	f.moving, f.total, f.waiting = false, 0, 0
-	return f
+	return withFader(s, id, f)
 }
 
 func disarmAll(s State) State {
-	all := map[layout.ControlID]fader{}
 	for id, f := range s.faders {
-		all[id] = disarm(f)
+		s = disarm(s, id, f)
 	}
-	s.faders = all
 	return s
 }
 
@@ -274,7 +270,7 @@ func runControl(s State, now Moment, c layout.Control) (State, []Effect) {
 	case layout.FaderButton:
 		f := s.faders[c.Fader]
 		f.scrollOn = !f.scrollOn
-		return withFader(s, c.Fader, disarm(f)), nil
+		return disarm(s, c.Fader, f), nil
 	}
 	m, layer, ok := s.lookup(c.ID)
 	if !ok || m.Action.Type == config.Nothing {

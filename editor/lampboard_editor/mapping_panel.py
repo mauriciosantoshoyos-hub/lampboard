@@ -16,6 +16,8 @@ from PySide6.QtWidgets import (
     QLineEdit,
     QPushButton,
     QScrollArea,
+    QSlider,
+    QSpinBox,
     QVBoxLayout,
     QWidget,
 )
@@ -40,13 +42,20 @@ NEEDS: Mapping[str, tuple[str, str]] = {
 }  # fmt: skip
 """The field each Action Type can't do without, and what to call it."""
 
+FEEL = (
+    ("dead_zone", "Dead zone", 2, 50, 13, "\u00b1 ", " %"),
+    ("max_speed", "Max speed", 2, 100, 40, "", " steps a second"),
+)
+"""What can be set for a Scroll: the field, its title, the lowest, the highest and the usual value, and its unit."""
+
 HINTS: Mapping[str, str] = {
     "shut_down": "Asks first: a window says \u201cPress again to shut down\u201d.",
     "reboot": "Asks first: a window says \u201cPress again to reboot\u201d.",
     "volume": "Works like a joystick. Push up to raise the volume and down to lower it. The further you push, "
     "the faster it goes. The middle does nothing.",
-    "scroll": "Works like a joystick. Push up or down to scroll. The further you push, the faster it goes. "
-    "The middle does nothing.",
+    "scroll": "Works like a joystick. Push up or down to scroll. The further you push, the faster it goes.\n\n"
+    "Dead zone: how far from the middle you can move it before anything happens.\n\n"
+    "Max speed: how fast it scrolls when it's all the way up or down. One step is one click of a mouse wheel.",
     "nothing": "Does nothing. On an app's layer, this also stops the Default Layer's action from running.",
     "show_layer": "Shows another layer's Pads, whatever window is in front. Press it again, or Clip Stop, to go back.",
     "run_command": "Runs in your home folder and stops after 30 seconds. For a program that keeps running, "
@@ -254,6 +263,8 @@ class MappingPanel(QFrame):
                 )
                 layers.activated.connect(lambda i: self._edit(layer=layers.itemData(i)))
                 return [labelled("Layer", layers)]
+            case "scroll":
+                return self._feel_fields(action)
             case "media_control":
                 box = QComboBox()
                 for value, title in MEDIA.items():
@@ -268,6 +279,27 @@ class MappingPanel(QFrame):
         field.setPlaceholderText(hint)
         field.textEdited.connect(change)
         return field
+
+    def _feel_fields(self, action: Action) -> list[QWidget]:
+        """Return a slider and a number for each thing that can be set. The usual value isn't saved."""
+        out: list[QWidget] = []
+        for name, title, low, high, usual, before, after in FEEL:
+            number, slider = QSpinBox(), QSlider(Qt.Orientation.Horizontal)
+            for each in (number, slider):
+                each.setRange(low, high)
+                each.setValue(getattr(action, name) or usual)
+                each.setAccessibleName(title)
+            number.setPrefix(before)
+            number.setSuffix(after)
+            number.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+            slider.valueChanged.connect(number.setValue)
+            number.valueChanged.connect(slider.setValue)
+            number.valueChanged.connect(
+                lambda value, name=name, usual=usual: self._edit(**{name: 0 if value == usual else value})
+            )
+            line = row(slider, number, stretch=0)
+            out.append(labelled(title, line))
+        return out
 
     def _browse(self, field: QLineEdit, *, folder: bool) -> None:
         if folder:
@@ -417,11 +449,12 @@ class MappingPanel(QFrame):
             self._draft = replace(self._draft, color=name)
             self._report()
 
-    def _edit(self, **fields: str) -> None:
+    def _edit(self, **fields: str | int) -> None:
         if self._draft:
+            action = replace(self._draft.action, **fields)  # type: ignore[arg-type]  # the names are ours
             inherited = self._subject is not None and self._subject.mapping is None and self._subject.app_layer
             color = "" if inherited else self._draft.color
-            self._draft = Mapping_(self._draft.control, replace(self._draft.action, **fields), color)
+            self._draft = Mapping_(self._draft.control, action, color)
             self._report()
 
     def _report(self) -> None:

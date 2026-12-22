@@ -187,8 +187,15 @@ func decodeAction(n jsondoc.Node) Action {
 	return Action{
 		Type: ActionType(text(n, "type")), App: AppID(text(n, "app")), Keys: text(n, "keys"), Name: text(n, "name"),
 		URL: text(n, "url"), Path: text(n, "path"), Command: text(n, "command"), Media: text(n, "media"),
-		Layer: LayerID(text(n, "layer")),
+		Layer: LayerID(text(n, "layer")), DeadZone: number(n, "dead_zone"), MaxSpeed: number(n, "max_speed"),
 	}
+}
+
+// number returns a field's whole number, or 0 if it isn't there.
+func number(n jsondoc.Node, name string) int {
+	field, _ := n.Get(name)
+	whole, _ := field.WholeNumber()
+	return int(whole)
 }
 
 // ParseLayer reads one Layer sent over the Link, with the same checks as a

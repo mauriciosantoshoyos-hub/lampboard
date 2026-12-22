@@ -111,6 +111,11 @@ def style_sheet(t: Theme) -> str:
     QComboBox::drop-down {{ border: none; width: 30px; }}
     QComboBox::down-arrow {{ image: url("{PICTURES}/chevron.png"); width: 16px; height: 16px; }}
     QComboBox QAbstractItemView {{ background: {t.field}; border: 1px solid {t.edge}; selection-background-color: {t.accent}; selection-color: {t.on_accent}; }}
+    QSlider {{ min-height: 24px; }}
+    QSlider::groove:horizontal {{ height: 6px; background: {t.edge}; border-radius: 3px; }}
+    QSlider::sub-page:horizontal {{ background: {t.accent}; border-radius: 3px; }}
+    QSlider::handle:horizontal {{ width: 16px; margin: -5px 0; background: {t.text}; border-radius: 8px; }}
+    QSlider::handle:horizontal:focus {{ background: {t.accent}; border: 2px solid {t.text}; }}
     QPlainTextEdit {{ font-family: monospace; font-size: 12px; }}
     QCheckBox {{ spacing: 10px; }}
     QCheckBox::indicator {{ width: 18px; height: 18px; border: 1px solid {t.edge}; border-radius: 5px; background: {t.field}; }}
