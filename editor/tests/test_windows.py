@@ -1240,3 +1240,28 @@ def test_what_a_pad_does_when_its_app_is_open(qtbot: QtBot, daemon: FakeDaemon, 
     assert window.save() and '"new_window": true' in file.read_text()
     again = saved_config(window).layer(DEFAULT).find("pad-1-1")
     assert again is not None and again.action == Action("launch_app", app="kitty.desktop", new_window=True)
+
+
+def test_recording_from_an_empty_pad_or_a_command(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    command = Mapping_("pad-4-2", Action("run_command", command="date"), "sky")
+    window.draft = with_mapping(window.draft, DEFAULT, command)
+    window.save()
+
+    def buttons() -> dict[str, QPushButton]:
+        return {b.text(): b for b in window.panel.findChildren(QPushButton)}
+
+    for control, color in (("pad-4-1", "white"), ("pad-4-2", "sky")):
+        window.pick(control)
+        buttons()["Record a Shortcut"].click()
+        qtbot.waitUntil(lambda: window.panel.recorder is not None and window.panel.recorder.recording)
+        recorder = window.panel.recorder
+        assert recorder is not None and "Done" in buttons() and "Record a Shortcut" not in buttons()
+        qtbot.keyClick(recorder, Qt.Key.Key_F, Qt.KeyboardModifier.MetaModifier)
+        buttons()["Done"].click()
+        assert not recorder.recording and window.save()
+        assert saved_config(window).layer(DEFAULT).find(control) == Mapping_(
+            control, Action("send_shortcut", keys="s-f"), color
+        )
+    window.pick("fader-3")
+    assert "Record a Shortcut" not in buttons()

@@ -40,6 +40,7 @@ Then close the Editor and open it again.
 - **To color a whole row,** click the swatch to its left. Pick a color, and whether it fades left to right or right to left. The empty swatch takes the row's color away, so you can color its pads one by one. **Color Every Row** does them all. A pad also has 8 shades of its own to pick from.
 - **The button over a fader** mutes a volume fader's output, or turns a scroll fader off and on.
 - **App layers** show by themselves when that app is in front. An app you put on a pad gets one too, unless you untick the box. Take its last pad away, and the Editor asks whether its layer should go as well.
+- **To send a shortcut,** click a pad and press **Record a Shortcut**. Press the keys, then Done and Save.
 - **An app that's already open** comes to the front when you press its pad. To open another window instead, change **If it's already open** for that pad.
 - **Shift** opens the Editor from any app.
 - **To close the window in front,** give a pad the Action Type **Close Window**. On the bottom row, it works in every app.

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import Qt, Signal
+from PySide6.QtCore import Qt, QTimer, Signal
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
@@ -138,6 +138,7 @@ class MappingPanel(QFrame):
         self._draft: Mapping_ | None = None
         self._can_test = True
         self.recorder: Recorder | None = None
+        self._record_next = False  # start recording as soon as the shortcut's fields are there
         self.type_box = QComboBox()
         self.save_button = QPushButton()
         self.test_button = QPushButton()
@@ -239,6 +240,9 @@ class MappingPanel(QFrame):
         if subject.below:
             off = [] if action else [button("Turn It Off Here", self.off_wanted.emit)]
             column.addWidget(row(*off, button("Edit on Default Layer", self.default_wanted.emit)))
+        if subject.control.kind != "fader" and (action is None or action.type == "run_command"):
+            record = button("Record a Shortcut", self._record_new, tip="Press the keys this should send")
+            column.addWidget(row(record, words("to have it send keys.", "quiet"), stretch=1))
         if action:
             for widget in self._fields(action, choices):
                 column.addWidget(widget)
@@ -443,6 +447,9 @@ class MappingPanel(QFrame):
         box.activated.connect(pick)
         recorder.recorded.connect(lambda keys: self._edit(name="", keys=keys))
         recorder.stopped.connect(lambda: show(False))
+        if self._record_next:
+            self._record_next = False
+            QTimer.singleShot(0, recorder, begin)  # it needs to be on screen to take the keyboard
         out = [labelled("Shortcut", box), labelled("Keys", recorder), row(record, clear)]
         if choices.apps is None and not choices.mac:
             out.append(
@@ -479,7 +486,14 @@ class MappingPanel(QFrame):
         return out
 
     def _pick_type(self, index: int) -> None:
-        kind = self.type_box.itemData(index)
+        self._use_type(self.type_box.itemData(index))
+
+    def _record_new(self) -> None:
+        """Turn this into a Send Shortcut, and start recording without another click."""
+        self._record_next = True
+        self._use_type("send_shortcut")
+
+    def _use_type(self, kind: str) -> None:
         if self._subject is None or kind == (self._draft.action.type if self._draft else ""):
             return
         if not kind:

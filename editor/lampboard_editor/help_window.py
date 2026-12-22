@@ -28,6 +28,8 @@ TOPICS: Sequence[Topic] = (
          "one a Pad and a layer."),
         ("Set a Pad yourself", "Click it here, or press the real one while this window is in front. Pick an Action "
          "Type, then press Save."),
+        ("Send a shortcut, such as full screen", "Click a Pad and press Record a Shortcut. Press the keys, then "
+         "Done and Save."),
         ("Try it", "Press Test to run a Pad's action without leaving the Editor."),
         ("An app that's already open", "Its Pad brings it to the front. To have it open another window each time, "
          "change If it's already open."),
