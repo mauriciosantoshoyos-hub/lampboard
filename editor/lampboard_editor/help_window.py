@@ -42,7 +42,8 @@ TOPICS: Sequence[Topic] = (
         ("Copy, paste, test, delete", "Right-click a Pad. Ctrl+C, Ctrl+V and Delete work too, also from one layer to "
          "another."),
         ("Get around with the keyboard", "The arrow keys move from one control to the next."),
-        ("Nothing is kept until you press Save", "You can make several changes first."),
+        ("Nothing is kept until you press Save", "You can make several changes first. Cancel undoes all of them, "
+         "back to the last save."),
     )),
     ("Colors", (
         ("One Pad", "Pick one of 12 colors, then one of its 8 shades, from strong to pale."),

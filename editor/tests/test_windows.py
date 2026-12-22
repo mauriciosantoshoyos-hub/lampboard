@@ -1265,3 +1265,43 @@ def test_recording_from_an_empty_pad_or_a_command(qtbot: QtBot, daemon: FakeDaem
         )
     window.pick("fader-3")
     assert "Record a Shortcut" not in buttons()
+
+
+def test_cancel(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.save()
+    before = window.saved
+    assert not window.panel.cancel_button.isEnabled()
+
+    # Every unsaved change goes, also ones on other Pads, and the same Pad stays open.
+    drag(window, "pad-8-8", "pad-3-3", qtbot)
+    pick_type(window, "send_shortcut", qtbot)
+    assert window.panel.recorder is not None
+    window.panel.recorder.start()  # even in the middle of a recording
+    window.panel.cancel_button.click()
+    qtbot.waitUntil(lambda: window.draft == before)
+    assert window.selected == "pad-3-3" and window.panel.type_box.currentText() == "Not set"
+    assert window.panel.message.text() == "Changes undone." and not window.panel.cancel_button.isEnabled()
+
+    # A row's color, with None coming back too.
+    window.pick_row(8)
+    window._clear_row()
+    window._color_row(rows.RowColor("pink", rows.LEFT))
+    qtbot.waitUntil(lambda: window.row_panel.cancel_button.isEnabled())
+    window.row_panel.cancel_button.click()
+    qtbot.waitUntil(lambda: window.draft == before)
+    assert (DEFAULT, 8) in window._plain_rows and window.side.currentWidget() is window.row_panel
+
+    # A Layer that was only just added isn't there any more.
+    window.pick("pad-1-1")
+    window.draft = model.with_layer(window.draft, "emacs.desktop", (Mapping_("pad-2-1", Action("reboot")),))
+    window._switch_layer("emacs.desktop")
+    window.panel.cancel_button.click()
+    qtbot.waitUntil(lambda: window.layer == DEFAULT)
+    assert window.draft == before
+
+    window.settings_button.click()
+    window.settings_panel.notice_box.click()
+    window.settings_panel.cancel_button.click()
+    qtbot.waitUntil(lambda: not window.settings_panel.dirty)
+    assert window.settings_panel.notice_box.isChecked() and window.settings_button.isChecked()

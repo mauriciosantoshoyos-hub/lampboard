@@ -30,6 +30,7 @@ class RowPanel(QFrame):
     default_wanted = Signal(bool)
     every_row_wanted = Signal(str)
     save_clicked = Signal()
+    cancel_clicked = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -43,6 +44,7 @@ class RowPanel(QFrame):
         self.row = 0
         self.way = RIGHT
         self.save_button = QPushButton()
+        self.cancel_button = QPushButton()
         self.message = words("", "quiet")
 
     def show_row(
@@ -91,7 +93,8 @@ class RowPanel(QFrame):
             column.addWidget(words(text, "quiet"))
         self.save_button = button("Save", self.save_clicked.emit, "primary")
         self.message = words("", "quiet")
-        column.addWidget(self.save_button)
+        self.cancel_button = button("Cancel", self.cancel_clicked.emit, tip="Undo every change since the last save")
+        column.addWidget(row(self.cancel_button, self.save_button, stretch=1, gap=10))
         column.addWidget(self.message)
         column.addWidget(words("Every row", "soft"))
         column.addWidget(row(button("Color Every Row", lambda: self.every_row_wanted.emit(self.way))))
@@ -122,6 +125,7 @@ class RowPanel(QFrame):
         """Say whether there's anything to save."""
         self.save_button.setText("Save" if dirty else "Saved")
         self.save_button.setEnabled(dirty)
+        self.cancel_button.setEnabled(dirty)
 
     def say(self, text: str) -> None:
         """Show how a save went."""

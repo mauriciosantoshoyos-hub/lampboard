@@ -118,6 +118,7 @@ class MappingPanel(QFrame):
 
     changed = Signal(object)
     save_clicked = Signal()
+    cancel_clicked = Signal()
     test_clicked = Signal()
     scan_wanted = Signal()
     off_wanted = Signal()
@@ -141,6 +142,7 @@ class MappingPanel(QFrame):
         self._record_next = False  # start recording as soon as the shortcut's fields are there
         self.type_box = QComboBox()
         self.save_button = QPushButton()
+        self.cancel_button = QPushButton()
         self.test_button = QPushButton()
         self.message = words("", "quiet")
 
@@ -190,12 +192,13 @@ class MappingPanel(QFrame):
     def _start_over(self) -> None:
         """Replace the widgets that Qt deletes along with the old contents, so they can always be used."""
         self.message = words("", "quiet")
-        self.save_button, self.test_button = QPushButton(), QPushButton()
+        self.save_button, self.cancel_button, self.test_button = QPushButton(), QPushButton(), QPushButton()
 
     def set_dirty(self, dirty: bool) -> None:
         """Say whether there's anything to save."""
         self.save_button.setText("Save" if dirty else "Saved")
         self.save_button.setEnabled(dirty)
+        self.cancel_button.setEnabled(dirty)
 
     def set_can_test(self, can: bool) -> None:
         """Turn the Test button on or off, such as when the Daemon goes away."""
@@ -258,7 +261,8 @@ class MappingPanel(QFrame):
                 column.addWidget(self._colors(subject, choices))
         self.test_button = button("Test", self.test_clicked.emit)
         self.save_button = button("Save", self.save_clicked.emit, "primary")
-        column.addWidget(row(self.test_button, self.save_button, stretch=1, gap=10))
+        self.cancel_button = button("Cancel", self.cancel_clicked.emit, tip="Undo every change since the last save")
+        column.addWidget(row(self.test_button, self.cancel_button, self.save_button, stretch=2, gap=10))
         column.addWidget(self.message)
         self.set_dirty(dirty)
         self.set_can_test(self._can_test)

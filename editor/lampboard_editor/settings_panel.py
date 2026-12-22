@@ -98,6 +98,7 @@ class SettingsPanel(QFrame):
     """Edits a copy of the settings and hands it over when Save is pressed."""
 
     save_clicked = Signal()
+    cancel_clicked = Signal()
     dirty_changed = Signal(bool)
     theme_picked = Signal(str)
     setup_wanted = Signal()
@@ -123,6 +124,7 @@ class SettingsPanel(QFrame):
         self._app = ""
         self._all_shortcuts = False
         self.save_button = QPushButton()
+        self.cancel_button = QPushButton()
         self.message = words("", "quiet")
         self.notice_box = QCheckBox()
         self.keys_grid = QWidget()
@@ -160,7 +162,9 @@ class SettingsPanel(QFrame):
         self.message = words("", "quiet", selectable=True)
         self.save_button = button("Saved", self.save_clicked.emit, "primary")
         self.save_button.setEnabled(False)
-        column.addWidget(self.save_button)
+        self.cancel_button = button("Cancel", self.cancel_clicked.emit, tip="Undo every change since the last save")
+        self.cancel_button.setEnabled(False)
+        column.addWidget(row(self.cancel_button, self.save_button, stretch=1, gap=10))
         column.addWidget(self.message)
         self._add_rest(column, facts)
         column.addStretch(1)
@@ -192,6 +196,7 @@ class SettingsPanel(QFrame):
         before, self.draft = self.dirty, draft
         self.save_button.setText("Save" if self.dirty else "Saved")
         self.save_button.setEnabled(self.dirty)
+        self.cancel_button.setEnabled(self.dirty)
         self.say("")
         if before != self.dirty:
             self.dirty_changed.emit(self.dirty)

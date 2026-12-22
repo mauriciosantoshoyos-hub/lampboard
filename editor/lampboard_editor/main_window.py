@@ -107,6 +107,7 @@ class MainWindow(QWidget):
         self.shared = tools.shared  # with what the setup's own files add
         self._file_notices: tuple[str, ...] = ()
         self._plain_rows = _read_rows(str(tools.options.value("plainRows", "")))
+        self._plain_saved = self._plain_rows  # what Cancel goes back to
         self._stamp = self.store.stamp()
         self.log = Logbook(tools.places.logs, tools.now, self._log_state)
         self.link = Link(tools.places, self)
@@ -230,6 +231,9 @@ class MainWindow(QWidget):
         )
         self.panel.changed.connect(self._edited)
         self.panel.save_clicked.connect(self.save)
+        for cancel in (self.panel.cancel_clicked, self.row_panel.cancel_clicked):
+            cancel.connect(lambda: QTimer.singleShot(0, self.cancel_edits))  # after the click is over
+        self.settings_panel.cancel_clicked.connect(lambda: QTimer.singleShot(0, self.cancel_settings))
         self.panel.test_clicked.connect(self.test)
         self.panel.scan_wanted.connect(lambda: self.ask_first(self.run_scan))
         s = self.settings_panel
@@ -270,6 +274,7 @@ class MainWindow(QWidget):
         self.log.apply(self.settings.log)
         self.has_file = not isinstance(setup, Missing)
         self.saved = setup.config if isinstance(setup, SetupFiles) else self._new_config()
+        self._plain_saved = self._plain_rows
         self.read_only = isinstance(setup, (Rejected, Failure))
         if isinstance(setup, SetupFiles):
             self._add_missing_layers()
@@ -556,6 +561,8 @@ class MainWindow(QWidget):
     def _clear_row(self) -> None:
         """Take a row's color away. Its Pads keep the shades they have, and can be colored one by one."""
         self._keep_plain_rows(self._plain_rows | {(self.layer, self.row_panel.row)})
+        if not self.dirty:
+            self._plain_saved = self._plain_rows
         self._recolored(self.draft)
 
     def _color_row(self, wanted: rows.RowColor) -> None:
@@ -654,11 +661,34 @@ class MainWindow(QWidget):
         self._go_on()
 
     def _ask_discard(self) -> None:
-        self.draft = self.saved
         if self.settings_panel.dirty:
             self._show_settings()
-        self.refresh()
+        self._drop_edits()
         self._go_on()
+
+    def _drop_edits(self) -> None:
+        """Go back to what was saved last, on every Layer."""
+        if self.panel.recorder:
+            self.panel.recorder.stop()
+        self.draft = self.saved
+        self._keep_plain_rows(self._plain_saved)
+        self._forget_answers()
+        if self.layer != DEFAULT and all(each.id != self.layer for each in self.draft.layers):
+            self.layer = DEFAULT  # it was a new one
+        self.refresh()
+
+    def cancel_edits(self) -> None:
+        """Undo every change to the Pads since the last save, and stay where you are."""
+        self._ask_cancel()
+        self._drop_edits()
+        where = self.row_panel if self.side.currentWidget() is self.row_panel else self.panel
+        where.say("Changes undone.")
+
+    def cancel_settings(self) -> None:
+        """Undo every change to the settings since the last save."""
+        self._ask_cancel()
+        self._show_settings()
+        self.settings_panel.say("Changes undone.")
 
     def _ask_cancel(self) -> None:
         self._after = None
@@ -911,6 +941,7 @@ class MainWindow(QWidget):
             return False
         self.log.write("info", "config.saved", "Config saved")
         self.saved, self.has_file = self.draft, True
+        self._plain_saved = self._plain_rows
         self._stamp = self.store.stamp()
         self._use_files(self.store.load_setup())
         self._forget_answers()
