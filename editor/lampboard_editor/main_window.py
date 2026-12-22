@@ -33,6 +33,7 @@ from .logbook import Logbook
 from .logs_panel import LogsPanel
 from .mapping_panel import MappingPanel, Subject, missing_part
 from .model import BROKEN, DEFAULT, I3, Action, Config, Layer, Mapping_, Profile, Rejected, Settings, Translations
+from .outputs import Output, find_outputs
 from .printout import Page, pdf
 from .scan import ScanResult, summary
 from .settings_panel import Facts, SettingsPanel
@@ -101,6 +102,7 @@ class MainWindow(QWidget):
         self.read_only = False
         self.has_file = False
         self.login: LoginFacts | None = None
+        self.outputs: tuple[Output, ...] = ()
         self.setup: SetupScreen | None = None
         self.logs: LogsPanel | None = None
         self.others: QObject | None = None  # listens for a second Editor
@@ -425,9 +427,23 @@ class MainWindow(QWidget):
             self.panel.show_text(fixed, subjects.FIXED_NOTES[control.role])
             return
         layers = [(each.id, app_name(each.id, self.world)) for each in self.draft.layers if each.id != DEFAULT]
-        choices = subjects.choices(shared, self.scan, self.keyboard, layers, mac=self.tools.system == "mac")
+        mac = self.tools.system == "mac"
+        choices = subjects.choices(shared, self.scan, self.keyboard, layers, self.outputs, mac=mac)
         subject, connected = self._subject(control), self.link.is_connected
+        if control.kind == "fader" and not mac:
+            self._look_for_outputs()
         self.panel.show_subject(subject, choices, dirty=self.can_save, can_test=connected)
+
+    def _look_for_outputs(self) -> None:
+        """Ask the sound server which outputs there are, and show the panel again if that changed."""
+        runner = self.tools.runner
+
+        def done(found: object) -> None:
+            if isinstance(found, tuple) and found != self.outputs:
+                self.outputs = found
+                self._show_panel()
+
+        self._in_background(lambda: find_outputs(runner), done)
 
     def _subject(self, control: Control) -> Subject:
         return subjects.subject_for(

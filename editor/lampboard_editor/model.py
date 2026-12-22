@@ -33,7 +33,7 @@ FADER_TYPES = ("volume", "scroll", "nothing")
 FIELDS: Mapping[str, tuple[str, ...]] = {
     "launch_app": ("app",), "send_shortcut": ("name", "keys"), "open_url": ("url",), "open_file": ("path",),
     "run_command": ("name", "command"), "media_control": ("media",), "show_layer": ("layer",),
-    "scroll": ("dead_zone", "max_speed"),
+    "volume": ("device", "name", "dead_zone", "max_speed"), "scroll": ("dead_zone", "max_speed"),
 }  # fmt: skip
 """The fields each Action Type has besides its type."""
 
@@ -51,10 +51,12 @@ class Action:
     command: str = ""
     media: str = ""
     layer: str = ""
+    device: str = ""
+    """For Volume: the sound server's name for an output. Empty is the default output."""
     dead_zone: int = 0
-    """For Scroll: how far from the middle nothing happens, as a percentage. 0 is the usual 13."""
+    """For Volume and Scroll: how far from the middle nothing happens, as a percentage. 0 is the usual 13."""
     max_speed: int = 0
-    """For Scroll: steps a second with the Fader all the way up or down. 0 is the usual 40."""
+    """For Volume and Scroll: how fast it goes at either end, in points or steps a second. 0 is the usual 40."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -304,6 +306,7 @@ def _decode_action(doc: Node) -> Action:
         command=text_of(doc, "command"),
         media=text_of(doc, "media"),
         layer=text_of(doc, "layer"),
+        device=text_of(doc, "device"),
         dead_zone=number("dead_zone"),
         max_speed=number("max_speed"),
     )
@@ -383,7 +386,7 @@ def action_json(action: Action) -> dict[str, object]:
     out: dict[str, object] = {"type": action.type}
     for name in FIELDS.get(action.type, ()):
         value: str | int = getattr(action, name)
-        if value or name not in ("name", "dead_zone", "max_speed"):
+        if value or name not in ("name", "device", "dead_zone", "max_speed"):
             out[name] = value
     return out
 

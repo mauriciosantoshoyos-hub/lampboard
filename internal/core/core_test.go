@@ -419,6 +419,22 @@ func TestEveryScrollFaderHasItsOwnFeel(t *testing.T) {
 	}
 }
 
+func TestVolumeFadersCanHaveTheirOwnOutput(t *testing.T) {
+	r := newRig(t, false)
+	r.load(
+		`default|{"control":"fader-1","action":{"type":"volume","max_speed":100}}`,
+		`default|{"control":"fader-2","action":{"type":"volume","device":"headset","name":"My Headset","dead_zone":3}}`,
+	)
+	for id, want := range map[string]string{"fader-1": "", "fader-2": "headset"} {
+		r.moveTo(id, 64, 127)
+		found := find[ChangeVolume](r.run(200*ms, false))
+		if len(found) == 0 || found[0].Device != want {
+			t.Errorf("%s: %+v", id, found)
+		}
+		r.moveTo(id, 64)
+	}
+}
+
 func steps(out []Effect) (total int) {
 	for _, s := range find[SendScroll](out) {
 		total += s.Steps

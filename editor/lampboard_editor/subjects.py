@@ -10,6 +10,7 @@ from .keyboard import Keyboard
 from .layout import Control, Layout, describe, fixed_job
 from .mapping_panel import Choices, Subject
 from .model import BROKEN, DEFAULT, Config, Mapping_, Translations
+from .outputs import Output
 from .scan import ScanResult
 from .view_rules import Look, World, app_name, label, look, lookup
 
@@ -143,9 +144,19 @@ def subject_for(
 
 
 def choices(
-    shared: Shared, scan: ScanResult | None, keyboard: Keyboard, layers: Sequence[tuple[str, str]], *, mac: bool
-) -> Choices:
-    """Return what the Mapping panel's drop-downs offer. layers are the IDs and names a Show Layer Pad can open."""
+    shared: Shared, scan: ScanResult | None, keyboard: Keyboard, layers: Sequence[tuple[str, str]],
+    outputs: Sequence[Output], *, mac: bool,
+) -> Choices:  # fmt: skip
+    """Return what the Mapping panel's drop-downs offer.
+
+    Args:
+        shared: The files that ship with Lampboard.
+        scan: The last Scan, if there was one.
+        keyboard: The keys on this keyboard.
+        layers: The IDs and names of the Layers a Show Layer Pad can open.
+        outputs: The audio outputs that are connected.
+        mac: Whether this is a Mac.
+    """
     imported = [(s.name, s.keys) for s in scan.shortcuts if s.name not in shared.shortcuts] if scan else []
     apps = [(a.id, a.name if a.in_menus else f"{a.name} (not in menus)") for a in scan.apps] if scan else None
-    return Choices(apps, (*shared.shortcuts.items(), *imported), shared.layout.palette, keyboard, mac, layers)
+    return Choices(apps, (*shared.shortcuts.items(), *imported), shared.layout.palette, keyboard, mac, layers, outputs)

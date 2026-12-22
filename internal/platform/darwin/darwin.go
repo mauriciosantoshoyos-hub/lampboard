@@ -386,8 +386,14 @@ func (p *Platform) PowerOff() platform.Result { return answer(C.lb_power(false))
 // Reboot restarts the Mac.
 func (p *Platform) Reboot() platform.Result { return answer(C.lb_power(true)) }
 
-// ChangeVolume moves the default output's volume.
-func (p *Platform) ChangeVolume(steps int) platform.Result { return answer(C.lb_volume(C.int(steps))) }
+// ChangeVolume moves the default output's volume. Picking another output only
+// works on Linux so far.
+func (p *Platform) ChangeVolume(device string, steps int) platform.Result {
+	if device != "" {
+		return platform.Fail("output_not_found")
+	}
+	return answer(C.lb_volume(C.int(steps)))
+}
 
 // editorApp returns where the Editor sits inside Lampboard.app.
 func editorApp() (string, bool) {

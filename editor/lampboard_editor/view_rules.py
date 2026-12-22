@@ -130,6 +130,8 @@ def label(action: Action, world: World) -> str:
             return "Mute" if "set-sink-mute" in action.command else _NAMES["run_command"]
         case "show_layer":
             return app_name(action.layer, world)
+        case "volume" if action.name:
+            return action.name
     return _NAMES.get(action.type, "")
 
 

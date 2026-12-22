@@ -25,6 +25,7 @@ from PySide6.QtWidgets import (
 from .keyboard import Keyboard
 from .layout import Color, Control
 from .model import FADER_TYPES, PRESS_TYPES, Action, Mapping_
+from .outputs import Output, find_saved
 from .recorder import Recorder
 from .widgets import button, fit, labelled, row, words
 
@@ -42,17 +43,20 @@ NEEDS: Mapping[str, tuple[str, str]] = {
 }  # fmt: skip
 """The field each Action Type can't do without, and what to call it."""
 
-FEEL = (
-    ("dead_zone", "Dead zone", 2, 50, 13, "\u00b1 ", " %"),
-    ("max_speed", "Max speed", 2, 100, 40, "", " steps a second"),
-)
-"""What can be set for a Scroll: the field, its title, the lowest, the highest and the usual value, and its unit."""
+FEEL = (("dead_zone", "Dead zone", 2, 50, 13), ("max_speed", "Max speed", 2, 100, 40))
+"""What can be set for a Volume or a Scroll: the field, its title, and the lowest, highest and usual value."""
+
+DEFAULT_OUTPUT = "Default output"
 
 HINTS: Mapping[str, str] = {
     "shut_down": "Asks first: a window says \u201cPress again to shut down\u201d.",
     "reboot": "Asks first: a window says \u201cPress again to reboot\u201d.",
     "volume": "Works like a joystick. Push up to raise the volume and down to lower it. The further you push, "
-    "the faster it goes. The middle does nothing.",
+    "the faster it goes.\n\n"
+    "Output: Default output is whichever one your computer is using. If you pick one that isn't connected, the Fader "
+    "does nothing until it's back.\n\n"
+    "Dead zone: how far from the middle you can move it before anything happens.\n\n"
+    "Max speed: how fast the volume changes when it's all the way up or down.",
     "scroll": "Works like a joystick. Push up or down to scroll. The further you push, the faster it goes.\n\n"
     "Dead zone: how far from the middle you can move it before anything happens.\n\n"
     "Max speed: how fast it scrolls when it's all the way up or down. One step is one click of a mouse wheel.",
@@ -73,6 +77,7 @@ class Choices:
     keyboard: Keyboard
     mac: bool
     layers: Sequence[tuple[str, str]] = ()
+    outputs: Sequence[Output] = ()
 
 
 @dataclass(frozen=True, slots=True)
@@ -263,6 +268,8 @@ class MappingPanel(QFrame):
                 )
                 layers.activated.connect(lambda i: self._edit(layer=layers.itemData(i)))
                 return [labelled("Layer", layers)]
+            case "volume":
+                return [*self._output_field(action, choices), *self._feel_fields(action)]
             case "scroll":
                 return self._feel_fields(action)
             case "media_control":
@@ -280,17 +287,40 @@ class MappingPanel(QFrame):
         field.textEdited.connect(change)
         return field
 
+    def _output_field(self, action: Action, choices: Choices) -> list[QWidget]:
+        """Return the list of audio outputs. A saved one stays in it while it isn't connected."""
+        if choices.mac:
+            return []
+        box = QComboBox()
+        box.addItem(DEFAULT_OUTPUT, None)
+        for output in choices.outputs:
+            box.addItem(output.name, output)
+        now = find_saved(action.device, choices.outputs) if action.device else None
+        if now:
+            box.setCurrentIndex(1 + choices.outputs.index(now))
+        elif action.device:
+            box.addItem(f"{action.name or action.device} (not connected)", Output(action.device, action.name))
+            box.setCurrentIndex(box.count() - 1)
+
+        def pick(i: int) -> None:
+            chosen = box.itemData(i) or Output("", "")
+            self._edit(device=chosen.id, name=chosen.name)
+
+        box.activated.connect(pick)
+        return [labelled("Output", box)]
+
     def _feel_fields(self, action: Action) -> list[QWidget]:
         """Return a slider and a number for each thing that can be set. The usual value isn't saved."""
         out: list[QWidget] = []
-        for name, title, low, high, usual, before, after in FEEL:
+        speed = " % a second" if action.type == "volume" else " steps a second"
+        for name, title, low, high, usual in FEEL:
             number, slider = QSpinBox(), QSlider(Qt.Orientation.Horizontal)
             for each in (number, slider):
                 each.setRange(low, high)
                 each.setValue(getattr(action, name) or usual)
                 each.setAccessibleName(title)
-            number.setPrefix(before)
-            number.setSuffix(after)
+            number.setPrefix("\u00b1 " if name == "dead_zone" else "")
+            number.setSuffix(" %" if name == "dead_zone" else speed)
             number.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
             slider.valueChanged.connect(number.setValue)
             number.valueChanged.connect(slider.setValue)

@@ -87,7 +87,7 @@ Changing a file works the same way. The Editor shows the change when you switch 
 
 ### Optional, on Linux
 
-- **Volume:** needs `pactl`, from the `pulseaudio` package.
+- **Volume:** needs `pactl`, from the `pulseaudio` package. A volume fader changes the default output, or one you pick, such as a headset.
 - **Tray icon on i3bar:** install `snixembed` and run it from your i3 config.
 - **Screen lock:** put `exec --no-startup-id xss-lock -- lampboard-lock` in your i3 config, in place of any other `xss-lock` line. Lampboard then does nothing while the screen is locked.
 

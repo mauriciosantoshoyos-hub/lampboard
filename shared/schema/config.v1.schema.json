@@ -103,19 +103,33 @@
       "type": "object", "additionalProperties": false, "required": ["type", "layer"],
       "properties": { "type": { "const": "show_layer" }, "layer": { "type": "string", "minLength": 1, "x-maxBytes": 256 } }
     },
-    "volume": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "volume" } } },
+    "dead_zone": {
+      "description": "How far from the middle nothing happens: a percentage of the way to either end. Left out, it's 13.",
+      "type": "integer", "minimum": 2, "maximum": 50
+    },
+    "max_speed": {
+      "description": "How fast it goes with the Fader all the way up or down: steps a second for Scroll, percentage points a second for Volume. Left out, it's 40.",
+      "type": "integer", "minimum": 2, "maximum": 100
+    },
+    "volume": {
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": {
+        "type": { "const": "volume" },
+        "device": {
+          "description": "The sound server's name for an output, from pactl list short sinks. Left out, it's the default output, whichever that is.",
+          "type": "string", "minLength": 1, "x-maxBytes": 512
+        },
+        "name": { "description": "What the Editor calls that output.", "type": "string", "minLength": 1, "x-maxBytes": 512 },
+        "dead_zone": { "$ref": "#/$defs/dead_zone" },
+        "max_speed": { "$ref": "#/$defs/max_speed" }
+      }
+    },
     "scroll": {
       "type": "object", "additionalProperties": false, "required": ["type"],
       "properties": {
         "type": { "const": "scroll" },
-        "dead_zone": {
-          "description": "How far from the middle nothing happens: a percentage of the way to either end. Left out, it's 13.",
-          "type": "integer", "minimum": 2, "maximum": 50
-        },
-        "max_speed": {
-          "description": "Steps a second with the Fader all the way up or down. Left out, it's 40.",
-          "type": "integer", "minimum": 2, "maximum": 100
-        }
+        "dead_zone": { "$ref": "#/$defs/dead_zone" },
+        "max_speed": { "$ref": "#/$defs/max_speed" }
       }
     },
     "nothing": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "nothing" } } }

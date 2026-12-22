@@ -93,7 +93,7 @@ type Platform interface {
 	Lock() Result
 	PowerOff() Result
 	Reboot() Result
-	ChangeVolume(steps int) Result
+	ChangeVolume(device string, steps int) Result
 	// StartEditor starts the Editor with the given arguments.
 	StartEditor(args ...string) Result
 	// HasEditor reports whether this build includes the Editor.

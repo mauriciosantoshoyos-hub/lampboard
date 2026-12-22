@@ -23,8 +23,8 @@ const (
 	defaultSpeed    = 40
 )
 
-// NewJoystick returns the Joystick for an Action. A Scroll that says nothing
-// about its Dead Zone or its speed gets the same ones as Volume.
+// NewJoystick returns the Joystick for an Action. One that says nothing about its
+// Dead Zone or its speed gets the usual ones.
 func NewJoystick(a config.Action) Joystick {
 	zone, speed := defaultDeadZone, defaultSpeed
 	if a.DeadZone > 0 {
@@ -244,7 +244,7 @@ func changeVolume(s State, j job, steps int) (State, []Effect) {
 	}
 	f.busy = true
 	s, token := newJob(withFader(s, j.fader, f), j)
-	return s, []Effect{ChangeVolume{token, steps}}
+	return s, []Effect{ChangeVolume{token, j.action.Device, steps}}
 }
 
 func faderFinished(s State, j job, e Finished) (State, []Effect) {

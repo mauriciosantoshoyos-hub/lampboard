@@ -195,8 +195,10 @@ func (p *Platform) PowerOff() platform.Result { return p.system.power("PowerOff"
 // Reboot restarts the computer.
 func (p *Platform) Reboot() platform.Result { return p.system.power("Reboot") }
 
-// ChangeVolume moves the default output's volume.
-func (p *Platform) ChangeVolume(steps int) platform.Result { return changeVolume(steps) }
+// ChangeVolume moves the volume of an output, or of the default one if device is empty.
+func (p *Platform) ChangeVolume(device string, steps int) platform.Result {
+	return changeVolume(device, steps)
+}
 
 // editor returns the Editor's program: the one LAMPBOARD_EDITOR names, the one
 // installed next to the Daemon, or the one on the PATH.

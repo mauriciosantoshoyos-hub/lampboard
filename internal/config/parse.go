@@ -187,7 +187,7 @@ func decodeAction(n jsondoc.Node) Action {
 	return Action{
 		Type: ActionType(text(n, "type")), App: AppID(text(n, "app")), Keys: text(n, "keys"), Name: text(n, "name"),
 		URL: text(n, "url"), Path: text(n, "path"), Command: text(n, "command"), Media: text(n, "media"),
-		Layer: LayerID(text(n, "layer")), DeadZone: number(n, "dead_zone"), MaxSpeed: number(n, "max_speed"),
+		Layer: LayerID(text(n, "layer")), Device: text(n, "device"), DeadZone: number(n, "dead_zone"), MaxSpeed: number(n, "max_speed"),
 	}
 }
 

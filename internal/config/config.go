@@ -57,9 +57,11 @@ type Action struct {
 	Media   string
 	Layer   LayerID // the Layer to show
 
-	// For Scroll. 0 means the usual one.
+	Device string // the audio output for Volume, empty for the default one
+
+	// For Volume and Scroll. 0 means the usual one.
 	DeadZone int // how far from the middle nothing happens, as a percentage
-	MaxSpeed int // steps a second with the Fader all the way up or down
+	MaxSpeed int // steps or percentage points a second, with the Fader all the way up or down
 }
 
 // Mapping links a Control to an Action. Color is empty when none was picked.

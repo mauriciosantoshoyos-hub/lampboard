@@ -149,10 +149,12 @@ type (
 	}
 	// SendLock sends the lock shortcut (Mac only).
 	SendLock struct{ Token Token }
-	// ChangeVolume moves the volume by Steps percentage points.
+	// ChangeVolume moves an output's volume by Steps percentage points. An empty
+	// Device means the default output.
 	ChangeVolume struct {
-		Token Token
-		Steps int
+		Token  Token
+		Device string
+		Steps  int
 	}
 	// ShowConfirm opens the Confirm Window.
 	ShowConfirm struct{ Text string }

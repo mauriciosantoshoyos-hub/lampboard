@@ -721,3 +721,55 @@ def test_a_red_pad_can_be_dragged() -> None:
     red = Mapping_("pad-2-1", Action("broken", name="why", command=raw))
     moved = model.with_moved(Config("c", (Layer(DEFAULT, (red,)),)), DEFAULT, "pad-2-1", "pad-3-1")
     assert model.mappings_json(moved.layers[0]) == [{"control": "pad-3-1", "action": {"type": "jump"}}]
+
+
+SINKS = """Sink #1
+\tState: RUNNING
+\tName: speakers
+\tDescription: Built-in Audio
+\tDriver: PipeWire
+
+Sink #7
+\tName: bluez_output.AA_BB_CC_DD_EE_FF.1
+\tDescription: My Headset
+\tProperties:
+\t\tdevice.description = "Name: not this"
+"""
+
+
+def test_a_volume_fader_for_one_output(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    answers = [SINKS]
+    window = open_window(runner=lambda args: (0, answers[0]) if "pactl" in args else (127, ""))
+    window.pick("fader-4")
+    pick_type(window, "volume", qtbot)
+
+    def box() -> QComboBox:
+        return next(b for b in window.panel.findChildren(QComboBox) if b.accessibleName() == "Output")
+
+    qtbot.waitUntil(lambda: box().count() == 3)
+    assert [box().itemText(i) for i in range(3)] == ["Default output", "Built-in Audio", "My Headset"]
+    assert box().currentIndex() == 0
+    box().setCurrentIndex(2)
+    box().activated.emit(2)
+    assert next(w for w in window.panel.findChildren(QSpinBox)).suffix() == " %"
+    assert window.save()
+    want = Action("volume", device="bluez_output.AA_BB_CC_DD_EE_FF.1", name="My Headset")
+    assert saved_config(window).layer(DEFAULT).find("fader-4") == Mapping_("fader-4", want)
+    assert window._looks(window.draft, DEFAULT)["fader-4"].label == "My Headset"
+
+    # It's still the same headset under another name, and it stays in the list while it's away.
+    answers[0] = SINKS.replace("bluez_output.AA_BB_CC_DD_EE_FF.1", "bluez_sink.AA_BB_CC_DD_EE_FF.a2dp_sink")
+    window.pick("pad-1-1")
+    window.pick("fader-4")
+    qtbot.waitUntil(lambda: window.outputs[1].id.endswith("a2dp_sink"))
+    assert box().currentText() == "My Headset" and box().count() == 3
+    answers[0] = ""
+    window.pick("pad-1-1")
+    window.pick("fader-4")
+    qtbot.waitUntil(lambda: window.outputs == ())
+    assert [box().itemText(i) for i in range(box().count())] == ["Default output", "My Headset (not connected)"]
+    assert box().currentIndex() == 1 and not window.dirty
+    box().setCurrentIndex(0)
+    box().activated.emit(0)
+    assert window.draft.layer(DEFAULT).find("fader-4") == Mapping_("fader-4", Action("volume"))
+    window.draft = window.saved
