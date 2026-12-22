@@ -23,7 +23,11 @@ type Upgrade func(jsondoc.Node) jsondoc.Node
 // Rules is everything needed to judge a file. Checkers and Upgrades are keyed by
 // the schema version they read.
 type Rules struct {
+	System           string // "linux" or "mac"
 	Table            keys.Table
+	Common           map[string]string // the everyday Shortcuts and their keys
+	Known            map[string]string // the App ID that each app's file in data/apps is about, by file name
+	AppCheckers      map[int]schema.Checker
 	Layout           layout.Layout
 	ConfigCheckers   map[int]schema.Checker
 	SettingsCheckers map[int]schema.Checker
@@ -191,6 +195,7 @@ func decodeAction(n jsondoc.Node) Action {
 // Layer in the Config. The Editor sends unsaved edits, so they may be invalid.
 func ParseLayer(id LayerID, mappings jsondoc.Node, rules Rules) (Layer, bool) {
 	checker := rules.ConfigCheckers[rules.Newest]
+	mappings, broken := takeBroken(mappings, rules.Layout)
 	doc := jsondoc.Node{Kind: jsondoc.Object, Fields: []jsondoc.Field{
 		{Name: "id", Value: jsondoc.Node{Kind: jsondoc.String, Text: string(id)}},
 		{Name: "mappings", Value: mappings},
@@ -199,7 +204,26 @@ func ParseLayer(id LayerID, mappings jsondoc.Node, rules Rules) (Layer, bool) {
 		len(checkMappings(mappings, "", id != DefaultLayer, rules.Layout)) > 0 {
 		return Layer{}, false
 	}
-	return decodeLayer(doc), true
+	out := decodeLayer(doc)
+	out.Mappings = append(out.Mappings, broken...)
+	return out, true
+}
+
+// takeBroken splits off the Pads that the Editor shows in red, because of a
+// mistake in their file.
+func takeBroken(mappings jsondoc.Node, l layout.Layout) (rest jsondoc.Node, broken []Mapping) {
+	rest = mappings
+	rest.Items = nil
+	for _, m := range mappings.Items {
+		action, _ := m.Get("action")
+		control, known := l.Control(layout.ControlID(text(m, "control")))
+		if known && control.Mappable() && text(action, "type") == string(Broken) {
+			broken = append(broken, Mapping{Control: control.ID, Action: Action{Type: Broken}})
+			continue
+		}
+		rest.Items = append(rest.Items, m)
+	}
+	return rest, broken
 }
 
 // ParseAction reads one Action sent over the Link.

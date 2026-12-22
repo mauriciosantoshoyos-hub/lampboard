@@ -92,15 +92,15 @@ type loaded struct {
 }
 
 func load(simulate, home string) (loaded, core.Env, error) {
-	rules, err := config.LoadRules(shared.Files, controllerID)
-	if err != nil {
-		return loaded{}, core.Env{}, err
-	}
 	system := "linux"
 	if isMac {
 		system = "mac"
 	}
-	builtIn, err := config.LoadBuiltIn(shared.Files, system)
+	rules, err := config.LoadRules(shared.Files, controllerID, system)
+	if err != nil {
+		return loaded{}, core.Env{}, err
+	}
+	builtIn, err := config.LoadBuiltIn(shared.Files, rules)
 	if err != nil {
 		return loaded{}, core.Env{}, err
 	}

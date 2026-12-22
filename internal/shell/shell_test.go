@@ -47,11 +47,11 @@ func newRig(t *testing.T, configText, settingsText string) *rig {
 			t.Fatal(err)
 		}
 	}
-	rules, err := config.LoadRules(shared.Files, "apc-mini-mk2")
+	rules, err := config.LoadRules(shared.Files, "apc-mini-mk2", "linux")
 	if err != nil {
 		t.Fatal(err)
 	}
-	builtIn, err := config.LoadBuiltIn(shared.Files, "linux")
+	builtIn, err := config.LoadBuiltIn(shared.Files, rules)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,4 +386,38 @@ func TestRandomInputLeaksNothing(t *testing.T) {
 	r.stop()
 	c.Close()
 	r.wait("goroutines to end", func() bool { return runtime.NumGoroutine() <= before+3 })
+}
+
+func TestASetupIsAFolderOfFiles(t *testing.T) {
+	r := newRig(t, "", "")
+	c := r.dial()
+	defer c.Close()
+	folder := filepath.Join(r.Paths.Config, "apc-mini-mk2")
+	if err := os.Mkdir(folder, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	r.save("apc-mini-mk2/default.json", `{"linux":{"id":"default","mappings":[{"control":"pad-1-1","color":"lime","action":{"type":"reboot"}}]}}`)
+	r.save("apc-mini-mk2/a.json", `{"linux":{"id":"a.desktop","layer":[{"color":"skyy","shortcuts":["Copy"]}]}}`)
+	r.save("apc-mini-mk2/notes.txt", "not a setup file")
+	r.save("apc-mini-mk2/.hidden.json", "{")
+	reload := func(wantAccepted bool, wantProblems int) {
+		t.Helper()
+		m := c.ask(`{"type":"reload_config","id":"r"}`)
+		problems, _ := m["problems"].([]any)
+		if m["accepted"] != wantAccepted || len(problems) != wantProblems {
+			t.Fatalf("%v", m)
+		}
+	}
+	reload(true, 1)
+	// A dropped-in file is used after a reload, and a fixed one stops being red.
+	r.save("apc-mini-mk2/a.json", `{"linux":{"id":"a.desktop","layer":[{"color":"sky","shortcuts":["Copy"]}]}}`)
+	reload(true, 0)
+	if err := os.RemoveAll(folder); err != nil {
+		t.Fatal(err)
+	}
+	reload(false, 0)
+	r.stop()
+	if log := r.logText(); !strings.Contains(log, `"ev":"config.problem"`) || !strings.Contains(log, "a.json: /linux/layer/0/color: unknown color") {
+		t.Error(log)
+	}
 }

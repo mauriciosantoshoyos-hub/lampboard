@@ -90,7 +90,7 @@ def parse_state(doc: Node) -> DaemonState:
 
 _RANK = (
     "halted_full", "halted_write", "paused", "locked", "controller_not_connected",
-    "permission_missing", "config_rejected", "no_x_display",
+    "permission_missing", "config_rejected", "config_problem", "no_x_display",
 )  # fmt: skip
 _WORDS = {
     "halted_full": "Halted: logs are full",
@@ -108,6 +108,8 @@ def cause_text(cause: Cause) -> str:
         return f"Halted: can't write logs ({cause.error_kind})"
     if cause.code == "config_rejected":
         return f"Config rejected: {cause.reason}"
+    if cause.code == "config_problem":
+        return f"Mistake in {cause.reason}"
     return _WORDS.get(cause.code, cause.code)
 
 

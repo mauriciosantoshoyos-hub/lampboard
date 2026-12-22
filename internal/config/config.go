@@ -39,6 +39,10 @@ const (
 	Volume       ActionType = "volume"
 	Scroll       ActionType = "scroll"
 	Nothing      ActionType = "nothing"
+
+	// Broken stands in for a Pad with a mistake in its file, so that the Pad
+	// lights red. Its Name is the rule that was broken. No file can ask for it.
+	Broken ActionType = "broken"
 )
 
 // Action is what a Control does. Only the fields its Type uses are set.
@@ -77,8 +81,14 @@ func (l Layer) Find(control layout.ControlID) (Mapping, bool) {
 	return Mapping{}, false
 }
 
-// Config is one controller's Layers. The zero value is the Empty Config.
-type Config struct{ Layers []Layer }
+// Config is one controller's setup, from all of its files. The zero value is the
+// Empty Config.
+type Config struct {
+	Layers       []Layer
+	Shortcuts    map[string]bool // Shortcuts that the files bring along, by name
+	Translations Translations    // the keys that the files say their apps use
+	Problems     []string        // the mistakes in the files, whose Pads are red
+}
 
 // Layer returns the Layer with the given ID.
 func (c Config) Layer(id LayerID) (Layer, bool) {

@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QScrollArea,
     QVBoxLayout,
     QWidget,
-)
+)  # fmt: skip
 
 Button: TypeAlias = tuple[str, Callable[[], object]]
 
@@ -77,6 +77,21 @@ def row(*widgets: QWidget, stretch: int = -1, gap: int = 8) -> QWidget:
         line.addWidget(widget, 1 if i == stretch else 0)
     if stretch < 0:
         line.addStretch(1)
+    return out
+
+
+def section(title: str) -> QWidget:
+    """Return the start of a section: a line across, with a clear title under it."""
+    out = QWidget()
+    column = QVBoxLayout(out)
+    column.setContentsMargins(0, 14, 0, 0)
+    column.setSpacing(14)
+    line = QWidget()
+    line.setObjectName("rule")
+    line.setFixedHeight(1)
+    line.setAttribute(Qt.WidgetAttribute.WA_StyledBackground)
+    column.addWidget(line)
+    column.addWidget(words(title, "section"))
     return out
 
 

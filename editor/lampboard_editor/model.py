@@ -8,13 +8,19 @@ from dataclasses import dataclass, field, replace
 from typing import TypeAlias
 
 from . import SCHEMA
-from .jsondoc import Kind, Node, SyntaxProblem, parse, text_of, whole_number
+from .jsondoc import Kind, Node, SyntaxProblem, parse, plain, text_of, whole_number
 from .layout import Layout
 from .schema import Checker, Problem, check, in_order, join
 
 DEFAULT = "default"
 I3 = "i3"
 """The Layer for the window manager. It isn't an app, so only a Show Layer Pad opens it."""
+
+BROKEN = "broken"
+"""Stands in for a Pad with a mistake in its file, so that it lights red. No file can ask for it.
+
+The Action's name is the rule that was broken, and its command is what the file says, so a save can keep it.
+"""
 
 MAX_VERSION = 2**31 - 1
 
@@ -137,12 +143,19 @@ Upgrade: TypeAlias = Callable[[Node], Node]
 
 @dataclass(frozen=True, slots=True)
 class Rulebook:
-    """What's needed to judge a file. checkers and upgrades are keyed by kind and version."""
+    """What's needed to judge a file. checkers and upgrades are keyed by kind and version.
+
+    common has the everyday Shortcuts and their keys, and known the App ID that each file in data/apps is about,
+    by file name. Both are for system, which is "linux" or "mac".
+    """
 
     layout: Layout
     checkers: Mapping[tuple[str, int], Checker]
     upgrades: Mapping[tuple[str, int], Upgrade] = field(default_factory=dict)
     newest: int = SCHEMA
+    system: str = "linux"
+    common: Mapping[str, str] = field(default_factory=dict)
+    known: Mapping[str, str] = field(default_factory=dict)
 
 
 # Reading
@@ -153,6 +166,16 @@ def version_of(doc: Node) -> int | None:
     value = doc.get("schema")
     number = whole_number(value) if value else None
     return number if number is not None and 1 <= number <= MAX_VERSION else None
+
+
+def version_problem(doc: Node, newest: int) -> str:
+    """Return why a document's version can't be used, or "". Leaving the version out means 1."""
+    version = version_of(doc)
+    if doc.get("schema") is None:
+        return ""
+    if version is None:
+        return f"schema version missing, expected at most {newest}"
+    return f"schema version {version}, expected at most {newest}" if version > newest else ""
 
 
 def _open(data: bytes, file: str, kind: str, book: Rulebook) -> Node | Rejected:
@@ -203,11 +226,19 @@ def check_layers(doc: Node, layout: Layout, *, same_controller: bool) -> tuple[P
         elif name.text in seen:
             out.append(Problem(name.index, f"{path}/id", "repeated Layer"))
         seen.append(name.text)
-        out += _check_mappings(layer.get("mappings") or Node(Kind.ARRAY), f"{path}/mappings", i > 0, layout)
+        out += check_mappings(layer.get("mappings") or Node(Kind.ARRAY), f"{path}/mappings", i > 0, layout)
     return in_order(out)
 
 
-def _check_mappings(mappings: Node, path: str, app_layer: bool, layout: Layout) -> list[Problem]:
+def check_mappings(mappings: Node, path: str, app_layer: bool, layout: Layout) -> list[Problem]:
+    """Return what's wrong with a list of Mappings by the rules that JSON Schema can't express.
+
+    Args:
+        mappings: The list.
+        path: Its JSON pointer.
+        app_layer: Whether it's an app's Layer, which can't set the System Row.
+        layout: The controller.
+    """
     out: list[Problem] = []
     seen: list[str] = []
     for i, mapping in enumerate(mappings.items):
@@ -243,12 +274,13 @@ def decode_config(doc: Node) -> Config:
 
 def _decode_layer(doc: Node) -> Layer:
     mappings = doc.get("mappings") or Node(Kind.ARRAY)
-    return Layer(
-        text_of(doc, "id"),
-        tuple(
-            Mapping_(text_of(m, "control"), _decode_action(m.get("action") or Node(Kind.OBJECT)), text_of(m, "color"))
-            for m in mappings.items
-        ),
+    return Layer(text_of(doc, "id"), tuple(map(decode_mapping, mappings.items)))
+
+
+def decode_mapping(doc: Node) -> Mapping_:
+    """Turn a checked document into a Mapping."""
+    return Mapping_(
+        text_of(doc, "control"), _decode_action(doc.get("action") or Node(Kind.OBJECT)), text_of(doc, "color")
     )
 
 
@@ -337,10 +369,12 @@ def action_json(action: Action) -> dict[str, str]:
     return out
 
 
-def mappings_json(layer: Layer) -> list[dict[str, object]]:
-    """Return a Layer's Mappings the way the Config writes them."""
+def mappings_json(layer: Layer) -> list[object]:
+    """Return a Layer's Mappings the way the Config writes them. A broken one stays as it was in the file."""
     return [
-        {"control": m.control, **({"color": m.color} if m.color else {}), "action": action_json(m.action)}
+        json.loads(m.action.command)
+        if m.action.type == BROKEN and m.action.command
+        else {"control": m.control, **({"color": m.color} if m.color else {}), "action": action_json(m.action)}
         for m in layer.mappings
     ]
 
@@ -448,20 +482,5 @@ def _drop(node: Node, paths: set[str], here: str) -> Node:
 
 def node_bytes(node: Node) -> bytes:
     """Return a document as a file, with its version set to this one."""
-    raw = _plain(node)
+    raw = plain(node)
     return _write({**raw, "schema": SCHEMA}) if isinstance(raw, dict) else _write(raw)
-
-
-def _plain(node: Node) -> object:
-    match node.kind:
-        case Kind.OBJECT:
-            return {name: _plain(value) for name, value in node.fields}
-        case Kind.ARRAY:
-            return [_plain(item) for item in node.items]
-        case Kind.NUMBER:
-            return json.loads(node.text)
-        case Kind.BOOL:
-            return node.truth
-        case Kind.STRING:
-            return node.text
-    return None

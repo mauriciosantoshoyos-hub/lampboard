@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"io/fs"
+	"path"
 
 	"lampboard/internal/jsondoc"
 	"lampboard/internal/keys"
@@ -10,8 +11,9 @@ import (
 	"lampboard/internal/schema"
 )
 
-// LoadRules reads the schemas, the keysym table and one Layout File.
-func LoadRules(files fs.FS, controller string) (Rules, error) {
+// LoadRules reads the schemas, the keysym table, the everyday Shortcuts and one
+// Layout File. system is "linux" or "mac".
+func LoadRules(files fs.FS, controller, system string) (Rules, error) {
 	table, err := keys.LoadTable(files)
 	if err != nil {
 		return Rules{}, err
@@ -21,56 +23,74 @@ func LoadRules(files fs.FS, controller string) (Rules, error) {
 		return Rules{}, err
 	}
 	rules := Rules{
-		Table: table, Layout: l, Newest: Newest,
-		ConfigCheckers: map[int]schema.Checker{}, SettingsCheckers: map[int]schema.Checker{},
+		System: system, Table: table, Layout: l, Newest: Newest, Common: map[string]string{}, Known: map[string]string{},
+		AppCheckers: map[int]schema.Checker{}, ConfigCheckers: map[int]schema.Checker{}, SettingsCheckers: map[int]schema.Checker{},
 		ConfigUpgrades: map[int]Upgrade{}, SettingsUpgrades: map[int]Upgrade{},
 	}
 	for v := 1; v <= Newest; v++ {
-		if rules.ConfigCheckers[v], err = schema.Load(files, fmt.Sprintf("schema/config.v%d.schema.json", v), table); err != nil {
-			return Rules{}, err
-		}
-		if rules.SettingsCheckers[v], err = schema.Load(files, fmt.Sprintf("schema/settings.v%d.schema.json", v), table); err != nil {
-			return Rules{}, err
+		for kind, checkers := range map[string]map[int]schema.Checker{
+			"app": rules.AppCheckers, "config": rules.ConfigCheckers, "settings": rules.SettingsCheckers,
+		} {
+			if checkers[v], err = schema.Load(files, fmt.Sprintf("schema/%s.v%d.schema.json", kind, v), table); err != nil {
+				return Rules{}, err
+			}
 		}
 	}
-	return rules, nil
+	common, err := loadDoc(files, "data/shortcuts-"+system+".json")
+	if err != nil {
+		return Rules{}, err
+	}
+	for _, s := range common.Fields {
+		rules.Common[s.Name] = s.Value.Text
+	}
+	err = eachKnownApp(files, func(name string, doc jsondoc.Node) {
+		if mine, ok := doc.Get(system); ok {
+			rules.Known[name] = text(mine, "id")
+		}
+	})
+	return rules, err
 }
 
-// BuiltIn is what Lampboard knows about shortcuts on one OS.
+// BuiltIn is what Lampboard knows about shortcuts without any setup.
 type BuiltIn struct {
 	Shortcuts    map[string]bool // the names of the built-in Shortcuts
 	Translations Translations
 }
 
-// LoadBuiltIn reads the everyday Shortcuts for one OS ("linux" or "mac"), and
-// what every file in data/apps adds to them. There's one file per app.
-func LoadBuiltIn(files fs.FS, os string) (BuiltIn, error) {
+// LoadBuiltIn reads what each app's file in data/apps adds to the everyday
+// Shortcuts.
+func LoadBuiltIn(files fs.FS, rules Rules) (BuiltIn, error) {
 	out := BuiltIn{Shortcuts: map[string]bool{}, Translations: Translations{}}
-	common, err := loadDoc(files, "data/shortcuts-"+os+".json")
-	if err != nil {
-		return BuiltIn{}, err
+	for name := range rules.Common {
+		out.Shortcuts[name] = true
 	}
-	addNames(out.Shortcuts, common)
-	names, err := fs.Glob(files, "data/apps/*.json")
-	if err != nil {
-		return BuiltIn{}, fmt.Errorf("list apps: %w", err)
-	}
-	for _, name := range names {
-		app, err := loadDoc(files, name)
-		if err != nil {
-			return BuiltIn{}, err
-		}
-		mine, ok := app.Get(os)
-		if !ok {
-			continue
-		}
+	err := eachKnownApp(files, func(_ string, doc jsondoc.Node) {
+		mine, _ := doc.Get(rules.System)
 		own, _ := mine.Get("shortcuts")
-		addNames(out.Shortcuts, own)
+		for _, s := range own.Fields {
+			out.Shortcuts[s.Name] = true
+		}
 		if translations, ok := mine.Get("translations"); ok {
 			out.Translations[AppID(text(mine, "id"))] = decodeOverrides(translations)
 		}
+	})
+	return out, err
+}
+
+// eachKnownApp calls use with the name and the content of every file in data/apps.
+func eachKnownApp(files fs.FS, use func(name string, doc jsondoc.Node)) error {
+	names, err := fs.Glob(files, "data/apps/*.json")
+	if err != nil {
+		return fmt.Errorf("list apps: %w", err)
 	}
-	return out, nil
+	for _, name := range names {
+		doc, err := loadDoc(files, name)
+		if err != nil {
+			return err
+		}
+		use(path.Base(name), doc)
+	}
+	return nil
 }
 
 func loadDoc(files fs.FS, name string) (jsondoc.Node, error) {
@@ -83,12 +103,6 @@ func loadDoc(files fs.FS, name string) (jsondoc.Node, error) {
 		return jsondoc.Node{}, fmt.Errorf("parse %s: %w", name, err)
 	}
 	return doc, nil
-}
-
-func addNames(names map[string]bool, shortcuts jsondoc.Node) {
-	for _, s := range shortcuts.Fields {
-		names[s.Name] = true
-	}
 }
 
 // ParseScanNames returns the Shortcut names listed in scan.json. ok is false if

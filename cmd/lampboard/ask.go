@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net"
+	"strings"
 	"time"
 
 	"lampboard/internal/link"
@@ -59,6 +60,8 @@ func reload(p place) (string, bool) {
 			return "Rejected: " + result.Reason, true, false
 		case result.Deferred:
 			return "Accepted. It applies once Lampboard is no longer halted.", true, true
+		case len(result.Problems) > 0:
+			return "Accepted, but there are mistakes. The Pads they're about are red:\n  " + strings.Join(result.Problems, "\n  "), true, true
 		}
 		return "Accepted.", true, true
 	})

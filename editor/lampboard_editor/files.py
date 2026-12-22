@@ -122,7 +122,9 @@ def write_new(path: Path, data: bytes) -> Failure | None:
     return None
 
 
-def back_up(path: Path, stem: str, version: int | None, now: datetime, cap: int = BACKUP_CAP) -> Failure | None:
+def back_up(
+    path: Path, stem: str, version: int | None, now: datetime, cap: int = BACKUP_CAP, into: Path | None = None
+) -> Failure | None:
     """Copy a file to a timestamped backup, then delete the oldest ones over the cap.
 
     Args:
@@ -131,19 +133,22 @@ def back_up(path: Path, stem: str, version: int | None, now: datetime, cap: int 
         version: The schema version in the file, or None if it has no valid one.
         now: The local time.
         cap: The most bytes that this file's backups may take together.
+        into: The folder for the backup, or None for the file's own.
     """
+    folder = into or path.parent
     try:
         data = path.read_bytes()
+        folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     except FileNotFoundError:
         return None
     except OSError as error:
         return Failure(error_kind(error))
     number = "none" if version is None else version
-    name = stamped_name(now, f"{stem}.v{number}.json.bak", lambda n: (path.parent / n).exists())
-    failure = write_new(path.parent / name, data)
+    name = stamped_name(now, f"{stem}.v{number}.json.bak", lambda n: (folder / n).exists())
+    failure = write_new(folder / name, data)
     if failure:
         return failure
-    for old in to_delete(list_backups(path.parent, stem), cap):
+    for old in to_delete(list_backups(folder, stem), cap):
         try:
             old.path.unlink(missing_ok=True)
         except OSError:

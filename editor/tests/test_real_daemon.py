@@ -227,3 +227,29 @@ def test_the_i3_layer(desk: Desk) -> None:
     until("workspace 3", lambda: '"num":3' in desk.run("i3-msg", "-t", "get_workspaces"))
     desk.press(63)
     until("the way back", lambda: desk.light(50) == (6, 0))
+
+
+def test_dropping_in_an_apps_file(desk: Desk) -> None:
+    """A file from data/apps works after a reload, and a mistake in it turns its Pad red."""
+    folder = desk.home / "config/lampboard/apc-mini-mk2"
+    folder.mkdir(parents=True)
+    (folder / "default.json").write_text('{"linux":{"id":"default","mappings":[]}}')
+    assert desk.run("lampboard", "reload") == "Accepted."
+    text = """{"name":"Notes","linux":{"id":"notes.desktop","shortcuts":{"Notes: Hi":"h i Return"},
+        "layer":[{"color":"sky","shortcuts":["Notes: Hi","Notes: Bye"]}]}}"""
+    (folder / "notes.json").write_text(text)
+    assert desk.run("lampboard", "reload").splitlines() == [
+        "Accepted, but there are mistakes. The Pads they're about are red:",
+        "  notes.json: /linux/layer/0/shortcuts/1: there's no shortcut with this name",
+    ]
+    assert "Mistake in notes.json" in desk.run("lampboard", "status")
+    desk.start("xterm", "-class", "Notes", "-e", "sh", "-c", f"cat > {desk.home}/Notes")
+    until("Notes to open", lambda: focused(desk) == "Notes")
+    until("its Pads", lambda: desk.light(48) == (6, 36) and desk.light(49) == (6, 5))
+    desk.press(49)
+    desk.press(48)
+    until("typing in Notes", lambda: (desk.home / "Notes").read_text() == "hi\n")
+    until("the red Pad's press in the log", lambda: '"config_mistake"' in desk.log("daemon"))
+    (folder / "notes.json").write_text(text.replace(',"Notes: Bye"', ""))
+    assert desk.run("lampboard", "reload") == "Accepted."
+    until("no red Pad", lambda: desk.light(49) == (6, 0))

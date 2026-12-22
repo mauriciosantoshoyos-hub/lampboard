@@ -140,6 +140,9 @@ func recovered(s State) (State, []Effect) {
 func loaded(s State, e ConfigLoaded) (State, []Effect) {
 	accepted, reason := e.verdict()
 	reply := link.ConfigResult{Type: "config_result", ID: e.Reply.ID, Accepted: accepted, Reason: reason}
+	if e.Config != nil {
+		reply.Problems = e.Config.Problems
+	}
 	var out []Effect
 	if s.halt == "" {
 		s, out = apply(s, e)
@@ -209,7 +212,11 @@ func apply(s State, e ConfigLoaded) (State, []Effect) {
 	switch {
 	case accepted:
 		s.reject = ""
-		return s, append(out, info("config.accepted", "Config accepted"))
+		out = append(out, info("config.accepted", "Config accepted"))
+		for _, p := range s.config.Problems {
+			out = append(out, warn("config.problem", "A setup file has a mistake", field("reason", p)))
+		}
+		return s, out
 	case e.ConfigMissing && e.ConfigReason == "" && !e.Startup:
 		s.reject = e.SettingsWhy
 		return s, append(out, warn("config.missing", "The Config file is missing, so the last one stays"))

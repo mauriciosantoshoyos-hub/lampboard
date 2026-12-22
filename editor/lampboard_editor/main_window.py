@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (
 )
 
 from . import APP_ID_LINUX, APP_ID_MAC, PROTOCOL, diagnostics, login, model, profiles, starter, subjects
+from .apps import AppFile
 from .controller_view import ControllerView
 from .data import Shared
 from .dialogs import AppPicker, Confirm
@@ -31,13 +32,14 @@ from .link_client import Link
 from .logbook import Logbook
 from .logs_panel import LogsPanel
 from .mapping_panel import MappingPanel, Subject, missing_part
-from .model import DEFAULT, I3, Action, Config, Layer, Mapping_, Profile, Rejected, Settings
+from .model import BROKEN, DEFAULT, I3, Action, Config, Layer, Mapping_, Profile, Rejected, Settings, Translations
 from .printout import Page, pdf
 from .scan import ScanResult, summary
 from .settings_panel import Facts, SettingsPanel
 from .setup_screen import SetupScreen, Step, done_by_daemon, make_step, steps_for
 from .status import Status, message, status
 from .store import Missing, Problem, Store
+from .store import Setup as SetupFiles
 from .theme import DARK, LIGHT, style_sheet
 from .tools import LoginFacts, Tools, scan_system
 from .view_rules import Look, World, app_name, look
@@ -58,14 +60,18 @@ class _Job(QRunnable):
 
 
 def sendable(layer: Layer, shared: Shared) -> Layer:
-    """Return a Layer without the Mappings that aren't finished yet, so the Daemon can show the rest."""
+    """Return a Layer without the Mappings that aren't finished yet, so the Daemon can show the rest.
+
+    Broken ones are red.
+    """
 
     def finished(m: Mapping_) -> bool:
         first = Layer(DEFAULT, (m,))
         data = model.config_bytes(Config(shared.layout.id, (first,)))
         return isinstance(model.parse_config(data, "", shared.book), Config)
 
-    return replace(layer, mappings=tuple(m for m in layer.mappings if finished(m)))
+    red = tuple(replace(m, action=Action(BROKEN)) for m in layer.mappings if m.action.type == BROKEN)
+    return replace(layer, mappings=(*(m for m in layer.mappings if m.action.type != BROKEN and finished(m)), *red))
 
 
 class MainWindow(QWidget):
@@ -78,7 +84,11 @@ class MainWindow(QWidget):
         super().__init__()
         self.setWindowTitle("Lampboard")
         self.tools = tools
-        self.store = Store(tools.places.config, tools.shared.book, tools.now)
+        self.store = Store(tools.places.config, tools.shared.book, tools.now, tools.shared.apps)
+        self.files = SetupFiles(Config(tools.shared.layout.id))
+        self.shared = tools.shared  # with what the setup's own files add
+        self._file_notices: tuple[str, ...] = ()
+        self._stamp = self.store.stamp()
         self.log = Logbook(tools.places.logs, tools.now, self._log_state)
         self.link = Link(tools.places, self)
         self.keyboard = tools.keyboard()
@@ -113,7 +123,7 @@ class MainWindow(QWidget):
     # Building
 
     def _build(self) -> None:
-        shared = self.tools.shared
+        shared = self.shared
         self.view = ControllerView(shared.layout)
         self.panel = MappingPanel()
         self.settings_panel = SettingsPanel()
@@ -199,7 +209,7 @@ class MainWindow(QWidget):
         hints.colorSchemeChanged.connect(lambda _: self._apply_theme(str(self.tools.options.value("theme", "system"))))
 
     def _new_config(self) -> Config:
-        return starter.new_config(self.tools.shared.layout, self.tools.system, self.tools.shared.shortcuts)
+        return starter.new_config(self.shared.layout, self.tools.system, self.shared.shortcuts)
 
     # Loading, and files that can't be used
 
@@ -209,19 +219,75 @@ class MainWindow(QWidget):
         if failure:
             self.notices.show_notice("upgrade", f"An older file couldn't be upgraded: {self._why(failure)}")
         settings = self.store.load_settings()
-        config = self.store.load_config()
+        self._stamp = self.store.stamp()
+        setup = self.store.load_setup()
         self.settings = settings if isinstance(settings, Settings) else Settings()
         self.log.apply(self.settings.log)
-        self.has_file = not isinstance(config, Missing)
-        self.saved = config if isinstance(config, Config) else self._new_config()
-        self.read_only = isinstance(config, (Rejected, Failure))
+        self.has_file = not isinstance(setup, Missing)
+        self.saved = setup.config if isinstance(setup, SetupFiles) else self._new_config()
+        self.read_only = isinstance(setup, (Rejected, Failure))
         self.draft = self.saved
-        self._explain("config", self.store.config_path, config)
+        self._use_files(setup)
+        self._explain("config", self.store.old_path, setup)
         self._explain("settings", self.store.settings_path, settings)
         self._preflight()
         if self.layer != DEFAULT and all(each.id != self.layer for each in self.draft.layers):
             self.layer = DEFAULT
         self.refresh()
+
+    def _use_files(self, setup: object) -> None:
+        """Take over what the setup's files say about shortcuts, and point out their mistakes."""
+        shipped = self.tools.shared
+        self.files = setup if isinstance(setup, SetupFiles) else SetupFiles(Config(shipped.layout.id))
+        self.shared = replace(
+            shipped,
+            shortcuts={**shipped.shortcuts, **self.files.shortcuts},
+            translations=profiles.combined(shipped.translations, self.files.translations),
+        )
+        wrong = [f for name, f in self.files.files.items() if f.problems and name not in self.files.ignored]
+        for name in self._file_notices:
+            self.notices.clear_notice(name)
+        self._file_notices = (*(f"file {f.file}" for f in wrong), "ignored")
+        for f in wrong:
+            self._explain_file(f)
+        if self.files.ignored:
+            self.notices.show_notice("ignored", "\n".join(self.files.ignored.values()))
+
+    def _explain_file(self, f: AppFile) -> None:
+        """Say what's wrong with an app's file, and offer the ways out if none of it can be used."""
+        path = self.store.setup_folder / f.file
+        pads = sum(m.action.type == BROKEN for m in f.layer.mappings) if f.layer else 0
+        what = "so all of its Pads are red" if f.whole and pads else f"so {pads} of its Pads are red"
+        what = {0: "so part of it isn't used", 1: "so one of its Pads is red"}.get(pads, what)
+        choices: list[tuple[str, Callable[[], object]]] = []
+        if f.whole:
+            title = "Start fresh" if f.id else "Set It Aside"
+            choices = [(title, lambda: self._fix(self.store.start_fresh(path, self._new_config())))]
+            if self.store.newest_valid_backup(path) is not None:
+                choices = [("Restore last backup", lambda: self._fix(self.store.restore_backup(path))), *choices]
+        choices.append(("Open Folder", lambda: _open_folder(str(self.store.setup_folder))))
+        self.notices.show_notice(
+            f"file {f.file}", f"There's a mistake in {f.file}, {what}.\n{_first(f.problems)}", choices
+        )
+
+    def _look_for_changes(self) -> None:
+        """Show the setup's files again if they were changed outside the Editor. Unsaved edits go first."""
+        if (
+            self._stamp != self.store.stamp()
+            and not self.dirty
+            and not self.settings_panel.dirty
+            and not self.read_only
+        ):
+            self.load()
+
+    def _locked(self, layer: str) -> str:
+        """Return why a Layer can't be edited, or ""."""
+        if self.read_only:
+            return "The Config can't be used as it is, so nothing can be changed. See the message at the top."
+        file = self.files.file_for(layer)
+        if file and file.whole and self.draft.layer(layer) == file.layer:
+            return f"There's a mistake in {file.file}, so these Pads can't be used. See the message at the top."
+        return ""
 
     def _explain(self, what: str, path: Path, result: object) -> None:
         """Offer the ways out of a file that can't be used, or clear the banner."""
@@ -231,7 +297,7 @@ class MainWindow(QWidget):
         if not isinstance(result, Rejected):
             self.notices.clear_notice(what)
             return
-        reasons = "\n".join(result.reasons[:6]) + ("\n\u2026" if len(result.reasons) > 6 else "")
+        reasons = _first(result.reasons)
         fresh = ("Start fresh", lambda: self._fix(self.store.start_fresh(path, self._new_config())))
         choices = [fresh]
         if self.store.newest_valid_backup(path) is not None:
@@ -259,7 +325,7 @@ class MainWindow(QWidget):
             self.notices.clear_notice("preflight")
 
     def _plain(self, kind: str, details: Sequence[tuple[str, str]] = ()) -> str:
-        return message(self.tools.shared.errors, kind, details)
+        return message(self.shared.errors, kind, details)
 
     def _why(self, failure: Problem) -> str:
         return self._plain(failure.kind) if isinstance(failure, Failure) else "\n".join(failure.reasons)
@@ -290,7 +356,7 @@ class MainWindow(QWidget):
     @property
     def world(self) -> World:
         """What this computer has, as far as the Editor knows."""
-        scan, shared = self.scan, self.tools.shared
+        scan, shared = self.scan, self.shared
         return World(
             apps={a.id: a.name for a in scan.apps} if scan else None,
             imported={s.name for s in scan.shortcuts} if scan else None,
@@ -313,7 +379,7 @@ class MainWindow(QWidget):
 
     def _looks(self, config: Config, layer: str) -> Mapping[str, Look]:
         """Return how every Control that can be mapped is drawn on a Layer."""
-        shared, world, mine = self.tools.shared, self.world, self.settings.translations
+        shared, world, mine = self.shared, self.world, self.settings.translations
         return {
             c.id: subjects.with_permission(
                 look(config, shared.layout, layer, c, world, mine, shared.translations),
@@ -327,7 +393,7 @@ class MainWindow(QWidget):
         }
 
     def _show_view(self) -> None:
-        shared, world = self.tools.shared, self.world
+        shared, world = self.shared, self.world
         looks = self._looks(self.draft, self.layer)
         names = {c.id: subjects.describe_look(c, looks.get(c.id)) for c in shared.layout.controls}
         self.view.show_looks(looks, names)
@@ -348,7 +414,7 @@ class MainWindow(QWidget):
     def _show_panel(self) -> None:
         if self.settings_button.isChecked():
             return
-        shared = self.tools.shared
+        shared = self.shared
         control = shared.layout.by_id[self.selected]
         if fixed := fixed_job(control):
             self.panel.show_text(fixed, subjects.FIXED_NOTES[control.role])
@@ -363,11 +429,11 @@ class MainWindow(QWidget):
             control,
             self.draft,
             self.layer,
-            self.tools.shared,
+            self.shared,
             self.world,
             self.settings.translations,
             no_permission=self.no_permission,
-            read_only=self.read_only,
+            locked=self._locked(self.layer),
         )
 
     def _apply_theme(self, name: str) -> None:
@@ -396,7 +462,7 @@ class MainWindow(QWidget):
         )
 
     def _title(self) -> str:
-        control = self.tools.shared.layout.by_id[self.selected]
+        control = self.shared.layout.by_id[self.selected]
         return describe(control)
 
     def _ask_save(self) -> None:
@@ -460,7 +526,7 @@ class MainWindow(QWidget):
             apps = [(I3, "i3 (window manager)"), *apps]
         dialog = AppPicker(apps, taken, scanned=self.scan is not None, parent=self)
         if dialog.exec() and dialog.chosen:
-            self.draft = starter.add_layer(self.draft, self.tools.shared.ready, dialog.chosen)
+            self.draft = starter.add_layer(self.draft, self.shared.ready, dialog.chosen)
             self._switch_layer(dialog.chosen)
             if self.draft.layer(dialog.chosen).mappings:
                 self.panel.say("These Pads are a start. Change any you like, then press Save.")
@@ -470,7 +536,7 @@ class MainWindow(QWidget):
 
     def _suggested(self, scan: ScanResult) -> Config:
         apps = {a.id for a in scan.apps}
-        return starter.starter_config(self.tools.shared, self.tools.system, apps, i3=self._has_i3())
+        return starter.starter_config(self.shared, self.tools.system, apps, i3=self._has_i3())
 
     def use_suggested(self) -> None:
         """Scan, then ask before putting the Starter Mappings in place of this setup."""
@@ -486,7 +552,7 @@ class MainWindow(QWidget):
             lines = [f"Layers: {names}.", "Your setup is replaced. A backup of it goes in the Config folder."]
             if not Confirm("Use the suggested Pads?", lines, "Replace My Setup", self).exec():
                 return
-            if failure := self.store.save_config(config):
+            if failure := self.store.save_setup(config, names=self._names()):
                 self.settings_panel.say(self._why(failure))
                 return
             self.settings_button.setChecked(False)
@@ -525,20 +591,26 @@ class MainWindow(QWidget):
         for layer in self.draft.layers:
             for m in layer.mappings:
                 if part := missing_part(m.action):
-                    where = describe(self.tools.shared.layout.by_id[m.control])
+                    where = describe(self.shared.layout.by_id[m.control])
                     self.panel.say(f"Add {part} to {where} before saving.")
                     return False
-        failure = self.store.save_config(self.draft)
+        failure = self.store.save_setup(self.draft, self.saved, self._names())
         if failure:
             self.log.write("error", "config.save_failed", "A save didn't work", reason=_kind(failure))
             self.panel.say(self._why(failure))
             return False
         self.log.write("info", "config.saved", "Config saved")
         self.saved, self.has_file = self.draft, True
+        self._stamp = self.store.stamp()
+        self._use_files(self.store.load_setup())
         self.panel.set_dirty(False)
         self.panel.say("Saved." if self.link.is_connected else "Saved. The Daemon will use it when it starts.")
         self.reload_daemon()
         return True
+
+    def _names(self) -> Mapping[str, str]:
+        """Return the names of the apps the Scan found, by App ID."""
+        return {a.id: a.name for a in self.scan.apps} if self.scan else {}
 
     def reload_daemon(self) -> None:
         """Have the Daemon read the files again, and show the reason if it turns them down."""
@@ -563,9 +635,7 @@ class MainWindow(QWidget):
         if action is None:
             return
         layer = Layer(DEFAULT, (Mapping_("pad-1-1", action),))
-        checked = model.parse_config(
-            model.config_bytes(Config(self.tools.shared.layout.id, (layer,))), "", self.tools.shared.book
-        )
+        checked = model.parse_config(model.config_bytes(Config(self.shared.layout.id, (layer,))), "", self.shared.book)
         if isinstance(checked, Rejected):
             self.panel.say("This can't be tested: " + checked.reasons[0].rsplit(": ", 1)[-1] + ".")
             return
@@ -723,7 +793,7 @@ class MainWindow(QWidget):
 
     def _send_layer(self) -> None:
         if self._mapping_on:
-            layer = sendable(self.draft.layer(self.layer), self.tools.shared)
+            layer = sendable(self.draft.layer(self.layer), self.shared)
             self.link.send("set_mapping_layer", None, {"layer": layer.id, "mappings": model.mappings_json(layer)})
 
     def eventFilter(self, watched: QObject, event: QEvent) -> bool:
@@ -734,20 +804,22 @@ class MainWindow(QWidget):
             QEvent.Type.ApplicationStateChange,
         ):
             QTimer.singleShot(0, self._update_mapping_mode)
+        if event.type() == QEvent.Type.WindowActivate and watched is self:
+            QTimer.singleShot(0, self._look_for_changes)
         return super().eventFilter(watched, event)
 
     def _control_used(self, control: str, kind: str, value: int) -> None:
         recorder = self.panel.recorder
         if recorder and recorder.recording:
             recorder.stop()
-        if control in self.tools.shared.layout.by_id:
+        if control in self.shared.layout.by_id:
             self.pick(control)
 
     def _show_requested(self, target: str, control: str, layer: str) -> None:
         self.come_forward()
         if target == "held_key_notice":
             self.ask_first(self._open_notice)
-        elif control in self.tools.shared.layout.by_id:
+        elif control in self.shared.layout.by_id:
             self.ask_first(lambda: self._jump(control, layer))
 
     def _jump(self, control: str, layer: str) -> None:
@@ -785,12 +857,13 @@ class MainWindow(QWidget):
         self.ask_first(go)
 
     def _show_settings(self) -> None:
-        shared, places, facts = self.tools.shared, self.tools.places, self.login
+        shared, places, facts = self.shared, self.tools.places, self.login
         broken = self.notices.text_of("settings")
         self.settings_panel.show_settings(
             self.settings,
             Facts(
                 socket=places.socket,
+                setup=shared.layout.id,
                 config=places.config,
                 logs=places.logs,
                 starts_at_login=facts.on if facts else self.settings.start_at_login,
@@ -887,7 +960,7 @@ class MainWindow(QWidget):
             self.settings_panel.say("Nothing to export.")
             return
         name = stamped_name(
-            self.tools.now(), f"{self.tools.shared.layout.id}.lampboard.json", lambda n: (self.tools.home / n).exists()
+            self.tools.now(), f"{self.shared.layout.id}.lampboard.json", lambda n: (self.tools.home / n).exists()
         )
         path = QFileDialog.getSaveFileName(
             self, "Export Profile", str(self.tools.home / name), "Lampboard Profile (*.lampboard.json)"
@@ -897,17 +970,28 @@ class MainWindow(QWidget):
 
     def write_profile(self, path: Path) -> str:
         """Write a Profile and return what to tell the person."""
-        data = model.profile_bytes(profiles.export(self.saved, self.settings, self.tools.system))
+        data = model.profile_bytes(
+            profiles.export(self.saved, self.settings, self.tools.system, self._own_translations())
+        )
         failure = write_atomic(path, data)
         if failure:
             return f"The Profile couldn't be saved: {self._plain(failure.kind)}."
         self.log.write("info", "profile.exported", "A Profile was exported")
         return f"Saved {path.name}."
 
+    def _own_translations(self) -> Translations:
+        """Return the Translations that are only in the setup's files, not in the ones that ship with Lampboard."""
+        shipped = self.tools.shared.translations
+        found = {
+            app: {n: o for n, o in mine.items() if shipped.get(app, {}).get(n) != o}
+            for app, mine in self.files.translations.items()
+        }
+        return {app: mine for app, mine in found.items() if mine}
+
     def save_pdf(self) -> None:
         """Ask where to save the saved setup as a PDF."""
         name = stamped_name(
-            self.tools.now(), f"{self.tools.shared.layout.id}-layout.pdf", lambda n: (self.tools.home / n).exists()
+            self.tools.now(), f"{self.shared.layout.id}-layout.pdf", lambda n: (self.tools.home / n).exists()
         )
         path = QFileDialog.getSaveFileName(self, "Save Layout as PDF", str(self.tools.home / name), "PDF (*.pdf)")[0]
         if path:
@@ -925,7 +1009,7 @@ class MainWindow(QWidget):
             )
             for layer in self.saved.layers
         ]
-        failure = write_atomic(path, pdf(pages, self.tools.shared.layout, self.tools.now().date().isoformat()))
+        failure = write_atomic(path, pdf(pages, self.shared.layout, self.tools.now().date().isoformat()))
         if failure:
             return f"The PDF couldn't be saved: {self._plain(failure.kind)}."
         return f"Saved {path.name}."
@@ -944,14 +1028,14 @@ class MainWindow(QWidget):
             self.settings_panel.say("The Config is broken. Fix it first, with Start fresh or Restore last backup.")
             return
         try:
-            profile = model.parse_profile(path.read_bytes(), path.name, self.tools.shared.book)
+            profile = model.parse_profile(path.read_bytes(), path.name, self.shared.book)
         except OSError:
             self.settings_panel.say("That file can't be read.")
             return
         if isinstance(profile, Rejected):
             Confirm("This Profile can't be imported.", list(profile.reasons), "", self).exec()
             return
-        layout = self.tools.shared.layout
+        layout = self.shared.layout
         plugged = self.link.is_connected and self.link.state.controller
         if wrong := profiles.wrong_controller(profile, layout.id, plugged, {layout.id: layout.name}):
             if Confirm(
@@ -1010,9 +1094,10 @@ class MainWindow(QWidget):
         """Save the Diagnostics zip."""
         self.link.send("get_state")
         folder = Path(self.settings.log.folder) if self.settings.log.folder else self.tools.places.logs
-        setup = (self.store.config_path, self.store.settings_path) if with_setup else ()
-        files = diagnostics.contents(self.tools.system, self.status, self.link.is_connected, folder, setup)
-        failure = write_atomic(path, diagnostics.make_zip(files))
+        files = tuple(self.store.setup_folder / name for name in self.files.files)
+        setup = (*files, self.store.old_path, self.store.settings_path) if with_setup else ()
+        found = diagnostics.contents(self.tools.system, self.status, self.link.is_connected, folder, setup)
+        failure = write_atomic(path, diagnostics.make_zip(found))
         return f"That didn't work: {self._plain(failure.kind)}." if failure else f"Saved {path.name}."
 
     # First-Launch Setup
@@ -1092,7 +1177,7 @@ class MainWindow(QWidget):
             if self.setup:
                 self.setup.refresh()
             return
-        if self.store.save_config(self._suggested(self.scan)) is None:
+        if self.store.save_setup(self._suggested(self.scan), names=self._names()) is None:
             self.load()
             self.reload_daemon()
         if self.setup:
@@ -1126,6 +1211,11 @@ _SERVICES = {
     "lock_screen": "the screen lock",
 }
 _ACCESSIBILITY = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+
+
+def _first(reasons: Sequence[str], most: int = 6) -> str:
+    """Return the first few reasons, one on each line."""
+    return "\n".join((*reasons[:most], *(("\u2026",) if len(reasons) > most else ())))
 
 
 def _kind(failure: Problem) -> str:

@@ -1,17 +1,18 @@
-"""The Config folder: reading and saving the Config and the Settings file, with backups."""
+"""The Config folder: reading and saving your setup and the Settings file, with backups."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from dataclasses import dataclass
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import TypeAlias
 
 from . import SCHEMA, model
+from .apps import AppFile, file_name, new_file, parse_app, same_pads, with_pads
 from .files import Failure, back_up, error_kind, list_backups, write_atomic
 from .jsondoc import Node, SyntaxProblem, parse
-from .model import Config, Profile, Rejected, Rulebook, Settings
+from .model import DEFAULT, Config, Layer, Profile, Rejected, Rulebook, Settings, Translations
 from .scan import ScanResult, parse_scan, scan_bytes
 
 
@@ -25,16 +26,61 @@ Problem: TypeAlias = Failure | Rejected
 
 
 @dataclass(frozen=True, slots=True)
+class Setup:
+    """One controller's setup, put together from its files.
+
+    files are the ones in the setup folder, by name. ignored says why a file isn't used, by its name.
+    """
+
+    config: Config
+    files: Mapping[str, AppFile] = field(default_factory=dict)
+    ignored: Mapping[str, str] = field(default_factory=dict)
+
+    @property
+    def shortcuts(self) -> Mapping[str, str]:
+        """The Shortcuts that the files bring along, and their keys."""
+        used = (f for name, f in self.files.items() if name not in self.ignored)
+        return {name: keys for f in used for name, keys in f.shortcuts.items()}
+
+    @property
+    def translations(self) -> Translations:
+        """The keys that the files say their apps use."""
+        return {f.id: f.translations for n, f in self.files.items() if f.translations and n not in self.ignored}
+
+    def file_for(self, app: str) -> AppFile | None:
+        """Return the file that's about an app."""
+        return next((f for name, f in self.files.items() if f.id == app and name not in self.ignored), None)
+
+
+Changes: TypeAlias = Mapping[Path, bytes | None]
+"""What to write to each file. None means delete it."""
+
+
+@dataclass(frozen=True, slots=True)
 class Store:
-    """The Config folder for one controller. now gives the local time, for backup names."""
+    """The Config folder for one controller. now gives the local time, for backup names.
+
+    shipped has the files in data/apps, by App ID. A new file for one of those apps starts as a copy of it.
+    """
 
     folder: Path
     book: Rulebook
     now: Callable[[], datetime]
+    shipped: Mapping[str, AppFile] = field(default_factory=dict)
 
     @property
-    def config_path(self) -> Path:
-        """The controller's Config."""
+    def setup_folder(self) -> Path:
+        """The controller's setup: one file for each app, and default.json."""
+        return self.folder / self.book.layout.id
+
+    @property
+    def backup_folder(self) -> Path:
+        """Where backups of the setup's files go."""
+        return self.setup_folder / "backups"
+
+    @property
+    def old_path(self) -> Path:
+        """The single file that earlier versions kept the whole setup in."""
         return self.folder / f"{self.book.layout.id}.json"
 
     @property
@@ -44,10 +90,53 @@ class Store:
 
     # Reading
 
-    def load_config(self) -> Config | Missing | Problem:
-        """Read the Config. A Rejected one is a Broken Config, or a newer one if its newer flag is set."""
-        data = _read(self.config_path)
-        return model.parse_config(data, self.config_path.name, self.book) if isinstance(data, bytes) else data
+    def load_setup(self) -> Setup | Missing | Problem:
+        """Read the setup. Rejected is only for an old single file: a mistake in an app's file doesn't stop the rest."""
+        old = self._load_old()
+        if isinstance(old, (Failure, Rejected)):
+            return old
+        files = self._load_files()
+        if isinstance(files, Failure):
+            return files
+        if isinstance(old, Missing) and not files:
+            return Missing()
+        first: dict[str, str] = {}
+        ignored: dict[str, str] = {}
+        for name, f in files.items():
+            if f.id and f.id in first:
+                ignored[name] = f"{name}: ignored, because {first[f.id]} is about the same app"
+            elif f.id:
+                first[f.id] = name
+        layers = [f.layer for name, f in files.items() if f.layer and name not in ignored]
+        if isinstance(old, Config):
+            layers += [layer for layer in old.layers if layer.id not in first]
+        base = next((each for each in layers if each.id == DEFAULT), Layer(DEFAULT))
+        config = Config(self.book.layout.id, (base, *(each for each in layers if each.id != DEFAULT)))
+        return Setup(config, files, ignored)
+
+    def _load_old(self) -> Config | Missing | Problem:
+        data = _read(self.old_path)
+        return model.parse_config(data, self.old_path.name, self.book) if isinstance(data, bytes) else data
+
+    def _load_files(self) -> Mapping[str, AppFile] | Failure:
+        try:
+            paths = sorted(p for p in self.setup_folder.glob("*.json") if p.is_file() and not p.name.startswith("."))
+        except OSError as error:
+            return Failure(error_kind(error))
+        return {p.name: self._load_file(p) for p in paths}
+
+    def _load_file(self, path: Path) -> AppFile:
+        data = _read(path)
+        why = f"can't be read ({data.kind if isinstance(data, Failure) else 'ENOENT'})"
+        return parse_app(data if isinstance(data, bytes) else why, path.name, self.book)
+
+    def stamp(self) -> tuple[tuple[str, int, int], ...]:
+        """Return something that changes whenever a file of the setup does."""
+        try:
+            found = [(p.name, p.stat()) for p in sorted(self.setup_folder.glob("*.json"))]
+        except OSError:
+            return ()
+        return tuple((name, info.st_mtime_ns, info.st_size) for name, info in found)
 
     def load_settings(self) -> Settings | Missing | Problem:
         """Read the Settings file."""
@@ -61,58 +150,87 @@ class Store:
 
     # Saving
 
-    def save_config(self, config: Config) -> Problem | None:
-        """Check a Config, back up the old one, and write it."""
-        data = model.config_bytes(config)
-        checked = model.parse_config(data, self.config_path.name, self.book)
-        return checked if isinstance(checked, Rejected) else self._replace(self.config_path, data)
+    def save_setup(
+        self, config: Config, before: Config | None = None, names: Mapping[str, str] | None = None
+    ) -> Problem | None:
+        """Check a setup, back up the files that change, and write those. The others aren't touched.
+
+        Args:
+            config: The setup to save.
+            before: What was loaded. Only the Layers that differ from it are written. None replaces the whole setup.
+            names: App names by App ID, for the files of apps that Lampboard doesn't know.
+        """
+        changes = self._setup_changes(config, before, names or {})
+        return changes if isinstance(changes, (Failure, Rejected)) else self._commit(changes)
+
+    def _setup_changes(self, config: Config, before: Config | None, names: Mapping[str, str]) -> Changes | Problem:
+        now = self.load_setup()
+        setup = now if isinstance(now, Setup) else Setup(Config(config.controller))
+        changes: dict[Path, bytes | None] = {}
+        taken = list(setup.files)
+        for layer in config.layers:
+            old = setup.file_for(layer.id)
+            if old and old.layer and before and before.layer(layer.id) == layer:
+                continue
+            name = old.file if old else file_name(layer.id, self.book.known, taken)
+            taken.append(name)
+            data = with_pads(self._base(old, layer.id, names), layer, self.book.system)
+            made = parse_app(data, name, self.book)
+            if made.whole or not same_pads(made.layer, layer):
+                return Rejected(made.problems or (f"{name}: couldn't be written",))
+            if old is None or old.data != data:
+                changes[self.setup_folder / name] = data
+        kept = {layer.id for layer in config.layers}
+        gone = {layer.id for layer in (before or setup.config).layers} - kept
+        changes |= {self.setup_folder / f.file: None for app in gone if (f := setup.file_for(app)) and f.layer}
+        return {**changes, self.old_path: None} if self.old_path.exists() else changes
+
+    def _base(self, old: AppFile | None, app: str, names: Mapping[str, str]) -> AppFile:
+        """Return the file to start from: the one that's there, the one that ships with Lampboard, or a new one."""
+        if old and not old.whole:
+            return old
+        if app in self.shipped:
+            return self.shipped[app]
+        name = "Default Layer" if app == DEFAULT else names.get(app, app)
+        return parse_app(new_file(name, app, self.book.system), "", self.book)
 
     def save_settings(self, settings: Settings) -> Problem | None:
         """Check the settings, back up the old ones, and write them."""
+        data = self._settings_bytes(settings)
+        return data if isinstance(data, Rejected) else self._commit({self.settings_path: data})
+
+    def _settings_bytes(self, settings: Settings) -> bytes | Rejected:
         data = model.settings_bytes(settings)
         checked = model.parse_settings(data, self.settings_path.name, self.book)
-        return checked if isinstance(checked, Rejected) else self._replace(self.settings_path, data)
+        return checked if isinstance(checked, Rejected) else data
 
     def save_scan(self, scan: ScanResult) -> Failure | None:
         """Write scan.json."""
         return write_atomic(self.folder / "scan.json", scan_bytes(scan))
 
     def save_import(self, profile: Profile, settings: Settings) -> Problem | None:
-        """Put a Profile in place of the Config and the Translation overrides.
-
-        Both files are checked and backed up first. If the second write fails, the old Config goes back.
+        """Put a Profile in place of the setup and the Translation overrides, or change nothing if that fails.
 
         Args:
             profile: What to import.
             settings: The settings to write, already holding the Profile's Translations.
         """
-        config = model.config_bytes(profile.config)
-        rest = model.settings_bytes(settings)
-        for checked in (
-            model.parse_config(config, self.config_path.name, self.book),
-            model.parse_settings(rest, self.settings_path.name, self.book),
-        ):
-            if isinstance(checked, Rejected):
-                return checked
-        before = _read(self.config_path)
-        failure = self._back_up(self.config_path) or self._back_up(self.settings_path)
-        failure = failure or write_atomic(self.config_path, config)
-        if failure:
-            return failure
-        failure = write_atomic(self.settings_path, rest)
-        if failure and isinstance(before, bytes):
-            write_atomic(self.config_path, before)
-        elif failure:
-            self.config_path.unlink(missing_ok=True)
-        return failure
+        changes = self._setup_changes(profile.config, None, {})
+        if isinstance(changes, (Failure, Rejected)):
+            return changes
+        rest = self._settings_bytes(settings)
+        return rest if isinstance(rest, Rejected) else self._commit({**changes, self.settings_path: rest})
 
     # Fixing
 
     def upgrade(self) -> Problem | None:
-        """Rewrite any file from an older Lampboard in this version's format, saving a backup first."""
-        if self._is_old(self.config_path):
-            config = self.load_config()
-            if isinstance(config, Config) and (failure := self.save_config(config)):
+        """Bring files from an older Lampboard up to date, saving a backup first.
+
+        The single file that held the whole setup becomes a folder with a file for each app.
+        """
+        if isinstance(self._load_old(), Config):
+            setup = self.load_setup()
+            if isinstance(setup, Setup) and (failure := self.save_setup(setup.config, setup.config)):
                 return failure
         if self._is_old(self.settings_path):
             settings = self.load_settings()
@@ -125,21 +243,35 @@ class Store:
         return isinstance(data, bytes) and (_version(data) or SCHEMA) < SCHEMA
 
     def start_fresh(self, path: Path, config: Config) -> Problem | None:
-        """Back up a broken file and write a new one: the given Config, or default settings."""
-        return self.save_config(config) if path == self.config_path else self.save_settings(Settings())
+        """Back up a broken file and put a working one in its place.
+
+        Args:
+            path: The Settings file, an app's file, or the old single file.
+            config: A New Config, which has the Default Layer to start with.
+        """
+        if path == self.settings_path:
+            return self.save_settings(Settings())
+        if path == self.old_path:
+            return self._commit({path: None}) or self.save_setup(config)
+        broken = self._load_file(path)
+        if not broken.id:
+            return self._commit({path: None})
+        base = self._base(None, broken.id, {})
+        layer = config.layer(DEFAULT) if broken.id == DEFAULT else base.layer or Layer(broken.id)
+        return self._commit({path: with_pads(base, layer, self.book.system)})
 
     def newest_valid_backup(self, path: Path) -> bytes | None:
         """Return what's in the newest backup of a file that this version can read."""
-        for backup in list_backups(self.folder, path.stem):
+        for backup in list_backups(self._backups_of(path), path.stem):
             data = _read(backup.path)
-            if isinstance(data, bytes) and not isinstance(self._judge(path, data), Rejected):
+            if isinstance(data, bytes) and not self._reasons(path, data):
                 return data
         return None
 
     def restore_backup(self, path: Path) -> Problem | None:
         """Back up a broken file and put its newest valid backup in its place."""
         data = self.newest_valid_backup(path)
-        return Failure("ENOENT") if data is None else self._replace(path, data)
+        return Failure("ENOENT") if data is None else self._commit({path: data})
 
     def use_with_this_version(self, path: Path) -> Problem | None:
         """Back up a newer file and keep only the fields this version knows."""
@@ -149,27 +281,55 @@ class Store:
         doc = parse(data)
         if isinstance(doc, SyntaxProblem):
             return Rejected((f"{path.name}: {doc}",))
-        kind = "config" if path == self.config_path else "settings"
+        kind = {self.old_path: "config", self.settings_path: "settings"}.get(path, "app")
         kept = model.node_bytes(model.keep_known(doc, self.book.checkers[kind, SCHEMA]))
-        checked = self._judge(path, kept)
-        return checked if isinstance(checked, Rejected) else self._replace(path, kept)
+        reasons = self._reasons(path, kept)
+        return Rejected(reasons) if reasons else self._commit({path: kept})
 
-    def _judge(self, path: Path, data: bytes) -> Config | Settings | Rejected:
-        read = model.parse_config if path == self.config_path else model.parse_settings
-        return read(data, path.name, self.book)
+    def _reasons(self, path: Path, data: bytes) -> tuple[str, ...]:
+        """Return what's wrong with a file, if this is what it held."""
+        if path == self.settings_path:
+            settings = model.parse_settings(data, path.name, self.book)
+            return settings.reasons if isinstance(settings, Rejected) else ()
+        if path == self.old_path:
+            config = model.parse_config(data, path.name, self.book)
+            return config.reasons if isinstance(config, Rejected) else ()
+        return parse_app(data, path.name, self.book).problems
 
-    def _back_up(self, path: Path) -> Failure | None:
-        data = _read(path)
-        return back_up(path, path.stem, _version(data) if isinstance(data, bytes) else None, self.now())
+    def _backups_of(self, path: Path) -> Path:
+        return self.backup_folder if path.parent == self.setup_folder else path.parent
 
-    def _replace(self, path: Path, data: bytes) -> Failure | None:
-        """Back up the old file, then write the new one. If the backup fails, nothing is written."""
-        return self._back_up(path) or write_atomic(path, data)
+    def _commit(self, changes: Changes) -> Failure | None:
+        """Back up every file that changes, then change them. If anything fails, they all go back to what they were."""
+        before = {path: _read(path) for path in changes}
+        for path, data in before.items():
+            version = _version(data) if isinstance(data, bytes) else None
+            if failure := back_up(path, path.stem, version, self.now(), into=self._backups_of(path)):
+                return failure
+        for path, new in changes.items():
+            if failure := _put(path, new):
+                for each, data in before.items():
+                    _put(each, data if isinstance(data, bytes) else None)
+                return failure
+        return None
+
+
+def _put(path: Path, data: bytes | None) -> Failure | None:
+    if data is not None:
+        return write_atomic(path, data)
+    try:
+        path.unlink(missing_ok=True)
+    except OSError as error:
+        return Failure(error_kind(error))
+    return None
 
 
 def _version(data: bytes) -> int | None:
+    """Return the version a backup is named after. An app's file may leave it out, which means 1."""
     doc = parse(data)
-    return model.version_of(doc) if isinstance(doc, Node) else None
+    if not isinstance(doc, Node):
+        return None
+    return SCHEMA if doc.get("schema") is None and doc.fields else model.version_of(doc)
 
 
 def _read(path: Path) -> bytes | Missing | Failure:

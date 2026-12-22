@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import plistlib
 from dataclasses import replace
@@ -11,14 +12,15 @@ from pathlib import Path
 import pytest
 
 from lampboard_editor import data, find_apps, i3, logbook, login, model, profiles, starter
+from lampboard_editor.apps import AppFile
 from lampboard_editor.files import Backup, Failure, back_up, list_backups, stamped_name, to_delete, write_atomic
-from lampboard_editor.jsondoc import Kind, Node
+from lampboard_editor.jsondoc import SyntaxProblem, parse, plain, pretty
 from lampboard_editor.keyboard import from_table
 from lampboard_editor.model import DEFAULT, Action, Config, Layer, LogSettings, Mapping_, Override, Settings
 from lampboard_editor.places import make_safe, places
 from lampboard_editor.scan import App, ScanResult, Shortcut, parse_scan, scan_bytes, summary
 from lampboard_editor.status import Cause, Connection, DaemonState, Light, status
-from lampboard_editor.store import Missing, Store
+from lampboard_editor.store import Missing, Setup, Store
 from lampboard_editor.view_rules import World, look
 
 SHARED = data.load(data.find_folder(), "linux")
@@ -175,32 +177,138 @@ def test_backup_names_and_cap(tmp_path: Path) -> None:
 
 
 def store(folder: Path) -> Store:
-    return Store(folder, SHARED.book, lambda: NOW)
+    return Store(folder, SHARED.book, lambda: NOW, SHARED.apps)
 
 
-def test_store_saves_backs_up_and_restores(tmp_path: Path) -> None:
+def setup(s: Store) -> Setup:
+    found = s.load_setup()
+    assert isinstance(found, Setup), found
+    return found
+
+
+def files(folder: Path) -> list[str]:
+    return sorted(p.name for p in folder.iterdir() if p.is_file())
+
+
+def test_a_setup_is_a_folder_with_a_file_for_each_app(tmp_path: Path) -> None:
     s = store(tmp_path / "new")
-    assert isinstance(s.load_config(), Missing)
-    assert s.save_config(CONFIG) is None and s.load_config() == CONFIG
-    assert not list_backups(s.folder, "apc-mini-mk2")
-    other = model.without_layer(CONFIG, "emacs.desktop")
-    assert s.save_config(other) is None and len(list_backups(s.folder, "apc-mini-mk2")) == 1
-    s.config_path.write_text("{ broken")
-    assert isinstance(s.load_config(), model.Rejected)
-    assert s.restore_backup(s.config_path) is None and s.load_config() == CONFIG
-    assert any("vnone" in b.path.name for b in list_backups(s.folder, "apc-mini-mk2"))
-    s.config_path.write_text('{"schema":5,"controller":"apc-mini-mk2","layers":[{"id":"default","mappings":[],"x":1}]}')
-    assert s.use_with_this_version(s.config_path) is None and s.load_config() == Config("apc-mini-mk2")
+    assert isinstance(s.load_setup(), Missing)
+    assert s.save_setup(CONFIG) is None and setup(s).config == CONFIG
+    assert files(s.setup_folder) == ["default.json", "emacs.json"] and not s.backup_folder.exists()
+    emacs = s.setup_folder / "emacs.json"
+    before = emacs.read_bytes()
+    assert setup(s).translations == {"emacs.desktop": SHARED.translations["emacs.desktop"]}, "it starts as a copy"
+
+    # Only what changed is written, and only that is backed up.
+    changed = model.with_mapping(CONFIG, DEFAULT, launch("pad-3-3", "a.desktop"))
+    changed = model.with_layer(changed, "org.x.New App.desktop", (launch("pad-2-1", "b.desktop"),))
+    (s.setup_folder / "thunar.json").write_bytes(SHARED.apps["thunar.desktop"].data)
+    assert s.save_setup(changed, CONFIG, {"org.x.New App.desktop": "New"}) is None and setup(s).config == changed
+    assert files(s.setup_folder) == ["default.json", "emacs.json", "org.x.New-App.json", "thunar.json"]
+    assert emacs.read_bytes() == before and files(s.backup_folder) == ["2026-12-21T123900-default.v1.json.bak"]
+    assert b'"name": "New"' in (s.setup_folder / "org.x.New-App.json").read_bytes()
+
+    # Deleting a Layer deletes its file, but not one that has no Pads.
+    assert s.save_setup(Config("apc-mini-mk2"), changed) is None
+    assert files(s.setup_folder) == ["default.json", "thunar.json"] and len(files(s.backup_folder)) == 4
+
     bad = Config("apc-mini-mk2", (Layer(DEFAULT, (launch("pad-1-1", ""),)),))
-    assert isinstance(s.save_config(bad), model.Rejected) and s.load_config() == Config("apc-mini-mk2")
+    assert isinstance(s.save_setup(bad, Config("apc-mini-mk2")), model.Rejected)
+    assert setup(s).config == Config("apc-mini-mk2")
 
 
-def test_failed_backup_or_second_write_changes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_ready_made_pads_are_saved_as_the_file_that_ships(tmp_path: Path) -> None:
     s = store(tmp_path)
-    s.save_config(CONFIG)
-    before = s.config_path.read_bytes()
+    config = starter.starter_config(SHARED, "linux", {"blender.desktop", "kitty.desktop"}, i3=True)
+    assert s.save_setup(config) is None and set(setup(s).config.layers) == set(config.layers)
+    for name in ("blender", "kitty", "i3"):
+        shipped = (SHARED.folder / f"data/apps/{name}.json").read_bytes()
+        assert (s.setup_folder / f"{name}.json").read_bytes() == shipped
+    edited = model.with_mapping(config, "blender.desktop", launch("pad-7-8", "kitty.desktop"))
+    assert s.save_setup(edited, config) is None and set(setup(s).config.layers) == set(edited.layers)
+    text = (s.setup_folder / "blender.json").read_text()
+    assert '"Blender: Knife": "k"' in text and '"layer"' not in text and max(map(len, text.splitlines())) < 160
+
+
+def test_a_mistake_in_one_pad_survives_a_save(tmp_path: Path) -> None:
+    s = store(tmp_path)
+    s.save_setup(CONFIG)
+    path = s.setup_folder / "a.json"
+    path.write_text(
+        '{"name":"A","linux":{"id":"a.desktop","layer":[{"color":"sky","shortcuts":["Copy","Copyy","Paste"]}]}}'
+    )
+    found = setup(s)
+    assert found.files["a.json"].problems == ("a.json: /linux/layer/0/shortcuts/1: there's no shortcut with this name",)
+    edited = model.with_mapping(found.config, "a.desktop", launch("pad-2-1", "b.desktop"))
+    assert s.save_setup(edited, found.config) is None
+    again = setup(s)
+    assert (
+        '"Copyy"' in path.read_text() and len(again.files["a.json"].problems) == 1 and not again.files["a.json"].whole
+    )
+    broken = [m.control for m in again.config.layer("a.desktop").mappings if m.action.type == "broken"]
+    assert broken == ["pad-2-2"]
+    fixed = model.with_mapping(again.config, "a.desktop", launch("pad-2-2", "b.desktop"))
+    assert s.save_setup(fixed, again.config) is None and not setup(s).files["a.json"].problems
+
+
+def test_a_file_that_cant_be_used_at_all(tmp_path: Path) -> None:
+    s = store(tmp_path)
+    s.save_setup(CONFIG)
+    s.save_setup(model.without_mapping(CONFIG, "emacs.desktop", "pad-2-1"), CONFIG)
+    emacs, other = s.setup_folder / "emacs.json", s.setup_folder / "zz.json"
+    emacs.write_text("{ oops")
+    other.write_text("{ oops")
+    found = setup(s)
+    assert found.files["emacs.json"].whole and len(found.config.layer("emacs.desktop").mappings) == 56
+    changed = model.with_mapping(found.config, DEFAULT, launch("pad-3-3", "a.desktop"))
+    assert s.save_setup(changed, found.config) is None and emacs.read_text() == "{ oops", "it's left as it is"
+    assert s.restore_backup(emacs) is None and setup(s).config.layer("emacs.desktop") == CONFIG.layer("emacs.desktop")
+    emacs.write_text("{ oops")
+    assert s.start_fresh(emacs, CONFIG) is None and emacs.read_bytes() == SHARED.apps["emacs.desktop"].data
+    assert s.start_fresh(other, CONFIG) is None and not other.exists()
+    assert any("vnone-zz" in n or "zz.vnone" in n for n in files(s.backup_folder))
+    (s.setup_folder / "default.json").write_text('{"schema":5,"linux":{"id":"default","x":1,"mappings":[]}}')
+    assert s.use_with_this_version(s.setup_folder / "default.json") is None and not setup(s).files["default.json"].whole
+
+
+def test_two_files_about_one_app(tmp_path: Path) -> None:
+    s = store(tmp_path)
+    s.save_setup(CONFIG)
+    (s.setup_folder / "my-emacs.json").write_bytes(SHARED.apps["emacs.desktop"].data)
+    found = setup(s)
+    assert found.config == CONFIG
+    assert found.ignored == {"my-emacs.json": "my-emacs.json: ignored, because emacs.json is about the same app"}
+
+
+def test_the_old_single_file_becomes_a_folder(tmp_path: Path) -> None:
+    s = store(tmp_path)
+    old = tmp_path / "apc-mini-mk2.json"
+    old.write_bytes(model.config_bytes(CONFIG))
+    s.setup_folder.mkdir()
+    (s.setup_folder / "kitty.json").write_bytes(SHARED.apps["kitty.desktop"].data)
+    assert [each.id for each in setup(s).config.layers] == [DEFAULT, "kitty.desktop", "emacs.desktop"]
+    assert s.upgrade() is None and not old.exists()
+    assert files(s.setup_folder) == ["default.json", "emacs.json", "kitty.json"]
+    assert set(setup(s).config.layers) == {*CONFIG.layers, Layer("kitty.desktop", SHARED.ready["kitty.desktop"])}
+    (backup,) = list_backups(tmp_path, "apc-mini-mk2")
+    assert backup.path.read_bytes() == model.config_bytes(CONFIG)
+    old.write_text("{ broken")
+    assert isinstance(s.load_setup(), model.Rejected) and s.upgrade() is None and old.exists()
+    assert s.restore_backup(old) is None and setup(s).config.layer(DEFAULT) == CONFIG.layer(DEFAULT)
+    old.write_text("{ broken")
+    assert s.start_fresh(old, Config("apc-mini-mk2")) is None and setup(s).config == Config("apc-mini-mk2")
+
+
+def test_failed_backup_or_later_write_changes_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    s = store(tmp_path)
+    s.save_setup(CONFIG)
+    before = {p.name: p.read_bytes() for p in s.setup_folder.glob("*.json")}
+
+    def unchanged() -> bool:
+        return before == {p.name: p.read_bytes() for p in s.setup_folder.glob("*.json")}
+
     monkeypatch.setattr("lampboard_editor.files.write_new", lambda *_: Failure("ENOSPC"))
-    assert s.save_config(Config("apc-mini-mk2")) == Failure("ENOSPC") and s.config_path.read_bytes() == before
+    assert s.save_setup(Config("apc-mini-mk2")) == Failure("ENOSPC") and unchanged()
     monkeypatch.undo()
 
     def fails(path: Path, content: bytes) -> Failure | None:
@@ -208,7 +316,7 @@ def test_failed_backup_or_second_write_changes_nothing(tmp_path: Path, monkeypat
 
     monkeypatch.setattr("lampboard_editor.store.write_atomic", fails)
     profile = model.Profile("linux", Config("apc-mini-mk2"), {})
-    assert s.save_import(profile, Settings()) == Failure("ENOSPC") and s.config_path.read_bytes() == before
+    assert s.save_import(profile, Settings()) == Failure("ENOSPC") and unchanged()
 
 
 def test_profiles_round_trip_and_checks() -> None:
@@ -257,10 +365,10 @@ def test_starter_mappings() -> None:
 
 
 def test_apps_of_a_kind_are_sorted_by_ready_made_pads_and_name() -> None:
-    def app(name: str, kind: str, *layer: Node) -> data.KnownApp:
-        return data.KnownApp(name.lower(), name, kind, {}, Node(Kind.OBJECT), layer)
+    def app(name: str, kind: str, layer: Layer | None = None) -> AppFile:
+        return AppFile("x.json", id=name.lower(), name=name, kind=kind, layer=layer)
 
-    pads = Node(Kind.OBJECT)
+    pads = Layer("x")
     apps = (app("Zed", "editor"), app("ardour", "music"), app("Vim", "editor", pads), app("Kate", "editor"))
     assert data.starters_by_kind((*apps, app("i3", "window_manager", pads)), ("music", "editor", "window_manager")) == {
         "music": ("ardour",), "editor": ("vim", "kate", "zed"),
@@ -374,3 +482,20 @@ def test_keyboard_table() -> None:
         and "b" not in board.names
     )
     assert board.plain == {10: "a", 11: "minus", 13: "Shift_L"}
+
+
+def test_files_are_written_to_be_read() -> None:
+    value = {"name": "\u00e9", "none": [], "linux": {"id": "a", "rows": [{"a": 1, "b": [True, None]}, "x" * 120]}}
+    text = pretty(value).decode()
+    assert json.loads(text) == value
+    assert text.splitlines()[:6] == [
+        "{",
+        '  "name": "\u00e9",',
+        '  "none": [],',
+        '  "linux": {',
+        '    "id": "a",',
+        '    "rows": [',
+    ]
+    assert '      { "a": 1, "b": [true, null] },' in text
+    doc = parse(pretty(value))
+    assert not isinstance(doc, SyntaxProblem) and plain(doc) == value

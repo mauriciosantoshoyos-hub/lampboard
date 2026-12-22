@@ -18,6 +18,7 @@ import (
 	"lampboard/internal/layout"
 	"lampboard/internal/midi"
 	"lampboard/internal/platform/linux"
+	"lampboard/internal/shell"
 	"lampboard/shared"
 )
 
@@ -65,7 +66,7 @@ func (r *report) ask(question string) (yes, answered bool) {
 
 // doctor checks everything between the controller's plug and its lights.
 func doctor(p place) (string, bool) {
-	rules, err := config.LoadRules(shared.Files, controllerID)
+	rules, err := config.LoadRules(shared.Files, controllerID, "linux")
 	if err != nil {
 		return "This build is broken: " + err.Error(), false
 	}
@@ -102,20 +103,17 @@ func doctor(p place) (string, bool) {
 
 func checkSetup(r *report, p place, rules config.Rules) {
 	const advice = "Open lampboard-editor, set up some pads, and press Save."
-	name := controllerID + ".json"
-	data, err := os.ReadFile(filepath.Join(p.Config, name))
-	if errors.Is(err, fs.ErrNotExist) {
+	parsed, reason := shell.ReadSetup(p.Config, rules)
+	if reason != "" {
+		r.problem("Your setup can't be used: "+reason, "Open lampboard-editor, which offers to fix it.")
+		return
+	}
+	if parsed == nil {
 		r.problem("No setup is saved yet, so every pad stays dark.", advice)
 		return
 	}
-	if err != nil {
-		r.problem("Your setup file can't be read: "+filepath.Join(p.Config, name), "Check the file's permissions.")
-		return
-	}
-	parsed, rejected := config.ParseConfig(data, name, rules)
-	if rejected != nil {
-		r.problem("Your setup file has a mistake: "+rejected.Error(), "Open lampboard-editor, which offers to fix it.")
-		return
+	for _, p := range parsed.Problems {
+		r.problem("A mistake in your setup: "+p, "Its pads are red. Fix the file, or set the pads again in lampboard-editor.")
 	}
 	base, _ := parsed.Layer(config.DefaultLayer)
 	if len(base.Mappings) == 0 {

@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from .keys import on_keyboard, parse_sequence
 from .layout import Control, Layout
-from .model import DEFAULT, I3, Action, Config, Layer, Mapping_, Override, Translations
+from .model import BROKEN, DEFAULT, I3, Action, Config, Layer, Mapping_, Override, Translations
 
 PLAIN = "white"
 
@@ -37,6 +37,8 @@ class Look:
     inherited: bool = False
     missing: bool = False
     unavailable: bool = False
+    broken: bool = False
+    """Its file has a mistake."""
     blocked: bool = False
     """macOS won't let it run until Lampboard is allowed under Accessibility."""
 
@@ -89,11 +91,12 @@ def app_color(config: Config, layout: Layout, app: str) -> str:
 
 _NAMES = {
     "lock_screen": "Lock", "shut_down": "Shut Down", "reboot": "Reboot", "volume": "Volume", "scroll": "Scroll",
-    "nothing": "Nothing", "run_command": "Command", "play_pause": "Play", "next": "Next", "previous": "Prev",
+    "nothing": "Nothing", "broken": "Mistake", "run_command": "Command", "play_pause": "Play", "next": "Next",
+    "previous": "Prev",
 }  # fmt: skip
 
 
-_PREFIX = re.compile(r"^(i3|kitty|Blender|Emacs|Terminal): ")
+_PREFIX = re.compile(r"^[^:]{1,64}: ")
 """What a Shortcut's name starts with when only one program has it. A Pad on that program's Layer doesn't need it."""
 
 
@@ -150,6 +153,8 @@ def look(
     if action.type == "nothing" or unavailable:
         return Look(words, "", inherited, unavailable=unavailable)
     no_layer = action.type == "show_layer" and all(each.id != action.layer for each in config.layers)
+    if action.type == BROKEN:
+        return Look(words, "red", inherited, broken=True)
     if no_layer or is_missing(action, world):
         return Look(words, "red", inherited, missing=True)
     fallback = PLAIN if source == DEFAULT else app_color(config, layout, source)

@@ -4,15 +4,30 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from .model import I3, Action, Config, Override, Profile, Settings, Translations
+from .model import BROKEN, I3, Action, Config, Override, Profile, Settings, Translations
 from .view_rules import World, is_missing
 
 _RISKY = {"run_command": "Runs a command", "open_file": "Opens a file", "open_url": "Opens a link"}
 
 
-def export(config: Config, settings: Settings, system: str) -> Profile:
-    """Return the saved setup as a Profile. No other setting goes with it."""
-    return Profile(system, config, settings.translations)
+def export(config: Config, settings: Settings, system: str, extra: Translations | None = None) -> Profile:
+    """Return the saved setup as a Profile. No other setting goes with it.
+
+    Args:
+        config: The setup. Pads with a mistake in their file are left out.
+        settings: Where your own Translations are.
+        system: "linux" or "mac".
+        extra: The Translations in the setup's files, which yours go before.
+    """
+    layers = tuple(
+        replace(each, mappings=tuple(m for m in each.mappings if m.action.type != BROKEN)) for each in config.layers
+    )
+    return Profile(system, replace(config, layers=layers), combined(extra or {}, settings.translations))
+
+
+def combined(first: Translations, second: Translations) -> Translations:
+    """Return two sets of Translations as one. Where both have one, the second counts."""
+    return {app: {**first.get(app, {}), **second.get(app, {})} for app in dict.fromkeys((*first, *second))}
 
 
 def imported_settings(settings: Settings, profile: Profile) -> Settings:

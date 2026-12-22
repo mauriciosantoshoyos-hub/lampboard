@@ -1,6 +1,10 @@
 # Apps
 
-Every app Lampboard knows has its own file here. To add one, copy a file that's close to it, change it, and check it:
+Every app Lampboard knows has its own file here. Your own setup, in `~/.config/lampboard/apc-mini-mk2/`, is made of the same files.
+
+**To add an app for yourself,** copy a file that's close to it into your setup, change it, and run `lampboard reload`. It says what's wrong, if anything.
+
+**To add one for everyone,** put it here, and check it:
 
     cd editor && python3 -m pytest tests/test_apps.py
 
@@ -41,6 +45,7 @@ No other file has to change. Good ones to copy:
 | `name` | the app's name |
 | `kind` | `browser`, `terminal`, `editor`, `graphics`, `office`, `files`, `mail` or `music`. Apps of one kind sit together. `window_manager` is only for i3 so far |
 | `linux`, `mac` | the rest, for each system. Leave out one the app isn't on |
+| `schema` | the version of this format. Leave it out, or write 1 |
 
 In `linux` and `mac`, only `id` is needed:
 
@@ -50,13 +55,16 @@ In `linux` and `mac`, only `id` is needed:
 | `shortcuts` | shortcuts only this app has. Start each name with the app's name, as in `Blender: Move` |
 | `translations` | everyday shortcuts that this app does differently: other `keys`, or `unavailable` |
 | `layer` | its pads, a row at a time from the second row down: up to 6 rows of 8. Each row has a `color`, and `shortcuts` or `commands` |
+| `mappings` | in place of `layer`: every pad, button and fader on its own, each with a `control`, an `action` and maybe a `color`. This is what the Editor writes when you change something |
 
 - **Everyday shortcuts,** such as Copy and New Tab, are in [shortcuts-linux.json](../shortcuts-linux.json) and [shortcuts-mac.json](../shortcuts-mac.json). A file can use those and its own, but not another app's.
 - **Keys** are written like in Emacs: `C-` is Ctrl, `M-` is Alt, `S-` is Shift and `s-` is Super or Cmd. `C-x C-s` is two in a row. Key names are in [keysyms.json](../keysyms.json).
 - **Colors** are the ones in the Editor. They're listed in [the controller's layout](../layouts/apc-mini-mk2.json).
 
-The full rules are in [app.schema.json](../../schema/app.schema.json).
+The full rules are in [app.v1.schema.json](../../schema/app.v1.schema.json).
 
-## Try it
+In your own setup, `default.json` is the Default Layer. Its `id` is `default`.
 
-Install Lampboard again, run `lampboard restart`, reopen the Editor, and add a layer for the app. An app you already have a layer for keeps your pads. **Use Suggested Pads** in Settings brings in the new ones, in place of your whole setup.
+## Two files for one app
+
+Only the first by name is used, and `lampboard reload` says so.

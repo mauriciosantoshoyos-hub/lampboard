@@ -34,10 +34,10 @@ func must[T any](t *testing.T, v T, err error) T {
 }
 
 func newRig(t *testing.T, mac bool) *rig {
-	rules, err := config.LoadRules(shared.Files, "apc-mini-mk2")
+	system := map[bool]string{false: "linux", true: "mac"}[mac]
+	rules, err := config.LoadRules(shared.Files, "apc-mini-mk2", system)
 	must(t, 0, err)
-	os := map[bool]string{false: "linux", true: "mac"}[mac]
-	builtIn, err := config.LoadBuiltIn(shared.Files, os)
+	builtIn, err := config.LoadBuiltIn(shared.Files, rules)
 	must(t, 0, err)
 	r := &rig{t: t, rules: rules, now: time.Hour}
 	r.s = New(Env{Layout: rules.Layout, Table: rules.Table, Mac: mac, Builtin: builtIn.Translations, Shortcuts: builtIn.Shortcuts, StartedBy: "none"})
@@ -762,6 +762,37 @@ func TestReloads(t *testing.T) {
 	}
 	if out := r.do(ConfigLoaded{Broadcast: true, Config: &empty}); find[Broadcast](out)[0].Message.(link.ConfigResult).ID != "" {
 		t.Fatal("a tray reload carries no id")
+	}
+}
+
+func TestAMistakeInAFile(t *testing.T) {
+	r := newRig(t, false)
+	c := config.Config{
+		Layers: []config.Layer{{ID: "default", Mappings: []config.Mapping{
+			{Control: "pad-1-1", Color: "lime", Action: config.Action{Type: config.Broken}},
+			{Control: "pad-1-2", Color: "lime", Action: config.Action{Type: config.SendShortcut, Name: "A: Go", Keys: "C-g"}},
+		}}},
+		Shortcuts:    map[string]bool{"A: Go": true},
+		Translations: config.Translations{"a": {"A: Go": {Keys: "C-h"}}},
+		Problems:     []string{"a.json: one", "b.json: two"},
+	}
+	out := r.do(ConfigLoaded{Reply: Address{1, "a"}, Config: &c, Settings: &r.s.settings, World: World{Scan: map[string]bool{}}})
+	if got := find[Reply](out)[0].Message.(link.ConfigResult); !got.Accepted || len(got.Problems) != 2 {
+		t.Fatalf("%+v", got)
+	}
+	if got := r.s.StatusText(); got != "Mistake in a.json: one (and 1 more)" {
+		t.Fatal(got)
+	}
+	if lights := r.s.Lights(); lights["pad-1-1"].Color != "red" || lights["pad-1-2"].Color != "lime" {
+		t.Fatalf("%v %v", lights["pad-1-1"], lights["pad-1-2"])
+	}
+	r.wantFail(r.press("pad-1-1"), "config_mistake")
+	if keys, _ := r.s.translate(c.Layers[0].Mappings[1].Action, "a"); keys != "C-h" {
+		t.Fatal("a file's own translations count:", keys)
+	}
+	r.setting(func(s *config.Settings) { s.Translations = config.Translations{"a": {"A: Go": {Keys: "C-i"}}} })
+	if keys, _ := r.s.translate(c.Layers[0].Mappings[1].Action, "a"); keys != "C-i" {
+		t.Fatal("yours come first:", keys)
 	}
 }
 

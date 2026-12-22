@@ -89,7 +89,8 @@ def style_sheet(t: Theme) -> str:
     #note[bad="true"] {{ background: {t.bad_back}; }}
     #banner {{ background: {t.warn_back}; border-bottom: 1px solid {t.warn_line}; }}
     #banner QLabel {{ background: transparent; }}
-    #rule {{ background: {t.line}; }}
+    #rule, #panelBody #rule {{ background: {t.line}; }}
+    #section {{ color: {t.accent}; font-size: 16px; font-weight: 700; }}
     QPushButton {{ background: {t.raised}; border: 1px solid {t.edge}; border-radius: 8px; padding: 7px 14px; min-height: 20px; }}
     #panelBody QPushButton {{ background: {t.raised}; }}
     QPushButton:hover {{ border-color: {t.accent}; }}

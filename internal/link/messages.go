@@ -90,11 +90,12 @@ type State struct {
 
 // ConfigResult answers a reload.
 type ConfigResult struct {
-	Type     string `json:"type"`
-	ID       string `json:"id,omitempty"`
-	Accepted bool   `json:"accepted"`
-	Reason   string `json:"reason,omitempty"`
-	Deferred bool   `json:"deferred,omitempty"`
+	Type     string   `json:"type"`
+	ID       string   `json:"id,omitempty"`
+	Accepted bool     `json:"accepted"`
+	Reason   string   `json:"reason,omitempty"`
+	Deferred bool     `json:"deferred,omitempty"`
+	Problems []string `json:"problems,omitempty"` // mistakes in files that are used all the same
 }
 
 // Result is a test_result or a command_result.

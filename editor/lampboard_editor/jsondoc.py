@@ -123,3 +123,57 @@ def text_of(node: Node, name: str) -> str:
     """Return a field's text, or "" if it isn't there."""
     value = node.get(name)
     return value.text if value else ""
+
+
+def plain(node: Node) -> object:
+    """Return a Node as Python's own lists, dicts and values."""
+    match node.kind:
+        case Kind.OBJECT:
+            return {name: plain(value) for name, value in node.fields}
+        case Kind.ARRAY:
+            return [plain(item) for item in node.items]
+        case Kind.NUMBER:
+            return json.loads(node.text)
+        case Kind.BOOL:
+            return node.truth
+        case Kind.STRING:
+            return node.text
+    return None
+
+
+def pretty(value: object, width: int = 110) -> bytes:
+    """Return a value as a file that's easy to edit by hand: whatever fits on one line stays on one.
+
+    Args:
+        value: Lists, dicts and plain values. The outermost one always gets a line for each of its parts.
+        width: The longest line to put several things on.
+    """
+    return (_spread(value, 0, width) + "\n").encode()
+
+
+def _spread(value: object, depth: int, width: int) -> str:
+    inner, outer = "  " * (depth + 1), "  " * depth
+    if isinstance(value, dict) and value:
+        parts = tuple((json.dumps(k, ensure_ascii=False) + ": ", v) for k, v in value.items())
+        return "{\n" + _lines(parts, inner, depth, width) + "\n" + outer + "}"
+    if isinstance(value, list) and value:
+        return "[\n" + _lines(tuple(("", v) for v in value), inner, depth, width) + "\n" + outer + "]"
+    return _one_line(value)
+
+
+def _lines(parts: Sequence[tuple[str, object]], inner: str, depth: int, width: int) -> str:
+    def part(name: str, value: object) -> str:
+        short = inner + name + _one_line(value)
+        # An object in an object is spread out, so that every Shortcut and every system has its own lines.
+        nested = isinstance(value, dict) and any(isinstance(v, (dict, list)) for v in value.values()) and bool(name)
+        return short if len(short) < width and not nested else inner + name + _spread(value, depth + 1, width)
+
+    return ",\n".join(part(name, value) for name, value in parts)
+
+
+def _one_line(value: object) -> str:
+    if isinstance(value, dict) and value:
+        return "{ " + ", ".join(f"{json.dumps(k, ensure_ascii=False)}: {_one_line(v)}" for k, v in value.items()) + " }"
+    if isinstance(value, list):
+        return "[" + ", ".join(map(_one_line, value)) + "]"
+    return json.dumps(value, ensure_ascii=False)

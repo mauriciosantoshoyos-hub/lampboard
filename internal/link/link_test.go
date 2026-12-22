@@ -10,7 +10,7 @@ import (
 
 func rules(t testing.TB) config.Rules {
 	t.Helper()
-	r, err := config.LoadRules(shared.Files, "apc-mini-mk2")
+	r, err := config.LoadRules(shared.Files, "apc-mini-mk2", "linux")
 	if err != nil {
 		t.Fatal(err)
 	}

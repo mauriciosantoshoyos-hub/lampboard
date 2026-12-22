@@ -2,12 +2,12 @@ package config
 
 import (
 	"encoding/json"
+	"io/fs"
 	"os"
-	"reflect"
+	"path"
 	"slices"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"lampboard/internal/jsondoc"
 	"lampboard/internal/schema"
@@ -21,7 +21,7 @@ type sample struct {
 
 func testRules(t testing.TB) Rules {
 	t.Helper()
-	rules, err := LoadRules(shared.Files, "apc-mini-mk2")
+	rules, err := LoadRules(shared.Files, "apc-mini-mk2", "linux")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -100,26 +100,109 @@ func TestAnOlderVersionIsUpgradedInMemory(t *testing.T) {
 	}
 }
 
-// Every app has its own file, and the Daemon reads them all.
-func TestBuiltInComesFromEachAppsFile(t *testing.T) {
-	files := fstest.MapFS{
-		"data/shortcuts-linux.json": {Data: []byte(`{"Copy":"C-c"}`)},
-		"data/shortcuts-mac.json":   {Data: []byte(`{"Copy":"s-c"}`)},
-		"data/apps/one.json":        {Data: []byte(`{"name":"One","kind":"editor","linux":{"id":"one.desktop","shortcuts":{"One: Go":"g"},"translations":{"Copy":{"unavailable":true}}}}`)},
-		"data/apps/two.json":        {Data: []byte(`{"name":"Two","kind":"editor","linux":{"id":"two.desktop"},"mac":{"id":"org.two","translations":{"Copy":{"keys":"M-w"}}}}`)},
+type appSample struct {
+	Name, System, File, Text, ID string
+	Reasons, Red                 []string
+	Good                         int // how many Controls work
+}
+
+// The Editor runs on the same samples, so both read every file the same way.
+func TestAppFiles(t *testing.T) {
+	data, err := os.ReadFile("../../shared/samples/apps.json")
+	if err != nil {
+		t.Fatal(err)
 	}
-	for system, want := range map[string]BuiltIn{
-		"linux": {map[string]bool{"Copy": true, "One: Go": true}, Translations{"one.desktop": {"Copy": {Unavailable: true}}}},
-		"mac":   {map[string]bool{"Copy": true}, Translations{"org.two": {"Copy": {Keys: "M-w"}}}},
-	} {
-		if got, err := LoadBuiltIn(files, system); err != nil || !reflect.DeepEqual(got, want) {
-			t.Errorf("%s: got %v, %v", system, got, err)
+	var samples []appSample
+	if err := json.Unmarshal(data, &samples); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range samples {
+		rules, err := LoadRules(shared.Files, "apc-mini-mk2", s.System)
+		if err != nil {
+			t.Fatal(err)
+		}
+		app := ParseApp(File{Name: s.File, Data: []byte(s.Text)}, rules)
+		red, good := []string{}, 0
+		if app.Layer != nil {
+			for _, m := range app.Layer.Mappings {
+				if m.Action.Type == Broken {
+					red = append(red, string(m.Control))
+				} else {
+					good++
+				}
+			}
+		}
+		slices.Sort(red)
+		if slices.Equal(s.Red, []string{"all"}) && len(red) == map[bool]int{true: 64, false: 56}[app.ID == DefaultLayer] {
+			red = s.Red
+		}
+		if string(app.ID) != s.ID || !slices.Equal(app.Problems, s.Reasons) || !slices.Equal(red, s.Red) || good != s.Good {
+			t.Errorf("%s:\n got  %s %q, red %v, %d good\n want %s %q, red %v, %d good", s.Name, app.ID, app.Problems, red, good, s.ID, s.Reasons, s.Red, s.Good)
 		}
 	}
-	files["data/apps/bad.json"] = &fstest.MapFile{Data: []byte(`{`)}
-	if _, err := LoadBuiltIn(files, "linux"); err == nil || !strings.Contains(err.Error(), "bad.json") {
-		t.Errorf("a broken file has to be named: %v", err)
+}
+
+func TestEveryAppThatShipsCanBeDroppedInASetup(t *testing.T) {
+	names, err := fs.Glob(shared.Files, "data/apps/*.json")
+	if err != nil || len(names) < 50 {
+		t.Fatal(len(names), err)
 	}
+	for _, system := range []string{"linux", "mac"} {
+		rules, err := LoadRules(shared.Files, "apc-mini-mk2", system)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var files []File
+		for _, name := range names {
+			data, _ := fs.ReadFile(shared.Files, name) // it was just listed
+			files = append(files, File{Name: path.Base(name), Data: data})
+		}
+		setup := Assemble(nil, files, rules)
+		if len(setup.Problems) > 0 {
+			t.Errorf("%s: %q", system, setup.Problems)
+		}
+		if l, ok := setup.Layer("blender.desktop"); system == "linux" && (!ok || len(l.Mappings) != 30) {
+			t.Errorf("Blender has %d Pads", len(l.Mappings))
+		}
+	}
+}
+
+func TestAssemble(t *testing.T) {
+	rules := testRules(t)
+	file := func(name, id string) File {
+		return File{Name: name, Data: []byte(`{"linux":{"id":"` + id + `","shortcuts":{"X: ` + name + `":"a"},"mappings":[{"control":"side-2","action":{"type":"reboot"}}]}}`)}
+	}
+	old := &Config{Layers: []Layer{{ID: DefaultLayer, Mappings: []Mapping{{Control: "pad-1-1", Action: Action{Type: Reboot}}}}, {ID: "a"}, {ID: "b"}}}
+	got := Assemble(old, []File{file("one.json", "a"), file("two.json", "a"), {Name: "c.json", Err: "can't be read (EACCES)"}, file("z.json", "z")}, rules)
+	var ids []LayerID
+	for _, l := range got.Layers {
+		ids = append(ids, l.ID)
+	}
+	if !slices.Equal(ids, []LayerID{"default", "a", "z", "b"}) || len(got.Layers[0].Mappings) != 1 || len(got.Layers[1].Mappings) != 1 {
+		t.Errorf("got %v", got.Layers)
+	}
+	if want := []string{"two.json: ignored, because one.json is about the same app", "c.json: can't be read (EACCES)"}; !slices.Equal(got.Problems, want) {
+		t.Errorf("got %q", got.Problems)
+	}
+	if !got.Shortcuts["X: one.json"] || got.Shortcuts["X: two.json"] {
+		t.Errorf("got %v", got.Shortcuts)
+	}
+	if empty := Assemble(nil, nil, rules); len(empty.Layers) != 1 {
+		t.Errorf("there's always a Default Layer: %v", empty)
+	}
+}
+
+func FuzzParseApp(f *testing.F) {
+	rules := testRules(f)
+	f.Add([]byte(`{"linux":{"id":"a","layer":[{"color":"sky","shortcuts":["Copy","No"],"commands":{"a/b":"x"}}]}}`))
+	f.Add([]byte(`{"linux":{"id":"default","mappings":[{"control":"pad-1-1","action":{"type":"nothing"}},{"control":"pad-1-1"}]}}`))
+	f.Add([]byte(`{"linux":[1],"mac":{"id":5}}`))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		app := ParseApp(File{Name: "f.json", Data: data}, rules)
+		if app.Layer != nil && app.ID == "" {
+			t.Fatal("a Layer needs an ID")
+		}
+	})
 }
 
 func FuzzParseConfig(f *testing.F) {

@@ -9,7 +9,7 @@ from .data import Shared
 from .keyboard import Keyboard
 from .layout import Control, describe, fixed_job
 from .mapping_panel import Choices, Subject
-from .model import DEFAULT, Config, Mapping_, Translations
+from .model import BROKEN, DEFAULT, Config, Mapping_, Translations
 from .scan import ScanResult
 from .view_rules import Look, World, app_name, label, look, lookup
 
@@ -48,7 +48,15 @@ def describe_look(control: Control, shown: Look | None) -> str:
     """
     if shown is None:
         return f"{describe(control)}: {fixed_job(control)}"
-    extra = " (Missing)" if shown.missing else " (not available in this app)" if shown.unavailable else ""
+    extra = (
+        " (a mistake in its file)"
+        if shown.broken
+        else " (Missing)"
+        if shown.missing
+        else " (not available in this app)"
+        if shown.unavailable
+        else ""
+    )
     color = f", {shown.color}" if shown.color and control.kind == "pad" else ""
     return f"{describe(control)}: {shown.label or 'not set'}{extra}{color}"
 
@@ -65,6 +73,9 @@ def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str,
     """
     if mapping is None:
         return ""
+    if shown.broken:
+        rule = mapping.action.name
+        return f"There's a mistake here in this layer's file: {rule}. Pick an action to replace it, or fix the file."
     if shown.missing:
         what = {"launch_app": "app", "show_layer": "layer"}.get(mapping.action.type, "shortcut or key")
         lit = "so its Pad lights red. " if control.kind == "pad" else "so it can't run. "
@@ -80,7 +91,7 @@ def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str,
 
 def subject_for(
     control: Control, config: Config, layer: str, shared: Shared, world: World, overrides: Translations,
-    *, no_permission: bool, read_only: bool,
+    *, no_permission: bool, locked: str,
 ) -> Subject:  # fmt: skip
     """Return everything the Mapping panel shows about a Control on a Layer.
 
@@ -92,7 +103,7 @@ def subject_for(
         world: What this computer has.
         overrides: Your own Translations.
         no_permission: Whether macOS keeps Lampboard from sending keys.
-        read_only: Whether the Config is broken, so nothing can be edited.
+        locked: Why nothing can be edited on this Layer, or "".
     """
     on_app = layer != DEFAULT
     fixed_row = on_app and control.system_row
@@ -100,20 +111,21 @@ def subject_for(
     own = mapping if source == layer else None
     shown = look(config, shared.layout, layer, control, world, overrides, shared.translations)
     name = app_name(layer, world)
-    locked = "Default Layer only. The System Row does the same job in every app." if fixed_row else ""
-    if read_only:
-        locked = "The Config can't be used as it is, so nothing can be changed. See the message at the top."
+    if fixed_row and not locked:
+        locked = "Default Layer only. The System Row does the same job in every app."
+    if own and own.action.type == BROKEN:
+        own = None  # there's nothing to edit, only something to replace
     return Subject(
         control=control,
         place=describe(control),
         layer_title=name if on_app and not fixed_row else "Default Layer",
         title=label(mapping.action, world) if mapping else "",
         mapping=own,
-        below=mapping if own is None else None,
+        below=mapping if source != layer else None,
         app_layer=on_app,
         color_now=shown.color if own else "",
         note=note_for(control, mapping, shown, name, no_permission=no_permission),
-        bad=shown.missing,
+        bad=shown.missing or shown.broken,
         locked=locked,
     )
 

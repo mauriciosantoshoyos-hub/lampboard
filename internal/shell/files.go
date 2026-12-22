@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 
 	"lampboard/internal/config"
@@ -12,24 +13,12 @@ import (
 	"lampboard/internal/logs"
 )
 
-// readConfig reads the Config, the Settings file and scan.json, and judges each
+// readConfig reads the setup, the Settings file and scan.json, and judges each
 // file on its own.
 func readConfig(folder string, rules config.Rules, look func() core.World) core.ConfigLoaded {
-	name := rules.Layout.ID + ".json"
 	out := core.ConfigLoaded{World: look()}
-	data, err := os.ReadFile(filepath.Join(folder, name))
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-		out.ConfigMissing = true
-	case err != nil:
-		out.ConfigReason = name + ": can't be read (" + logs.ErrorKind(err) + ")"
-	default:
-		if parsed, rejected := config.ParseConfig(data, name, rules); rejected != nil {
-			out.ConfigReason = rejected.Error()
-		} else {
-			out.Config = &parsed
-		}
-	}
+	out.Config, out.ConfigReason = ReadSetup(folder, rules)
+	out.ConfigMissing = out.Config == nil && out.ConfigReason == ""
 	out.Settings, out.SettingsWhy = readSettings(folder, rules)
 	if data, err := os.ReadFile(filepath.Join(folder, "scan.json")); err == nil {
 		if names, ok := config.ParseScanNames(data); ok {
@@ -37,6 +26,50 @@ func readConfig(folder string, rules config.Rules, look func() core.World) core.
 		}
 	}
 	return out
+}
+
+// ReadSetup reads the setup: every file in the controller's folder, and the
+// single file that earlier versions used. A folder or an old file that can't be
+// used gives a reason. No setup at all gives neither a Config nor a reason.
+func ReadSetup(folder string, rules config.Rules) (setup *config.Config, reason string) {
+	unreadable := func(name string, err error) string {
+		return name + ": can't be read (" + logs.ErrorKind(err) + ")"
+	}
+	var old *config.Config
+	name := rules.Layout.ID + ".json"
+	switch data, err := os.ReadFile(filepath.Join(folder, name)); {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return nil, unreadable(name, err)
+	default:
+		parsed, rejected := config.ParseConfig(data, name, rules)
+		if rejected != nil {
+			return nil, rejected.Error()
+		}
+		old = &parsed
+	}
+	place := filepath.Join(folder, rules.Layout.ID)
+	entries, err := os.ReadDir(place) // sorted by name
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, unreadable(rules.Layout.ID, err)
+	}
+	var files []config.File
+	for _, e := range entries {
+		if e.IsDir() || filepath.Ext(e.Name()) != ".json" || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(place, e.Name()))
+		f := config.File{Name: e.Name(), Data: data}
+		if err != nil {
+			f.Err = "can't be read (" + logs.ErrorKind(err) + ")"
+		}
+		files = append(files, f)
+	}
+	if old == nil && len(files) == 0 {
+		return nil, ""
+	}
+	found := config.Assemble(old, files, rules)
+	return &found, ""
 }
 
 // readSettings reads the Settings file. A missing one gives the defaults.

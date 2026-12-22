@@ -10,7 +10,7 @@ from typing import TypeAlias
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPushButton, QScrollArea
+from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QPushButton, QScrollArea
 from pytestqt.qtbot import QtBot
 
 from lampboard_editor import login, model
@@ -22,11 +22,18 @@ from lampboard_editor.model import DEFAULT, PRESS_TYPES, Action, Config, Layer, 
 from lampboard_editor.recorder import Recorder
 from lampboard_editor.scan import App, ScanResult
 from lampboard_editor.status import Connection, Light
+from lampboard_editor.store import Setup
 from lampboard_editor.tools import LoginFacts, Tools
 
 from .conftest import FakeDaemon
 
 Open: TypeAlias = Callable[..., MainWindow]
+
+
+def saved_config(window: MainWindow) -> Config:
+    setup = window.store.load_setup()
+    assert isinstance(setup, Setup), setup
+    return setup.config
 
 
 def pick_type(window: MainWindow, kind: str, qtbot: QtBot) -> None:
@@ -51,10 +58,9 @@ def test_map_save_and_reload(qtbot: QtBot, daemon: FakeDaemon, open_window: Open
     window.save()
     assert window.panel.message.text() == "Add a command to Pad, row 3, column 4 before saving."
     type_in(window, "Command", "make tea", qtbot)
-    assert daemon.count("reload_config") == 0 and not (tools.places.config / "apc-mini-mk2.json").exists()
+    assert daemon.count("reload_config") == 0 and not (tools.places.config / "apc-mini-mk2").exists()
     qtbot.mouseClick(window.panel.save_button, Qt.MouseButton.LeftButton)
-    saved = window.store.load_config()
-    assert isinstance(saved, Config)
+    saved = saved_config(window)
     assert saved.layer(DEFAULT).find("pad-3-4") == Mapping_(
         "pad-3-4", Action("run_command", command="make tea"), "white"
     )
@@ -93,8 +99,7 @@ def test_unsaved_changes_are_asked_about(qtbot: QtBot, daemon: FakeDaemon, open_
     window.close()
     window.notices.press("ask", "Save")
     assert not window.isVisible()
-    saved = window.store.load_config()
-    assert isinstance(saved, Config) and saved.layer(DEFAULT).find("pad-5-5")
+    assert saved_config(window).layer(DEFAULT).find("pad-5-5")
 
 
 def test_mapping_mode_follows_the_window(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
@@ -174,9 +179,9 @@ def test_ready_made_layers(
     window.use_suggested()
     qtbot.waitUntil(lambda: len(window.saved.layers) > 1)
     assert asked and [layer.id for layer in window.saved.layers] == [
-        DEFAULT, "firefox.desktop", "kitty.desktop", "emacs.desktop",
+        DEFAULT, "emacs.desktop", "firefox.desktop", "kitty.desktop",
     ]  # fmt: skip
-    assert list(tools.places.config.glob("*.bak")), "the old setup is backed up"
+    assert list(tools.places.config.glob("apc-mini-mk2/backups/*.bak")), "the old setup is backed up"
     monkeypatch.setattr(window, "_has_i3", lambda: True)
 
     def choose(self: AppPicker) -> int:
@@ -313,6 +318,84 @@ def test_broken_config(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tool
     assert window.store.load_settings() == Settings()
 
 
+def test_a_mistake_in_an_apps_file(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    """The rest of the setup works, the Pads in question are red, and a change on disk shows up by itself."""
+    folder = tools.places.config / "apc-mini-mk2"
+    window = open_window()
+    window.save()
+    layer = '{"name":"Zed","linux":{"id":"zed.desktop","shortcuts":{"Zed: Go":"C-g"},"layer":[%s]}}'
+    file = folder / "zed.json"
+
+    def change(text: str) -> None:
+        file.write_text(text)
+        window._look_for_changes()
+
+    change(layer % '{"color":"sky","shortcuts":["Zed: Go","Zed: Gone","Copy"]}')
+    assert [each.id for each in window.draft.layers] == [DEFAULT, "zed.desktop"]
+    said = window.notices.text_of("file zed.json")
+    assert said.startswith(
+        "There's a mistake in zed.json, so one of its Pads is red.\nzed.json: /linux/layer/0/shortcuts/1"
+    )
+    window.pick_layer("zed.desktop")
+    looks = window._looks(window.draft, "zed.desktop")
+    assert [looks[f"pad-2-{x}"].color for x in (1, 2, 3)] == ["sky", "red", "sky"]
+    assert looks["pad-2-1"].label == "Go", "a file's own shortcuts are known, so it isn't Missing"
+    qtbot.waitUntil(lambda: any(a["type"] == "set_mapping_layer" and a["layer"] == "zed.desktop" for a in daemon.asked))
+    sent = [a for a in daemon.asked if a["type"] == "set_mapping_layer"][-1]["mappings"]
+    assert {"control": "pad-2-2", "color": "sky", "action": {"type": "broken"}} in sent or {
+        "control": "pad-2-2",
+        "action": {"type": "broken"},
+    } in sent
+
+    # A red Pad can be set again here.
+    window.pick("pad-2-2")
+    assert any("there's no shortcut with this name" in w.text() for w in window.panel.findChildren(QLabel))
+    pick_type(window, "reboot", qtbot)
+    assert window.save() and not window.notices.text_of("file zed.json")
+    assert '"Zed: Go": "C-g"' in file.read_text()
+
+    # With a mistake that isn't about one Pad, they're all red, and nothing can be edited until it's settled.
+    good = file.read_text()
+    change(good.replace('"mappings"', '"mapings"'))
+    assert "so part of it isn't used" in window.notices.text_of("file zed.json")
+    change("{")
+    assert "zed.json, so part of it isn't used" in window.notices.text_of("file zed.json"), "nothing says whose it is"
+    change(good[:-5])
+    assert "zed.json, so all of its Pads are red" in window.notices.text_of("file zed.json")
+    window.pick_layer("zed.desktop")
+    window.pick("pad-3-3")
+    assert window._looks(window.draft, "zed.desktop")["pad-3-3"].color == "red"
+    assert not window.panel.findChildren(QLineEdit) and not window.read_only
+    daemon.change(paused=True)
+    qtbot.waitUntil(lambda: window.pause_button.text() == "Resume")
+    window.pick("shift")
+    daemon.change(paused=False)
+    qtbot.waitUntil(lambda: window.pause_button.text() == "Pause")
+    window.pick_layer(DEFAULT)
+    window.pick("pad-5-5")
+    pick_type(window, "reboot", qtbot)
+    assert window.save() and file.read_text() == good[:-5], "other Layers can still be edited"
+    window.notices.press("file zed.json", "Start fresh")
+    assert not window.notices.text_of("file zed.json") and window.draft.layer("zed.desktop").mappings == ()
+
+    # Unsaved edits come first.
+    pick_type(window, "nothing", qtbot)
+    file.unlink()
+    window._look_for_changes()
+    assert window.dirty and len(window.draft.layers) == 2
+
+
+def test_the_old_single_file_is_converted(daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    folder = tools.places.config
+    folder.mkdir(parents=True)
+    old = Config("apc-mini-mk2", (Layer(DEFAULT, (Mapping_("pad-1-1", Action("reboot")),)), Layer("kitty.desktop")))
+    (folder / "apc-mini-mk2.json").write_bytes(model.config_bytes(old))
+    window = open_window()
+    assert window.saved == old and not window.read_only
+    assert sorted(p.name for p in (folder / "apc-mini-mk2").iterdir()) == ["default.json", "kitty.json"]
+    assert not (folder / "apc-mini-mk2.json").exists() and len(list(folder.glob("*-apc-mini-mk2.v1.json.bak"))) == 1
+
+
 def test_scan_and_starter_mappings(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
     window = open_window()
     assert not (tools.places.config / "scan.json").exists(), "a Scan never starts by itself"
@@ -360,12 +443,12 @@ def test_settings(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: To
     panel._log(max_file_mb=20)
     assert not window.save_settings() and "12 MB at most" in panel.message.text()
     panel._log(max_file_mb=5, level="debug")
-    before = tools.places.config.joinpath("apc-mini-mk2.json").read_bytes()
+    before = tools.places.config.joinpath("apc-mini-mk2/default.json").read_bytes()
     assert window.save_settings()
     saved = window.store.load_settings()
     assert isinstance(saved, Settings) and not saved.held_key_notice and saved.log.level == "debug"
     assert saved.translations == {"emacs.desktop": {"Copy": model.Override("C-slash")}}
-    assert tools.places.config.joinpath("apc-mini-mk2.json").read_bytes() == before
+    assert tools.places.config.joinpath("apc-mini-mk2/default.json").read_bytes() == before
     qtbot.waitUntil(lambda: daemon.count("reload_config") == 2)
     panel.notice_box.click()
     window.settings_button.click()
@@ -468,7 +551,7 @@ def test_diagnostics(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools:
         window.write_diagnostics(path, with_setup)
         with zipfile.ZipFile(path) as z:
             names = set(z.namelist())
-        assert names == {"about.json", "daemon.log", "editor.log"} | ({"apc-mini-mk2.json"} if with_setup else set())
+        assert names == {"about.json", "daemon.log", "editor.log"} | ({"default.json"} if with_setup else set())
     qtbot.waitUntil(lambda: daemon.count("get_state") == 2)
 
 
@@ -478,7 +561,7 @@ def test_a_failed_save_keeps_the_edits(
     window = open_window()
     window.save()
     pick_type(window, "lock_screen", qtbot)
-    monkeypatch.setattr("lampboard_editor.store.back_up", lambda *_: Failure("ENOSPC"))
+    monkeypatch.setattr("lampboard_editor.store.back_up", lambda *_, **__: Failure("ENOSPC"))
     assert not window.save() and window.dirty and window.panel.message.text() == "The disk is full"
 
 

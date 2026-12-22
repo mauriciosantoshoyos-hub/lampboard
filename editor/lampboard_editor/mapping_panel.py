@@ -134,7 +134,7 @@ class MappingPanel(QFrame):
         column.addWidget(words(f"{subject.layer_title} \u00b7 {subject.place}", "quiet"))
         column.addWidget(words(subject.title or "Not set", "title"))
         self.recorder = None
-        self.message = words("", "quiet")
+        self._start_over()
         if subject.note or subject.locked:
             note = words(subject.locked or subject.note, "note")
             note.setProperty("bad", subject.bad)
@@ -163,7 +163,13 @@ class MappingPanel(QFrame):
         column.addWidget(words(text, "note"))
         column.addStretch(1)
         self._subject, self.recorder = None, None
+        self._start_over()
         fit(self._scroll, body)
+
+    def _start_over(self) -> None:
+        """Replace the widgets that Qt deletes along with the old contents, so they can always be used."""
+        self.message = words("", "quiet")
+        self.save_button, self.test_button = QPushButton(), QPushButton()
 
     def set_dirty(self, dirty: bool) -> None:
         """Say whether there's anything to save."""

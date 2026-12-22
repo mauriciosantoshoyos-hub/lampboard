@@ -305,6 +305,8 @@ func run(s State, now Moment, j job) (State, []Effect) {
 		}
 	case config.Nothing:
 		return answered(s, j, "")
+	case config.Broken:
+		return failed(s, j, "config_mistake", 0)
 	}
 	return start(s, j)
 }

@@ -4,6 +4,7 @@
 package core
 
 import (
+	"fmt"
 	"time"
 
 	"lampboard/internal/config"
@@ -255,6 +256,9 @@ func (s State) translate(a config.Action, app config.AppID) (text string, unavai
 	}
 	t, found := s.settings.Translations[app][a.Name]
 	if !found {
+		t, found = s.config.Translations[app][a.Name]
+	}
+	if !found {
 		t, found = s.env.Builtin[app][a.Name]
 	}
 	switch {
@@ -274,9 +278,12 @@ func (s State) unavailable(a config.Action) bool {
 	return unavailable
 }
 
-// missing reports whether a Mapping points to something this computer doesn't have.
+// missing reports whether a Mapping points to something this computer doesn't
+// have, or has a mistake in its file.
 func (s State) missing(a config.Action) bool {
 	switch a.Type {
+	case config.Broken:
+		return true
 	case config.LaunchApp:
 		return s.world.Apps != nil && !s.world.Apps[a.App]
 	case config.ShowLayer:
@@ -284,7 +291,7 @@ func (s State) missing(a config.Action) bool {
 		return !ok
 	case config.SendShortcut:
 		combos, _ := keys.ParseSequence(s.env.Table, a.Keys)
-		imported := a.Name != "" && !s.env.Shortcuts[a.Name]
+		imported := a.Name != "" && !s.env.Shortcuts[a.Name] && !s.config.Shortcuts[a.Name]
 		return !keys.OnKeyboard(s.world.Keyboard, combos) || imported && s.world.Scan != nil && !s.world.Scan[a.Name]
 	}
 	return false
@@ -346,8 +353,19 @@ func (s State) causes() []link.Cause {
 	add(!s.connected, link.Cause{Code: "controller_not_connected"})
 	add(s.permission == Missing, link.Cause{Code: "permission_missing"})
 	add(s.reject != "", link.Cause{Code: "config_rejected", Reason: s.reject})
+	add(len(s.config.Problems) > 0, link.Cause{Code: "config_problem", Reason: firstOf(s.config.Problems)})
 	add(!s.display, link.Cause{Code: "no_x_display"})
 	return out
+}
+
+func firstOf(problems []string) string {
+	switch len(problems) {
+	case 0:
+		return ""
+	case 1:
+		return problems[0]
+	}
+	return fmt.Sprintf("%s (and %d more)", problems[0], len(problems)-1)
 }
 
 // StatusText returns the most important cause in words, or "Running".
@@ -371,6 +389,8 @@ func (s State) StatusText() string {
 		return "Accessibility permission missing"
 	case "config_rejected":
 		return "Config rejected: " + c.Reason
+	case "config_problem":
+		return "Mistake in " + c.Reason
 	}
 	return "No X display"
 }

@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strings"
@@ -72,6 +74,7 @@ func (p Problem) String() string { return p.Path + ": " + p.Rule }
 // Checker holds one parsed schema file and what's needed to check against it.
 type Checker struct {
 	root     *Schema
+	named    map[string]*Schema // every definition, by its full reference
 	table    keys.Table
 	patterns map[string]*regexp.Regexp
 }
@@ -86,11 +89,57 @@ func Load(files fs.FS, name string, table keys.Table) (Checker, error) {
 	if err := json.Unmarshal(data, root); err != nil {
 		return Checker{}, fmt.Errorf("parse schema %s: %w", name, err)
 	}
-	patterns := map[string]*regexp.Regexp{}
-	if err := compilePatterns(root, patterns); err != nil {
+	out := Checker{root: root, named: map[string]*Schema{}, table: table, patterns: map[string]*regexp.Regexp{}}
+	if err := compilePatterns(root, out.patterns); err != nil {
 		return Checker{}, err
 	}
-	return Checker{root: root, table: table, patterns: patterns}, nil
+	file := path.Base(name)
+	for def, s := range root.Defs {
+		out.named[file+defs+def] = s
+	}
+	for _, other := range completeRefs(root, file) {
+		more, err := Load(files, path.Join(path.Dir(name), other), table)
+		if err != nil {
+			return Checker{}, err
+		}
+		maps.Copy(out.named, more.named)
+		maps.Copy(out.patterns, more.patterns)
+	}
+	return out, nil
+}
+
+const defs = "#/$defs/"
+
+// completeRefs puts the file's name in front of the references that only have a
+// path, and returns the names of the other files that s refers to. Only Load
+// calls it, before anything else can see the schema.
+func completeRefs(s *Schema, file string) []string {
+	if s == nil {
+		return nil
+	}
+	var others []string
+	if s.Ref != "" {
+		if target, _, _ := strings.Cut(s.Ref, "#"); target == "" {
+			s.Ref = file + s.Ref
+		} else {
+			others = append(others, target)
+		}
+	}
+	for _, child := range s.children() {
+		others = append(others, completeRefs(child, file)...)
+	}
+	slices.Sort(others)
+	return slices.Compact(others)
+}
+
+func (s *Schema) children() []*Schema {
+	out := append(slices.Clone(s.OneOf), s.Items, s.AdditionalProperties.Schema)
+	for _, group := range []map[string]*Schema{s.Defs, s.Properties} {
+		for _, child := range group {
+			out = append(out, child)
+		}
+	}
+	return out
 }
 
 // compilePatterns fills into with every pattern under s. Only Load calls it,
@@ -106,14 +155,7 @@ func compilePatterns(s *Schema, into map[string]*regexp.Regexp) error {
 		}
 		into[s.Pattern] = compiled
 	}
-	children := slices.Clone(s.OneOf)
-	children = append(children, s.Items, s.AdditionalProperties.Schema)
-	for _, group := range []map[string]*Schema{s.Defs, s.Properties} {
-		for _, child := range group {
-			children = append(children, child)
-		}
-	}
-	for _, child := range children {
+	for _, child := range s.children() {
 		if err := compilePatterns(child, into); err != nil {
 			return err
 		}
@@ -140,7 +182,7 @@ func Join(path, step string) string {
 
 func (c Checker) resolve(s *Schema) *Schema {
 	for s.Ref != "" {
-		s = c.root.Defs[strings.TrimPrefix(s.Ref, "#/$defs/")]
+		s = c.named[s.Ref]
 	}
 	return s
 }

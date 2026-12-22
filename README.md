@@ -66,9 +66,23 @@ All but `lampboard-lock` also take `--help`.
 
 | What | Where |
 |---|---|
-| Your setup | `~/.config/lampboard/apc-mini-mk2.json` |
+| Your setup | `~/.config/lampboard/apc-mini-mk2/`, one file for each app, and `default.json` |
+| Backups of it | `backups/` in that folder |
 | Settings | `~/.config/lampboard/settings.json` |
 | Logs | `~/.local/state/lampboard/daemon.log` and `editor.log` |
+
+### Adding or changing an app by hand
+
+Your setup is a folder with one file for each app. To add an app, drop its file in, then run `lampboard reload`:
+
+    cp shared/data/apps/blender.json ~/.config/lampboard/apc-mini-mk2/
+    lampboard reload
+
+Changing a file works the same way. The Editor shows the change when you switch back to it.
+
+**If a file has a mistake,** it's still loaded, and `lampboard reload` says what's wrong. A mistake in one pad turns that pad red. Any other mistake turns all of that app's pads red.
+
+[shared/data/apps](shared/data/apps/README.md) explains what goes in a file.
 
 ### Optional, on Linux
 
@@ -97,7 +111,7 @@ Google Drive doesn't keep the mark that makes a script runnable. After downloadi
 | `internal/shell`, `internal/platform` | the outer layer, and each system's code |
 | `editor/` | the Editor |
 | `shared/` | schemas, layout and everyday shortcuts, used by both programs |
-| `shared/data/apps/` | one file for each app Lampboard knows. [How to add one](shared/data/apps/README.md) |
+| `shared/data/apps/` | one file for each app Lampboard knows, in the same form as your own setup. [How to add one](shared/data/apps/README.md) |
 | `packaging/` | Guix, Linux and Mac packaging |
 
 License: MIT.

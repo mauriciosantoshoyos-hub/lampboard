@@ -12,8 +12,15 @@ from .layout import Control, Layout
 from .theme import DARK, Theme
 from .view_rules import Look
 
-WIDTH, HEIGHT = 9.3, 12.0
+WIDTH, HEIGHT = 9.3, 12.1
 """The drawing's size in Pads, with room for the labels under the Faders."""
+
+NOTES = {
+    "clip_stop": "Switches to the Default Layer and back",
+    "shift": "Hold it and press any control to edit that one",
+    "scroll_switch": "Turns scrolling on or off for all Faders",
+}
+"""What the Controls that can't be mapped are for, written above the Buttons and under the Fader."""
 
 LIT_BUTTON = {"green": "#3FCF8E", "red": "#FF6B61"}
 
@@ -147,6 +154,8 @@ class ControllerView(QWidget):
                 self._draw_fader(painter, control, look, unit)
             else:
                 self._draw_key(painter, control, look, unit)
+            if note := NOTES.get(control.role):
+                self._draw_hint(painter, control, note, unit)
         if not self._connected:
             painter.setOpacity(1.0)
             self._draw_note(painter, "Controller not connected", unit)
@@ -176,9 +185,26 @@ class ControllerView(QWidget):
         painter.drawRoundedRect(rect, 0.1 * unit, 0.1 * unit)
         words = {"clip_stop": "CLIP STOP", "shift": "SHIFT"}.get(control.role, look.label)
         self._draw_words(painter, rect, words, ink, unit * (0.17 if control.kind == "pad" else 0.15))
-        if look.missing or look.blocked:  # a mark as well as a color, for anyone who can't tell red apart
-            self._draw_corner(painter, rect, "!" if look.missing else "\u26a0", ink, unit)
+        wrong = look.missing or look.broken
+        if wrong or look.blocked:  # a mark as well as a color, for anyone who can't tell red apart
+            self._draw_corner(painter, rect, "!" if wrong else "\u26a0", ink, unit)
         painter.setOpacity(before)
+
+    def _draw_hint(self, painter: QPainter, control: Control, words: str, unit: float) -> None:
+        """Write a small note just above a Button, or under a Fader's name, over all the width beside the Pads."""
+        rect = self.rect_of(control)
+        font = QFont(self.font())
+        font.setPixelSize(max(round(0.115 * unit), 7))
+        painter.setFont(font)
+        painter.setPen(QColor(self._theme.on_body))
+        under = control.kind == "fader"
+        top = rect.bottom() + 0.27 * unit if under else rect.top() - 0.56 * unit
+        room = QRectF(rect.center().x() - 0.68 * unit, top, 1.36 * unit, 0.5 * unit)
+        side = Qt.AlignmentFlag.AlignTop if under else Qt.AlignmentFlag.AlignBottom
+        flags = Qt.AlignmentFlag.AlignHCenter | side | Qt.TextFlag.TextWordWrap
+        needed = painter.boundingRect(room, flags, words)
+        if needed.height() <= room.height():  # in a very small window there's no room, and the panel says it too
+            painter.drawText(room, flags, words)
 
     def _draw_words(self, painter: QPainter, rect: QRectF, words: str, ink: str, size: float) -> None:
         font = QFont(self.font())
@@ -222,7 +248,9 @@ class ControllerView(QWidget):
             grow = 0.2 * unit
             painter.drawRoundedRect(rect.adjusted(-grow, -0.05 * unit, grow, 0.45 * unit), 0.1 * unit, 0.1 * unit)
         words = look.label or ("Scroll switch" if control.role == "scroll_switch" else "\u2014")
-        below = QRectF(rect.center().x() - 0.5 * unit, rect.bottom() + 0.02 * unit, unit, 0.4 * unit)
+        with_note = control.role in NOTES
+        half, height = (0.68, 0.24) if with_note else (0.5, 0.4)
+        below = QRectF(rect.center().x() - half * unit, rect.bottom() + 0.02 * unit, 2 * half * unit, height * unit)
         self._draw_words(painter, below, words, self._theme.on_body, unit * 0.15)
 
     def _draw_note(self, painter: QPainter, words: str, unit: float) -> None:

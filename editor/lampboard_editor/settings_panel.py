@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from .keys import format_sequence, parse_sequence
 from .model import LogSettings, Override, Settings, Translations
 from .profiles import merged
-from .widgets import button, copyable, fit, labelled, row, words
+from .widgets import button, copyable, fit, labelled, row, section, words
 
 SPINS: Mapping[str, tuple[str, int, int, str]] = {
     "max_file_mb": ("Max log file size", 1, 100, " MB"),
@@ -47,6 +47,7 @@ class Facts:
     starts_at_login: bool
     login_note: str
     login_line: str
+    setup: str
     login_fixed: bool
     lock_detection: bool | None
     theme: str
@@ -192,6 +193,7 @@ class SettingsPanel(QFrame):
             self.dirty_changed.emit(self.dirty)
 
     def _add_general(self, column: QVBoxLayout, facts: Facts) -> None:
+        column.addWidget(section("General"))
         login = QCheckBox("Start at login")
         login.setChecked(self.draft.start_at_login)
         login.setEnabled(not facts.login_fixed)
@@ -224,7 +226,8 @@ class SettingsPanel(QFrame):
         if self._app in listed:
             box.setCurrentIndex(box.findData(self._app))
         box.currentIndexChanged.connect(lambda i: self._show_app(str(box.itemData(i))))
-        column.addWidget(labelled("Shortcut translations", box))
+        column.addWidget(section("Shortcut Translations"))
+        column.addWidget(labelled("App", box))
         column.addWidget(
             words(
                 "The keys each app uses. Empty sends the usual keys, Unavailable turns the Pad off, and Default "
@@ -277,7 +280,7 @@ class SettingsPanel(QFrame):
         self._set(replace(self.draft, translations=merged(self.draft.translations, app, name, stored)))
 
     def _add_logs(self, column: QVBoxLayout, facts: Facts) -> None:
-        column.addWidget(words("Logs", "soft"))
+        column.addWidget(section("Logs"))
         grid = QWidget()
         lines = QGridLayout(grid)
         lines.setContentsMargins(0, 0, 0, 0)
@@ -285,6 +288,7 @@ class SettingsPanel(QFrame):
             spin = QSpinBox()
             spin.setRange(low, high)
             spin.setSuffix(unit)
+            spin.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)  # the style sheet draws them broken
             spin.setValue(getattr(self.draft.log, name))
             spin.setAccessibleName(title)
             spin.valueChanged.connect(lambda value, name=name: self._log(**{name: value}))
@@ -323,8 +327,9 @@ class SettingsPanel(QFrame):
             theme.addItem(title, title.lower())
         theme.setCurrentIndex(max(theme.findData(facts.theme), 0))
         theme.activated.connect(lambda i: self.theme_picked.emit(theme.itemData(i)))
+        column.addWidget(section("Appearance"))
         column.addWidget(labelled("Theme", theme))
-        column.addWidget(words("Your setup", "soft"))
+        column.addWidget(section("Your Setup"))
         column.addWidget(
             row(
                 button("Export Profile\u2026", self.export_wanted.emit),
@@ -335,6 +340,14 @@ class SettingsPanel(QFrame):
         column.addWidget(words("One page per layer, to print and keep next to the controller.", "quiet"))
         column.addWidget(row(button("Use Suggested Pads\u2026", self.suggested_wanted.emit)))
         column.addWidget(words("Your apps by kind, with ready-made layers. It replaces your setup.", "quiet"))
+        column.addWidget(section("Files"))
+        column.addWidget(
+            words(
+                f"Your Pads are in the {facts.setup} folder there, with a file for each app. After you change them by "
+                "hand or add one, run lampboard reload.",
+                "quiet",
+            )
+        )
         for title, path, folder in (
             ("Config folder", facts.config, facts.config),
             ("Socket", facts.socket, facts.socket.parent),
@@ -345,6 +358,7 @@ class SettingsPanel(QFrame):
             copy, _ = self._path_buttons(path)
             _, opener = self._path_buttons(folder)
             column.addWidget(row(copy, opener))
+        column.addWidget(section("Help"))
         if facts.lock_detection is not None:
             good = "Lock detection works, as long as you lock with xss-lock -- lampboard-lock."
             bad = "Lock detection unavailable. Actions keep running while the screen is locked."

@@ -6,7 +6,7 @@ from collections.abc import Collection, Mapping
 from functools import reduce
 from itertools import chain, zip_longest
 
-from .data import ReadyRow, Shared
+from .data import Shared
 from .layout import Layout
 from .model import DEFAULT, I3, Action, Config, Layer, Mapping_, with_layer, with_mapping
 
@@ -58,24 +58,12 @@ def pick_apps(starters: Mapping[str, tuple[str, ...]], installed: Collection[str
     return tuple(app for apps in here for app in apps if app in picked)
 
 
-def ready_mappings(ready: Mapping[str, tuple[ReadyRow, ...]], layer: str) -> tuple[Mapping_, ...]:
-    """Return a ready-made Layer's Mappings, from the second row down, or none if there isn't one for this Layer.
-
-    The top row is left alone, so the Pads that launch apps are always there.
-    """
-    return tuple(
-        Mapping_(f"pad-{y}-{x}", action, row.color)
-        for y, row in enumerate(ready.get(layer, ()), 2)
-        for x, action in enumerate(row.actions, 1)
-    )
-
-
-def add_layer(config: Config, ready: Mapping[str, tuple[ReadyRow, ...]], layer: str) -> Config:
+def add_layer(config: Config, ready: Mapping[str, tuple[Mapping_, ...]], layer: str) -> Config:
     """Return the Config with a Layer added, ready-made if there's one for it.
 
     i3 also gets a Pad that opens it, on the first free Pad of the top row counting from the right.
     """
-    out = with_layer(config, layer, ready_mappings(ready, layer))
+    out = with_layer(config, layer, ready.get(layer, ()))
     base = config.layer(DEFAULT)
     opened = any(m.action.type == "show_layer" and m.action.layer == layer for m in base.mappings)
     free = next((f"pad-1-{x}" for x in range(8, 0, -1) if base.find(f"pad-1-{x}") is None), "")
