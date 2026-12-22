@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"testing"
 
+	"lampboard/internal/audio"
+	"lampboard/internal/core"
 	"lampboard/internal/platform"
 )
 
@@ -71,23 +73,44 @@ func TestOnARealSoundServer(t *testing.T) {
 	if got := changeVolume("gone", 5); got != platform.Fail("output_not_found") {
 		t.Errorf("an output that isn't there: %+v", got)
 	}
+	// Muting is seen, whoever does it.
+	seen := make(chan audio.Outputs, 100)
+	w := &outputsWatcher{done: make(chan struct{}), ended: make(chan struct{}), post: func(e core.Event) { seen <- e.(core.OutputsChanged).Outputs }}
+	go w.run()
+	now := audio.Outputs{}
+	expect := func(what string, ok func() bool) {
+		t.Helper()
+		eventually(t, what, func() bool {
+			for len(seen) > 0 {
+				now = <-seen
+			}
+			return ok()
+		})
+	}
+	expect("the outputs", func() bool { return now.Default == "speakers" && len(now.Muted) == 2 && !now.IsMuted(headset) })
+	if got := toggleMute("bluez_output.AA_BB_CC_DD_EE_FF.1"); got != platform.OK {
+		t.Errorf("muting: %+v", got)
+	}
+	expect("the headset to be muted", func() bool { return now.IsMuted(headset) && !now.IsMuted("") })
+	if _, err := pactl("set-sink-mute", defaultSink, "1"); err != nil {
+		t.Fatal(err)
+	}
+	expect("the speakers to be muted from outside", func() bool { return now.IsMuted("") })
+	if _, err := pactl("set-default-sink", headset); err != nil {
+		t.Fatal(err)
+	}
+	if got := toggleMute(""); got != platform.OK {
+		t.Errorf("muting the default: %+v", got)
+	}
+	expect("the default to have moved", func() bool { return now.Default == headset && !now.IsMuted("") && now.IsMuted("speakers") })
+	if got := toggleMute("gone"); got != platform.Fail("output_not_found") {
+		t.Errorf("muting an output that isn't there: %+v", got)
+	}
+	_ = server.Process.Kill()
+	expect("the sound server to be gone", func() bool { return len(now.Muted) == 0 })
+	w.stop()
 	t.Setenv("PATH", dir)
 	if got := changeVolume("", 5); got != platform.Fail("spawn_failed") {
 		t.Errorf("without pactl: %+v", got)
-	}
-}
-
-func TestFindOutput(t *testing.T) {
-	connected := outputs("0\tspeakers\tmodule-x\ts16le 2ch 48000Hz\tRUNNING\n7\tbluez_output.11_22_33_44_55_66.1\tPipeWire\tx\tIDLE\n")
-	for saved, want := range map[string]string{
-		"speakers": "speakers",
-		"bluez_sink.11_22_33_44_55_66.handsfree_head_unit": "bluez_output.11_22_33_44_55_66.1",
-		"bluez_output.11:22:33:44:55:66":                   "bluez_output.11_22_33_44_55_66.1",
-		"bluez_output.99_22_33_44_55_66.1":                 "",
-		"speaker":                                          "",
-	} {
-		if got, ok := findOutput(saved, connected); got != want || ok != (want != "") {
-			t.Errorf("%s: got %q %v, want %q", saved, got, ok, want)
-		}
 	}
 }

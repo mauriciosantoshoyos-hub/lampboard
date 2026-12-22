@@ -2,14 +2,25 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from dataclasses import replace
+from collections.abc import Mapping, Sequence
+from dataclasses import dataclass, replace
 
 from .data import Shared
 from .keyboard import Keyboard
 from .layout import Control, Layout, describe, fixed_job
 from .mapping_panel import Choices, Subject
-from .model import BROKEN, DEFAULT, Config, Mapping_, Translations
+from .model import (
+    BROKEN,
+    DEFAULT,
+    FADER_TYPES,
+    PRESS_TYPES,
+    Action,
+    Config,
+    Mapping_,
+    Translations,
+    with_mapping,
+    without_mapping,
+)  # fmt: skip
 from .outputs import Output
 from .scan import ScanResult
 from .view_rules import Look, World, app_name, label, look, lookup
@@ -19,8 +30,9 @@ FIXED_NOTES = {
     "clip_stop": "Press it to switch to the Default Layer, and its light comes on. Press it again to go back. "
     "It can't be mapped.",
     "shift": "Hold Shift and press any control to open it in the Editor. Shift can't be mapped.",
-    "fader_button": "Turns scrolling on or off for the Fader below it. The light blinks while the Fader is scrolling, "
-    "is solid when scrolling is turned off, and is off when the Fader is idle or isn't set to scroll.",
+    "fader_button": "Over a Volume Fader, it mutes that Fader's output, and its light is on while it's muted.\n\n"
+    "Over a Scroll Fader, it turns scrolling on or off. The light blinks while the Fader is scrolling, is solid when "
+    "scrolling is turned off, and is off when the Fader is idle.",
     "scroll_switch": "Above halfway, scrolling is on for all 8 Faders. Below halfway, it's off. It can't be mapped.",
 }
 """What each Control that can't be mapped does, by role."""
@@ -50,6 +62,68 @@ def can_move(config: Config, layout: Layout, layer: str, source: str, target: st
     fixed = layer != DEFAULT and (one.system_row or two.system_row)
     alike = one.kind == two.kind and one.mappable and two.mappable
     return alike and not fixed and config.layer(layer).find(source) is not None
+
+
+@dataclass(frozen=True, slots=True)
+class Menu:
+    """Which items of a Control's menu can be used."""
+
+    copy: bool = False
+    paste: bool = False
+    test: bool = False
+    delete: bool = False
+
+
+def menu_for(
+    config: Config, layout: Layout, layer: str, control: str, copied: Mapping_ | None, *, locked: bool, connected: bool
+) -> Menu:
+    """Return what a Control's menu offers.
+
+    Args:
+        config: The Config as it's being edited.
+        layout: The controller.
+        layer: The Layer whose tab is open.
+        control: The Control's ID.
+        copied: What was copied last, if anything.
+        locked: Whether nothing can be edited on this Layer.
+        connected: Whether the Daemon is there to run a test.
+    """
+    where = layout.by_id[control]
+    mapping, _ = lookup(config, layer, control)
+    does = mapping.action.type if mapping else ""
+    free = where.mappable and not locked and not (layer != DEFAULT and where.system_row)
+    fader = where.kind == "fader"
+    return Menu(
+        copy=does not in ("", BROKEN),
+        paste=free and copied is not None and copied.action.type in (FADER_TYPES if fader else PRESS_TYPES),
+        test=connected and not fader and does not in ("", BROKEN, "nothing"),
+        delete=free and mapping is not None,
+    )
+
+
+def without_control(config: Config, layer: str, control: str) -> tuple[Config, str]:
+    """Return the Config with a Control cleared on a Layer, and what to tell the person.
+
+    On an app's Layer, a Control that isn't set there does what the Default Layer says. Clearing one of those turns it
+    off on this Layer, because there's nothing to delete.
+    """
+    if config.layer(layer).find(control) is None:
+        off = with_mapping(config, layer, Mapping_(control, Action("nothing")))
+        return off, "Turned off on this layer. The Default Layer still has it"
+    gone = without_mapping(config, layer, control)
+    back = layer != DEFAULT and config.layer(DEFAULT).find(control) is not None
+    return gone, "Deleted. It does the same as on the Default Layer again" if back else "Deleted"
+
+
+def fader_button_looks(looks: Mapping[str, Look], config: Config, layout: Layout, layer: str) -> Mapping[str, Look]:
+    """Return the looks with the Fader Buttons added. Each says what it does for the Fader below it."""
+    words = {"volume": "Mute", "scroll": "Scroll"}
+
+    def use(fader: str) -> str:
+        mapping, _ = lookup(config, layer, fader)
+        return words.get(mapping.action.type, "") if mapping else ""
+
+    return {**looks, **{c.id: Look(use(c.fader), "") for c in layout.controls if c.role == "fader_button"}}
 
 
 def describe_look(control: Control, shown: Look | None) -> str:
@@ -94,7 +168,10 @@ def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str,
         lit = "so its Pad lights red. " if control.kind == "pad" else "so it can't run. "
         return f"Missing: this {what} wasn't found on this computer, {lit}Pick another, or scan again."
     if shown.inherited:
-        return f"Nothing is set here on {name}'s layer, so the Default Layer action runs. Change it to add one."
+        return (
+            f"This comes from the Default Layer. Nothing is set here on {name}'s layer, so there's nothing to clear. "
+            "Turn it off just here, or pick an action for this layer."
+        )
     if shown.unavailable:
         return f"This shortcut has no match in {name}, so the Pad goes dark there."
     if no_permission and mapping.action.type in NEED_PERMISSION:

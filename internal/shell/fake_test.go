@@ -98,6 +98,7 @@ func (f *fake) Lock() platform.Result                    { return f.note("lock")
 func (f *fake) PowerOff() platform.Result                { return f.note("power off") }
 func (f *fake) Reboot() platform.Result                  { return f.note("reboot") }
 func (f *fake) ChangeVolume(string, int) platform.Result { return f.note("volume") }
+func (f *fake) ToggleMute(device string) platform.Result { return f.note("mute " + device) }
 func (f *fake) StartEditor(...string) platform.Result {
 	if f.editor != nil {
 		f.editor()

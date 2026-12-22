@@ -7,12 +7,13 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
-from PySide6.QtGui import QCloseEvent, QDesktopServices, QShowEvent
+from PySide6.QtCore import QEvent, QObject, QPoint, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
+from PySide6.QtGui import QAction, QCloseEvent, QDesktopServices, QKeySequence, QShowEvent
 from PySide6.QtWidgets import (
     QApplication,
     QFileDialog,
     QHBoxLayout,
+    QMenu,
     QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
@@ -43,7 +44,7 @@ from .store import Missing, Problem, Store
 from .store import Setup as SetupFiles
 from .theme import DARK, LIGHT, style_sheet
 from .tools import LoginFacts, Tools, scan_system
-from .view_rules import Look, World, app_name, look
+from .view_rules import Look, World, app_name, look, lookup
 from .widgets import Notices, words
 
 TEST_DELAY = 2
@@ -103,6 +104,7 @@ class MainWindow(QWidget):
         self.has_file = False
         self.login: LoginFacts | None = None
         self.outputs: tuple[Output, ...] = ()
+        self.copied: Mapping_ | None = None
         self.setup: SetupScreen | None = None
         self.logs: LogsPanel | None = None
         self.others: QObject | None = None  # listens for a second Editor
@@ -186,6 +188,10 @@ class MainWindow(QWidget):
         self.settings_button.clicked.connect(lambda: self.toggle_settings())
         self.view.picked.connect(self.pick)
         self.view.moved.connect(self.move_control)
+        self.view.menu_wanted.connect(self._show_menu)
+        self.view.key_wanted.connect(lambda what: self.edit_control(what, self.selected))
+        self.panel.off_wanted.connect(lambda: self.edit_control("delete", self.selected))
+        self.panel.default_wanted.connect(lambda: self.pick_layer(DEFAULT))
         self.view.can_move = lambda source, target: (
             not self._locked(self.layer)
             and subjects.can_move(self.draft, self.shared.layout, self.layer, source, target)
@@ -403,7 +409,7 @@ class MainWindow(QWidget):
         shared, world = self.shared, self.world
         looks = self._looks(self.draft, self.layer)
         names = {c.id: subjects.describe_look(c, looks.get(c.id)) for c in shared.layout.controls}
-        self.view.show_looks(looks, names)
+        self.view.show_looks(subjects.fader_button_looks(looks, self.draft, shared.layout, self.layer), names)
         self.view.select(self.selected)
         name = app_name(self.layer, world)
         self.hint.setText(
@@ -619,6 +625,65 @@ class MainWindow(QWidget):
         self._select(target)
         self._show_view()
         self.panel.say(f"{'Swapped' if swapped else 'Moved'}. Move more if you like, then press Save.")
+
+    def _menu_for(self, control: str) -> subjects.Menu:
+        locked, connected = bool(self._locked(self.layer)), self.link.is_connected
+        layout, copied = self.shared.layout, self.copied
+        return subjects.menu_for(self.draft, layout, self.layer, control, copied, locked=locked, connected=connected)
+
+    def menu(self, control: str) -> QMenu:
+        """Return the menu for a Control."""
+        can, menu, keys = self._menu_for(control), QMenu(self), QKeySequence.StandardKey
+
+        def add(title: str, what: str, enabled: bool) -> QAction:
+            action = menu.addAction(title)
+            action.setEnabled(enabled)
+            action.triggered.connect(lambda: self.edit_control(what, control))
+            return action
+
+        add("Copy", "copy", can.copy).setShortcut(keys.Copy)
+        add("Paste", "paste", can.paste).setShortcut(keys.Paste)
+        add("Test", "test", can.test)
+        menu.addSeparator()
+        delete = add("Delete", "delete", can.delete)
+        delete.setShortcut(keys.Delete)
+        menu.setDefaultAction(delete)  # that's how the style sheet can tell it apart, to make it red
+        return menu
+
+    def _show_menu(self, control: str, place: QPoint) -> None:
+        if self.shared.layout.by_id[control].mappable:
+            self.view.select(control)  # to show which one the menu is about
+            self.menu(control).exec(place)
+            self.view.select(self.selected)
+
+    def edit_control(self, what: str, control: str) -> None:
+        """Copy, paste, test or delete a Control. Like any edit, it isn't saved until Save.
+
+        Args:
+            what: "copy", "paste", "test" or "delete".
+            control: The Control's ID.
+        """
+        if not getattr(self._menu_for(control), what):
+            return
+        if what == "copy":
+            self.copied, _ = lookup(self.draft, self.layer, control)
+            return
+        if self.settings_panel.dirty:
+            self.ask_first(lambda: self.edit_control(what, control))
+            return
+        if what == "test":
+            self._select(control)
+            self.test()
+            return
+        if what == "paste" and self.copied:
+            pad = self.shared.layout.by_id[control].kind == "pad"
+            said = "Pasted"
+            self.draft = model.with_pasted(self.draft, self.layer, self.copied, control, colored=pad)
+        else:
+            self.draft, said = subjects.without_control(self.draft, self.layer, control)
+        self._select(control)
+        self._show_view()
+        self.panel.say(f"{said}. Press Save to keep it.")
 
     def save(self) -> bool:
         """Check the edits, back up the old Config, write the new one, and have the Daemon reload it."""
@@ -1031,14 +1096,17 @@ class MainWindow(QWidget):
         if path:
             self.settings_panel.say(self.write_pdf(Path(path)))
 
+    def _page_looks(self, layer: str) -> Mapping[str, Look]:
+        return subjects.fader_button_looks(self._looks(self.saved, layer), self.saved, self.shared.layout, layer)
+
     def write_pdf(self, path: Path) -> str:
         """Write the PDF and return what to tell the person."""
         pages = [
-            Page("Default Layer", self._looks(self.saved, DEFAULT), "What the Pads do when an app has none of its own.")
+            Page("Default Layer", self._page_looks(DEFAULT), "What the Pads do when an app has none of its own.")
             if layer.id == DEFAULT
             else Page(
                 app_name(layer.id, self.world),
-                self._looks(self.saved, layer.id),
+                self._page_looks(layer.id),
                 "Faded Pads do the same as on the Default Layer.",
             )
             for layer in self.saved.layers

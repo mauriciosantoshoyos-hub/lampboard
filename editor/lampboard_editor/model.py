@@ -461,6 +461,19 @@ def with_mapping(config: Config, layer: str, mapping: Mapping_) -> Config:
     return _with_layer(config, replace(old, mappings=mappings))
 
 
+def with_pasted(config: Config, layer: str, copied: Mapping_, control: str, *, colored: bool) -> Config:
+    """Return the Config with a copied Mapping put on a Control.
+
+    Args:
+        config: The Config to change.
+        layer: The Layer to put it on.
+        copied: The Mapping that was copied, from any Layer.
+        control: Where it goes.
+        colored: Whether that Control can have a color, which only Pads can.
+    """
+    return with_mapping(config, layer, replace(copied, control=control, color=copied.color if colored else ""))
+
+
 def with_moved(config: Config, layer: str, source: str, target: str) -> Config:
     """Return the Config with a Control's Mapping moved to another Control on the same Layer.
 

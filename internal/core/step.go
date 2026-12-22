@@ -76,6 +76,9 @@ func step(s State, now Moment, e Event) (State, []Effect) {
 		return halt(s, e)
 	case HaltEnded:
 		return recovered(s)
+	case OutputsChanged:
+		s.outputs = e.Outputs
+		return s, nil
 	case PermissionChanged:
 		return permission(s, e.Permission)
 	case NotificationsChanged:
@@ -268,6 +271,10 @@ func runControl(s State, now Moment, c layout.Control) (State, []Effect) {
 		}
 		return changedLayer(before, s)
 	case layout.FaderButton:
+		if m, layer, _ := s.lookup(c.Fader); m.Action.Type == config.Volume {
+			s, token := newJob(s, job{control: c.ID, action: m.Action, app: s.focus, layer: layer})
+			return s, []Effect{ToggleMute{token, m.Action.Device}}
+		}
 		f := s.faders[c.Fader]
 		f.scrollOn = !f.scrollOn
 		return disarm(s, c.Fader, f), nil

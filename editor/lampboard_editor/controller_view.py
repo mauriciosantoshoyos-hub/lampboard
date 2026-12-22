@@ -4,8 +4,19 @@ from __future__ import annotations
 
 from collections.abc import Callable, Mapping
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QKeyEvent, QMouseEvent, QPainter, QPaintEvent, QPen
+from PySide6.QtCore import QPoint, QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtGui import (
+    QColor,
+    QContextMenuEvent,
+    QFont,
+    QFontMetricsF,
+    QKeyEvent,
+    QKeySequence,
+    QMouseEvent,
+    QPainter,
+    QPaintEvent,
+    QPen,
+)
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
 from .layout import Control, Layout
@@ -40,6 +51,8 @@ class ControllerView(QWidget):
 
     picked = Signal(str)
     moved = Signal(str, str)
+    menu_wanted = Signal(str, QPoint)
+    key_wanted = Signal(str)
 
     def __init__(self, layout: Layout, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -128,6 +141,14 @@ class ControllerView(QWidget):
         elif source and source == target:
             self.picked.emit(source)
 
+    def contextMenuEvent(self, event: QContextMenuEvent) -> None:
+        """Ask for the menu of the Control under the pointer, or of the selected one if a key asked for it."""
+        by_key = event.reason() is QContextMenuEvent.Reason.Keyboard
+        control = self._selected if by_key else self.control_at(QPointF(event.pos()))
+        if control and not self._dragging:
+            place = self.rect_of(self._layout.by_id[control]).center().toPoint()
+            self.menu_wanted.emit(control, self.mapToGlobal(place) if by_key else event.globalPos())
+
     def _stop_dragging(self) -> None:
         self._pressed, self._dragging = "", False
         self.unsetCursor()
@@ -149,13 +170,18 @@ class ControllerView(QWidget):
         self.setCursor(Qt.CursorShape.PointingHandCursor if found else Qt.CursorShape.ArrowCursor)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        """Move to the nearest Control in an arrow key's direction."""
+        """Move to the nearest Control in an arrow key's direction, or copy, paste or delete the selected one."""
+        edits = {"copy": QKeySequence.StandardKey.Copy, "paste": QKeySequence.StandardKey.Paste}
+        edits["delete"] = QKeySequence.StandardKey.Delete
+        edit = next((name for name, key in edits.items() if event.matches(key)), "")
         way = {
             Qt.Key.Key_Left: (-1, 0), Qt.Key.Key_Right: (1, 0), Qt.Key.Key_Up: (0, -1), Qt.Key.Key_Down: (0, 1),
         }.get(Qt.Key(event.key()))  # fmt: skip
         if self._dragging:
             if event.key() == Qt.Key.Key_Escape:
                 self._stop_dragging()
+        elif edit:
+            self.key_wanted.emit(edit)
         elif way is None:
             super().keyPressEvent(event)
         elif following := self._neighbor(*way):

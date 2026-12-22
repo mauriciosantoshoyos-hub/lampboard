@@ -6,10 +6,9 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
-	"slices"
 	"strconv"
-	"strings"
 
+	"lampboard/internal/audio"
 	"lampboard/internal/logs"
 	"lampboard/internal/platform"
 )
@@ -47,42 +46,6 @@ func pactl(args ...string) (string, error) {
 	return string(out), err
 }
 
-// bluetooth matches the name of a Bluetooth output. The rest of the name changes
-// with the sound server and with what the headset is used for, such as a call.
-var bluetooth = regexp.MustCompile(`^bluez_(?:sink|output)\.([0-9A-Fa-f]{2}(?:[_:][0-9A-Fa-f]{2}){5})`)
-
-// findOutput returns the output that a saved name means now. ok is false if it
-// isn't connected.
-func findOutput(saved string, connected []string) (name string, ok bool) {
-	if slices.Contains(connected, saved) {
-		return saved, true
-	}
-	address := func(name string) string {
-		if found := bluetooth.FindStringSubmatch(name); found != nil {
-			return strings.ToUpper(strings.ReplaceAll(found[1], ":", "_"))
-		}
-		return ""
-	}
-	want := address(saved)
-	for _, each := range connected {
-		if want != "" && address(each) == want {
-			return each, true
-		}
-	}
-	return "", false
-}
-
-// outputs returns the names in pactl's short list of outputs.
-func outputs(list string) []string {
-	var names []string
-	for _, line := range strings.Split(list, "\n") {
-		if parts := strings.Split(line, "\t"); len(parts) > 1 {
-			names = append(names, parts[1])
-		}
-	}
-	return names
-}
-
 // output returns what pactl calls the output to change: the default one, or the
 // one with the saved name.
 func output(device string) (sink string, problem platform.Result) {
@@ -96,11 +59,11 @@ func output(device string) (sink string, problem platform.Result) {
 		}
 		return defaultSink, platform.OK
 	}
-	list, err := pactl("list", "short", "sinks")
+	list, err := pactl("list", "sinks")
 	if err != nil {
 		return "", volumeError(err)
 	}
-	if sink, ok := findOutput(device, outputs(list)); ok {
+	if sink, ok := audio.ParseOutputs(list, "").Find(device); ok {
 		return sink, platform.OK
 	}
 	return "", platform.Fail("output_not_found")
@@ -126,6 +89,18 @@ func changeVolume(device string, steps int) platform.Result {
 		return platform.OK
 	}
 	if _, err := pactl("set-sink-volume", sink, fmt.Sprintf("%+d%%", change)); err != nil {
+		return platform.Fail("no_volume_control")
+	}
+	return platform.OK
+}
+
+// toggleMute mutes an output, or lets it play again.
+func toggleMute(device string) platform.Result {
+	sink, problem := output(device)
+	if problem != platform.OK {
+		return problem
+	}
+	if _, err := pactl("set-sink-mute", sink, "toggle"); err != nil {
 		return platform.Fail("no_volume_control")
 	}
 	return platform.OK

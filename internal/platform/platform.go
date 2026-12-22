@@ -94,6 +94,9 @@ type Platform interface {
 	PowerOff() Result
 	Reboot() Result
 	ChangeVolume(device string, steps int) Result
+	// ToggleMute mutes an output or lets it play again, like ChangeVolume. The
+	// Platform posts core.OutputsChanged when that, or anything else, changes them.
+	ToggleMute(device string) Result
 	// StartEditor starts the Editor with the given arguments.
 	StartEditor(args ...string) Result
 	// HasEditor reports whether this build includes the Editor.

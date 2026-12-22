@@ -395,6 +395,9 @@ func (p *Platform) ChangeVolume(device string, steps int) platform.Result {
 	return answer(C.lb_volume(C.int(steps)))
 }
 
+// ToggleMute only works on Linux so far.
+func (p *Platform) ToggleMute(string) platform.Result { return platform.Fail("no_volume_control") }
+
 // editorApp returns where the Editor sits inside Lampboard.app.
 func editorApp() (string, bool) {
 	self, err := os.Executable()

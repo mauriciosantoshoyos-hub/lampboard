@@ -11,11 +11,11 @@ from typing import TypeAlias
 
 import pytest
 from PySide6.QtCore import QEvent, QPoint, Qt
-from PySide6.QtGui import QMouseEvent
+from PySide6.QtGui import QContextMenuEvent, QMouseEvent
 from PySide6.QtWidgets import QApplication, QComboBox, QLabel, QLineEdit, QPushButton, QScrollArea, QSlider, QSpinBox
 from pytestqt.qtbot import QtBot
 
-from lampboard_editor import login, model
+from lampboard_editor import login, model, subjects
 from lampboard_editor.dialogs import AppPicker, Confirm
 from lampboard_editor.files import Failure
 from lampboard_editor.keyboard import Keyboard
@@ -139,7 +139,7 @@ def test_unfinished_edits_are_kept_from_the_daemon(qtbot: QtBot, daemon: FakeDae
 def test_fixed_controls_open_no_panel(daemon: FakeDaemon, open_window: Open) -> None:
     window = open_window()
     for control, title in {
-        "side-1": "Clip Stop: switches layers", "shift": "Edit key", "fader-button-3": "Scroll light", "fader-master": "Scroll switch",
+        "side-1": "Clip Stop: switches layers", "shift": "Edit key", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
     }.items():  # fmt: skip
         window.pick(control)
         assert title in [w.text() for w in window.panel.findChildren(type(window.hint))]
@@ -773,3 +773,89 @@ def test_a_volume_fader_for_one_output(qtbot: QtBot, daemon: FakeDaemon, open_wi
     box().activated.emit(0)
     assert window.draft.layer(DEFAULT).find("fader-4") == Mapping_("fader-4", Action("volume"))
     window.draft = window.saved
+
+
+def test_the_menu_on_a_pad(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+
+    def menu(control: str) -> dict[str, bool]:
+        return {a.text(): a.isEnabled() for a in window.menu(control).actions()}
+
+    def click(control: str, title: str) -> None:
+        next(a for a in window.menu(control).actions() if a.text() == title).trigger()
+
+    assert list(menu("pad-8-1")) == ["Copy", "Paste", "Test", "", "Delete"]
+    assert menu("pad-8-1") == {"Copy": True, "Paste": False, "Test": True, "": True, "Delete": True}
+    assert not any(menu("pad-3-3")[title] for title in ("Copy", "Paste", "Test", "Delete"))
+    copy = window.draft.layer(DEFAULT).find("pad-8-1")
+    assert copy
+    click("pad-8-1", "Copy")
+    click("pad-3-3", "Paste")
+    click("side-2", "Paste")
+    now = window.draft.layer(DEFAULT)
+    assert now.find("pad-3-3") == replace(copy, control="pad-3-3")
+    assert now.find("side-2") == replace(copy, control="side-2", color=""), "only Pads have a color"
+    assert not menu("fader-1")["Paste"], "a Fader can't send a shortcut"
+    click("pad-8-1", "Delete")
+    assert window.draft.layer(DEFAULT).find("pad-8-1") is None and window.selected == "pad-8-1"
+    assert window.save()
+
+    # Right-click opens it, and the keys do the same.
+    shown: list[str] = []
+    window.view.menu_wanted.disconnect()
+    window.view.menu_wanted.connect(lambda control, place: shown.append(control))
+    spot = window.view.rect_of(window.shared.layout.by_id["pad-3-3"]).center().toPoint()
+    reason = QContextMenuEvent.Reason.Mouse
+    QApplication.sendEvent(window.view, QContextMenuEvent(reason, spot, window.view.mapToGlobal(spot)))
+    assert shown == ["pad-3-3"]
+    window.pick("pad-3-3")
+    qtbot.keyClick(window.view, Qt.Key.Key_C, Qt.KeyboardModifier.ControlModifier)
+    window.pick("pad-4-4")
+    qtbot.keyClick(window.view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+    assert window.draft.layer(DEFAULT).find("pad-4-4") == replace(copy, control="pad-4-4")
+    qtbot.keyClick(window.view, Qt.Key.Key_Delete)
+    assert not window.dirty
+
+    window.draft = with_mapping(window.draft, DEFAULT, Mapping_("pad-5-5", Action("lock_screen"), "sky"))
+    click("pad-5-5", "Test")
+    qtbot.waitUntil(lambda: daemon.count("test_action") == 1)
+    assert window.selected == "pad-5-5"
+    window.draft = window.saved
+
+
+def test_clearing_what_comes_from_the_default_layer(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    gvim = Mapping_("pad-1-7", Action("launch_app", app="gvim.desktop"), "sky")
+    window.draft = model.with_layer(with_mapping(window.draft, DEFAULT, gvim), "emacs.desktop")
+    assert window.save()
+    window._switch_layer("emacs.desktop")
+    window.pick("pad-1-7")
+    boxes = window.panel.findChildren(QComboBox)
+    assert [b.currentText() for b in boxes] == ["Same as the Default Layer"], "no App field that can't be cleared"
+    assert any("This comes from the Default Layer" in w.text() for w in window.panel.findChildren(QLabel))
+
+    next(b for b in window.panel.findChildren(QPushButton) if b.text() == "Turn It Off Here").click()
+    assert window.draft.layer("emacs.desktop").find("pad-1-7") == Mapping_("pad-1-7", Action("nothing"))
+    assert window.draft.layer(DEFAULT).find("pad-1-7") == gvim and window.panel.save_button.isEnabled()
+    assert window.save()
+    pick_type(window, "", qtbot)
+    assert window.draft.layer("emacs.desktop").mappings == () and window.dirty
+    assert window.save()
+
+    # Picking the same kind of Action starts from what the Default Layer does.
+    pick_type(window, "launch_app", qtbot)
+    assert window.draft.layer("emacs.desktop").mappings == (replace(gvim, color=""),)
+    window.draft = window.saved
+    window.refresh()
+    next(b for b in window.panel.findChildren(QPushButton) if b.text() == "Edit on Default Layer").click()
+    assert window.layer == DEFAULT and window.selected == "pad-1-7"
+    window.edit_control("delete", "pad-1-7")
+    assert window.draft.layer(DEFAULT).find("pad-1-7") is None and window.save()
+
+
+def test_the_buttons_over_the_faders_say_what_they_do(daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    draft = with_mapping(window.draft, DEFAULT, Mapping_("fader-1", Action("volume")))
+    draft = with_mapping(draft, DEFAULT, Mapping_("fader-2", Action("scroll")))
+    looks = subjects.fader_button_looks({}, draft, window.shared.layout, "kitty.desktop")
+    assert [looks[f"fader-button-{i}"].label for i in (1, 2, 3)] == ["Mute", "Scroll", ""]

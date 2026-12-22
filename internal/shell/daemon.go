@@ -308,6 +308,8 @@ func (d *Daemon) perform(e core.Effect) {
 		d.job(e.Token, p.SendLockKeys)
 	case core.ChangeVolume:
 		d.job(e.Token, func() platform.Result { return p.ChangeVolume(e.Device, e.Steps) })
+	case core.ToggleMute:
+		d.job(e.Token, func() platform.Result { return p.ToggleMute(e.Device) })
 	case core.OpenEditor:
 		d.job(e.Token, func() platform.Result { return d.showEditor(e.Show) })
 	case core.ShowConfirm:

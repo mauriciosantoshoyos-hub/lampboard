@@ -21,6 +21,9 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 - **Every Volume or Scroll Fader has its own dead zone and max speed.** The spec has one of each for all of them, and those are still what a Fader starts with: 13% either side of the middle (56 to 72) and 40 steps a second. In the setup they're `dead_zone` (2 to 50) and `max_speed` (2 to 100).
 - **A Volume Fader can have its own output,** as `device`, on Linux only. Without one it changes the default output, as in the spec. While that output isn't connected, the Fader does nothing. A Bluetooth output is known by its address, because the rest of its name changes, such as during a call.
 - **A Control can be dragged** to another one of the same kind, on the same Layer. If that one is set, the two swap. It's an edit like any other, so it isn't kept until Save, and several can be made before saving.
+- **The Button over a Volume Fader mutes** that Fader's output, on Linux only, and is lit while it's muted. In the spec it does nothing there. The Daemon follows the sound server with `pactl subscribe`, so the light is also right when something else mutes the output.
+- **A Control can be copied, pasted, tested and deleted** from its menu, or with the usual keys, also from one Layer to another.
+- **On an app's Layer, a Pad that comes from the Default Layer** says so, and shows none of its fields, because there's nothing there to clear. Deleting it turns it off on that Layer, with the Action Nothing. The spec fills in the Default Layer's Action, ready to change.
 - **LibreOffice** can get Pads that launch it too, as the kind `office`.
 - **Record takes over the keyboard,** so i3 can't act on a combo that's being recorded. A combo can also be pressed one key at a time. Because of that, a modifier on its own is only recorded once Done is pressed.
 - **Save Layout as PDF** is new, in Settings.

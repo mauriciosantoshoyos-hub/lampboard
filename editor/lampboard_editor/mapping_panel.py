@@ -47,6 +47,7 @@ FEEL = (("dead_zone", "Dead zone", 2, 50, 13), ("max_speed", "Max speed", 2, 100
 """What can be set for a Volume or a Scroll: the field, its title, and the lowest, highest and usual value."""
 
 DEFAULT_OUTPUT = "Default output"
+SAME = "Same as the Default Layer"
 
 HINTS: Mapping[str, str] = {
     "shut_down": "Asks first: a window says \u201cPress again to shut down\u201d.",
@@ -116,6 +117,8 @@ class MappingPanel(QFrame):
     save_clicked = Signal()
     test_clicked = Signal()
     scan_wanted = Signal()
+    off_wanted = Signal()
+    default_wanted = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -139,7 +142,7 @@ class MappingPanel(QFrame):
     def show_subject(self, subject: Subject, choices: Choices, *, dirty: bool, can_test: bool) -> None:
         """Show a Control from scratch."""
         self._subject, self._choices, self._can_test = subject, choices, can_test
-        self._draft = subject.mapping or subject.below
+        self._draft = subject.mapping
         body = QWidget()
         body.setObjectName("panelBody")
         column = QVBoxLayout(body)
@@ -202,8 +205,10 @@ class MappingPanel(QFrame):
 
     @property
     def action(self) -> Action | None:
-        """The Action as it stands in the panel, unsaved edits included."""
-        return self._draft.action if self._draft else None
+        """The Action as it stands in the panel, unsaved edits included, or the Default Layer's if that's what runs."""
+        below = self._subject.below if self._subject else None
+        shown = self._draft or below
+        return shown.action if shown else None
 
     def _line(self) -> QWidget:
         line = QFrame()
@@ -215,13 +220,20 @@ class MappingPanel(QFrame):
     def _add_editor(self, column: QVBoxLayout, subject: Subject, choices: Choices, dirty: bool) -> None:
         self.type_box = QComboBox()
         types = FADER_TYPES if subject.control.kind == "fader" else PRESS_TYPES
-        self.type_box.addItem("Not set", "")
+        self.type_box.addItem(SAME if subject.app_layer else "Not set", "")
         for kind in types:
             self.type_box.addItem(TITLES[kind], kind)
-        action = self.action
+        action = self._draft.action if self._draft else None
         self.type_box.setCurrentIndex(self.type_box.findData(action.type if action else ""))
         self.type_box.activated.connect(self._pick_type)
         column.addWidget(labelled("Action Type", self.type_box))
+        if subject.below:
+            column.addWidget(
+                row(
+                    button("Turn It Off Here", self.off_wanted.emit),
+                    button("Edit on Default Layer", self.default_wanted.emit),
+                )
+            )
         if action:
             for widget in self._fields(action, choices):
                 column.addWidget(widget)
@@ -462,10 +474,12 @@ class MappingPanel(QFrame):
 
     def _pick_type(self, index: int) -> None:
         kind = self.type_box.itemData(index)
-        if self._subject is None or kind == (self.action.type if self.action else ""):
+        if self._subject is None or kind == (self._draft.action.type if self._draft else ""):
             return
         if not kind:
             self._draft = None
+        elif self._subject.below and self._subject.below.action.type == kind:
+            self._draft = replace(self._subject.below, color="")  # start from what it does now
         else:
             media = "play_pause" if kind == "media_control" else ""
             color = self._draft.color if self._draft and self._subject.mapping else ""
@@ -482,9 +496,7 @@ class MappingPanel(QFrame):
     def _edit(self, **fields: str | int) -> None:
         if self._draft:
             action = replace(self._draft.action, **fields)  # type: ignore[arg-type]  # the names are ours
-            inherited = self._subject is not None and self._subject.mapping is None and self._subject.app_layer
-            color = "" if inherited else self._draft.color
-            self._draft = Mapping_(self._draft.control, action, color)
+            self._draft = replace(self._draft, action=action)
             self._report()
 
     def _report(self) -> None:

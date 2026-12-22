@@ -1,6 +1,7 @@
 package core
 
 import (
+	"lampboard/internal/audio"
 	"lampboard/internal/config"
 	"lampboard/internal/keys"
 	"lampboard/internal/layout"
@@ -90,6 +91,8 @@ type (
 	}
 	// HaltEnded means Cleanup and the test write both worked.
 	HaltEnded struct{}
+	// OutputsChanged reports the audio outputs that are there, and which are muted.
+	OutputsChanged struct{ Outputs audio.Outputs }
 	// PermissionChanged reports Mac Accessibility.
 	PermissionChanged struct{ Permission Permission }
 	// NotificationsChanged reports what macOS answered: granted, denied or unknown.
@@ -98,6 +101,7 @@ type (
 	NoticeClicked struct{}
 )
 
+func (OutputsChanged) event()       {}
 func (Press) event()                {}
 func (Release) event()              {}
 func (Move) event()                 {}
@@ -155,6 +159,12 @@ type (
 		Token  Token
 		Device string
 		Steps  int
+	}
+	// ToggleMute mutes an output, or lets it play again. An empty Device means the
+	// default output.
+	ToggleMute struct {
+		Token  Token
+		Device string
 	}
 	// ShowConfirm opens the Confirm Window.
 	ShowConfirm struct{ Text string }
@@ -220,6 +230,7 @@ func (SendKeys) effect()         {}
 func (SendScroll) effect()       {}
 func (SendMedia) effect()        {}
 func (SendLock) effect()         {}
+func (ToggleMute) effect()       {}
 func (ChangeVolume) effect()     {}
 func (ShowConfirm) effect()      {}
 func (HideConfirm) effect()      {}

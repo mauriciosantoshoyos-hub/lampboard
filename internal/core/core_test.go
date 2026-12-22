@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"lampboard/internal/audio"
 	"lampboard/internal/config"
 	"lampboard/internal/keys"
 	"lampboard/internal/layout"
@@ -433,6 +434,47 @@ func TestVolumeFadersCanHaveTheirOwnOutput(t *testing.T) {
 		}
 		r.moveTo(id, 64)
 	}
+}
+
+func TestTheButtonOverAVolumeFaderMutes(t *testing.T) {
+	r := newRig(t, false)
+	r.load(
+		`default|{"control":"fader-1","action":{"type":"volume"}}`,
+		`default|{"control":"fader-2","action":{"type":"volume","device":"bluez_sink.11_22_33_44_55_66.a2dp_sink"}}`,
+		`default|{"control":"fader-3","action":{"type":"scroll"}}`,
+	)
+	const headset = "bluez_output.11_22_33_44_55_66.1"
+	lit := func(want ...bool) {
+		t.Helper()
+		for i, on := range want {
+			id := layout.ControlID(fmt.Sprintf("fader-button-%d", i+1))
+			if got := r.s.Lights()[id].Mode; (got == Solid) != on {
+				t.Errorf("%s: %v, want lit %v", id, got, on)
+			}
+		}
+	}
+	lit(false, false, false)
+	for id, want := range map[string]string{"fader-button-1": "", "fader-button-2": "bluez_sink.11_22_33_44_55_66.a2dp_sink"} {
+		found := find[ToggleMute](r.press(id))
+		if len(found) != 1 || found[0].Device != want {
+			t.Fatalf("%s: %+v", id, found)
+		}
+		r.finish("")
+	}
+	lit(false, false, false) // it's only lit once the sound server says so
+	r.do(OutputsChanged{Outputs: audio.Outputs{Default: "speakers", Muted: map[string]bool{"speakers": false, headset: true}}})
+	lit(false, true, false)
+	r.do(OutputsChanged{Outputs: audio.Outputs{Default: headset, Muted: map[string]bool{"speakers": false, headset: true}}})
+	lit(true, true, false)
+	r.do(OutputsChanged{})
+	lit(false, false, false)
+	r.run(time.Second, false)
+	r.press("fader-button-2")
+	r.wantFail(r.finish("output_not_found"), "output_not_found")
+	if out := r.press("fader-button-3"); len(find[ToggleMute](out)) != 0 {
+		t.Error("over a Scroll Fader it still turns scrolling off")
+	}
+	lit(false, false, true)
 }
 
 func steps(out []Effect) (total int) {

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"lampboard/internal/audio"
 	"lampboard/internal/config"
 	"lampboard/internal/keys"
 	"lampboard/internal/layout"
@@ -141,6 +142,7 @@ type State struct {
 	settings config.Settings
 	reject   string // why the last load was rejected, or ""
 	world    World
+	outputs  audio.Outputs
 
 	paused, locked, asleep bool
 	halt                   HaltCause

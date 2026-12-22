@@ -27,6 +27,7 @@ class Theme:
     warn_back: str
     warn_line: str
     bad_back: str
+    danger: str
     body: str
     unlit: str
     unlit_text: str
@@ -41,14 +42,14 @@ class Theme:
 DARK = Theme(
     back="#101215", bar="#14161A", panel="#16181C", raised="#1B1E23", field="#101215", line="#23262C", edge="#3A3E46",
     text="#E6E7EA", soft="#B9BDC5", faint="#A0A5AE", accent="#F5A524", on_accent="#1A1206", warn_back="#2B2314",
-    warn_line="#5A4417", bad_back="#3A1B1E", body="#1A1C20", unlit="#2A2D33", unlit_text="#A0A5AE",
+    warn_line="#5A4417", bad_back="#3A1B1E", danger="#FF6B61", body="#1A1C20", unlit="#2A2D33", unlit_text="#A0A5AE",
     groove="#0E1013", cap="#C9CCD2", on_body="#C9CCD2", on_faded="#FFFFFF",
 )  # fmt: skip
 
 LIGHT = Theme(
     back="#F3F4F6", bar="#FFFFFF", panel="#FFFFFF", raised="#F7F8FA", field="#FFFFFF", line="#DDE0E5", edge="#B8BDC6",
     text="#1B1E23", soft="#454A53", faint="#5C626C", accent="#C77700", on_accent="#FFFFFF", warn_back="#FFF3DC",
-    warn_line="#E3B968", bad_back="#FDE4E5", body="#26292F", unlit="#3A3E46", unlit_text="#C9CCD2",
+    warn_line="#E3B968", bad_back="#FDE4E5", danger="#C62828", body="#26292F", unlit="#3A3E46", unlit_text="#C9CCD2",
     groove="#0E1013", cap="#C9CCD2", on_body="#C9CCD2", on_faded="#FFFFFF",
 )  # fmt: skip
 
@@ -126,5 +127,12 @@ def style_sheet(t: Theme) -> str:
     QScrollBar:horizontal {{ background: transparent; height: 6px; }}
     QScrollBar::handle:horizontal {{ background: {t.edge}; border-radius: 3px; min-width: 30px; }}
     QScrollBar::add-line, QScrollBar::sub-line, QScrollBar::add-page, QScrollBar::sub-page {{ height: 0; width: 0; background: transparent; }}
+    QMenu {{ background: {t.raised}; border: 1px solid {t.edge}; padding: 6px; }}
+    QMenu::item {{ padding: 7px 28px 7px 14px; border-radius: 6px; }}
+    QMenu::item:default {{ color: {t.danger}; font-weight: 400; }}
+    QMenu::item:selected {{ background: {t.accent}; color: {t.on_accent}; }}
+    QMenu::item:default:selected {{ background: {t.danger}; color: #FFFFFF; }}
+    QMenu::item:disabled {{ color: {t.edge}; background: transparent; }}
+    QMenu::separator {{ height: 1px; background: {t.line}; margin: 6px 8px; }}
     QToolTip {{ background: {t.raised}; color: {t.text}; border: 1px solid {t.edge}; padding: 6px; }}
     """  # noqa: E501 - style rules read better on one line each

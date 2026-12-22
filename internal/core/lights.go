@@ -98,7 +98,7 @@ func (s State) buttonMode(c layout.Control) Mode {
 	on := false
 	switch c.Role {
 	case layout.FaderButton:
-		return s.scrollLight(c.Fader)
+		return s.faderLight(c.Fader)
 	case layout.ClipStop:
 		on = s.clipStop
 	case layout.Side:
@@ -111,11 +111,14 @@ func (s State) buttonMode(c layout.Control) Mode {
 	return Off
 }
 
-// scrollLight returns a Fader Button's state (see spec: Scroll Light).
-func (s State) scrollLight(id layout.ControlID) Mode {
+// faderLight returns a Fader Button's state: for Scroll, see spec: Scroll Light.
+// For Volume it's solid while the output is muted.
+func (s State) faderLight(id layout.ControlID) Mode {
 	m, _, ok := s.lookup(id)
 	f := s.faders[id]
 	switch {
+	case ok && m.Action.Type == config.Volume && s.outputs.IsMuted(m.Action.Device):
+		return Solid
 	case !ok || m.Action.Type != config.Scroll:
 		return Off
 	case !f.scrollOn:

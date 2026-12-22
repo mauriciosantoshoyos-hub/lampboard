@@ -46,6 +46,7 @@ type Platform struct {
 	display    *display
 	session    *session
 	system     *system
+	outputs    *outputsWatcher
 
 	mu   sync.RWMutex
 	apps []desktop.App
@@ -79,6 +80,8 @@ func (p *Platform) Start(e platform.Events) {
 	p.display = newDisplay(p.options.Table, p.match, e.Post, e.World, func() (string, string) { return serviceDisplay(p.options.StartedBy) })
 	p.session = &session{post: e.Post, log: e.Log, tray: &tray{clicked: e.Tray, log: e.Log}, done: make(chan struct{})}
 	p.system = &system{post: e.Post, log: e.Log, done: make(chan struct{}), inhibit: -1}
+	p.outputs = &outputsWatcher{post: e.Post, done: make(chan struct{}), ended: make(chan struct{})}
+	go p.outputs.run()
 	go p.display.run()
 	go p.session.run()
 	go p.system.run()
@@ -90,6 +93,7 @@ func (p *Platform) Stop() {
 	p.controller.Stop()
 	close(p.session.done)
 	close(p.system.done)
+	p.outputs.stop()
 	p.display.stop()
 	p.system.AllowSleep()
 }
@@ -199,6 +203,9 @@ func (p *Platform) Reboot() platform.Result { return p.system.power("Reboot") }
 func (p *Platform) ChangeVolume(device string, steps int) platform.Result {
 	return changeVolume(device, steps)
 }
+
+// ToggleMute mutes an output, or lets it play again.
+func (p *Platform) ToggleMute(device string) platform.Result { return toggleMute(device) }
 
 // editor returns the Editor's program: the one LAMPBOARD_EDITOR names, the one
 // installed next to the Daemon, or the one on the PATH.
