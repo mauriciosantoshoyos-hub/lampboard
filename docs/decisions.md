@@ -7,6 +7,7 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 - **MIDI on Linux talks to the ALSA sequencer directly, not through RtMidi.** RtMidi doesn't report a controller being plugged in or out, and the spec needs that. It's also one library less to package.
 - **One new Link message, `request_accessibility`.** Setup has to put Lampboard in the Mac's Accessibility list, and only the Daemon can ask for that.
 - **`lampboard-daemon --login-item on|off|status`** is new, for the Mac. Only the main app may register itself to start at login, so the Editor runs this.
+- **`lampboard` also has `start`, `stop`, `restart` and `status`.** The spec only has `reload`.
 - **Three new log events on Linux,** for when the controller can't be used: `midi.unavailable`, `controller.not_found` and `controller.busy`. The last two list MIDI port names.
 
 ## Where the skills and the spec disagree

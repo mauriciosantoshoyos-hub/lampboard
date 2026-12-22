@@ -24,17 +24,19 @@ Lampboard is two programs. The **Daemon** (`lampboard-daemon`) runs in the backg
 
 It walks you through setup. Press **Start It Now** to start the Daemon, then **Scan System** to set up a few pads.
 
-**Start the Daemon yourself:**
+**Control the Daemon:**
 
-    lampboard-daemon        # stays in this terminal, Ctrl+C stops it
-    lampboard-daemon &      # the same, in the background
+    lampboard start
+    lampboard stop
+    lampboard restart     # after an update
+    lampboard status
 
-**Stop it:** choose Quit in the tray icon's menu, or run `pkill lampboard-daemo`. (The name is cut short on purpose: Linux only matches the first 15 letters.)
+`lampboard-daemon` runs it in the terminal instead, until you press Ctrl+C.
 
 **Start it at login**, one of:
 
 - **i3:** add `exec --no-startup-id lampboard-daemon` to your i3 config.
-- **Guix Home:** use the service in [packaging/guix/lampboard-home.scm](packaging/guix/lampboard-home.scm). Then `herd status lampboard`, `herd start lampboard` and `herd stop lampboard` work too.
+- **Guix Home:** use the service in [packaging/guix/lampboard-home.scm](packaging/guix/lampboard-home.scm).
 
 ### Commands
 
@@ -43,13 +45,15 @@ It walks you through setup. Press **Start It Now** to start the Daemon, then **S
 | `lampboard-editor` | opens the Editor, or brings it to the front if it's already open |
 | `lampboard-editor --setup-if-needed` | opens it only if setup hasn't been done |
 | `lampboard-editor --version` | prints the version |
-| `lampboard-daemon` | runs the Daemon |
+| `lampboard start`, `stop`, `restart` | starts or stops the Daemon in the background. If Guix Home or systemd looks after it, they use that |
+| `lampboard status` | says how it's doing, such as "Controller not connected" |
+| `lampboard reload` | makes the Daemon read your files again, after you edit them by hand |
+| `lampboard-daemon` | runs the Daemon in this terminal |
 | `lampboard-daemon --simulate SOCKET` | runs it with a pretend controller, for testing |
 | `lampboard-daemon --version` | prints the version |
-| `lampboard reload` | makes the Daemon read its files again, after you edit them by hand |
 | `lampboard-lock` | locks the screen with i3lock, so Lampboard knows not to type into it |
 
-`lampboard-editor` and `lampboard-daemon` also take `--help`.
+All but `lampboard-lock` also take `--help`.
 
 ### Files
 
@@ -67,7 +71,7 @@ It walks you through setup. Press **Start It Now** to start the Daemon, then **S
 
 ### If it doesn't work
 
-The light at the top of the Editor says what's wrong. For more, look at the last lines of `daemon.log`.
+Run `lampboard status`, or look at the light at the top of the Editor. For more, look at the last lines of `daemon.log`.
 
 ## Work on it
 
@@ -81,7 +85,7 @@ Google Drive doesn't keep the mark that makes a script runnable. After downloadi
 
 | Folder | What's in it |
 |---|---|
-| `cmd/` | the programs: the Daemon, `lampboard reload` and `lampboard-lock` |
+| `cmd/` | the programs: the Daemon, `lampboard` and `lampboard-lock` |
 | `internal/core` | every rule of the Daemon, as one pure function over a State |
 | `internal/shell`, `internal/platform` | the outer layer, and each system's code |
 | `editor/` | the Editor |
