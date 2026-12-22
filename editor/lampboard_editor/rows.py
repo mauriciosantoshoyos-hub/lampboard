@@ -111,6 +111,11 @@ def pads_set(config: Config, layout: Layout, layer: str, row: int) -> int:
     return len(_colored(config.layer(layer), layout, row))
 
 
+def is_set(config: Config, layout: Layout, layer: str, row: int) -> bool:
+    """Say whether a row has anything on this Layer that can be cleared."""
+    return any(row_of(layout, m.control) == row for m in config.layer(layer).mappings)
+
+
 def shows_default(config: Config, layout: Layout, layer: str, row: int) -> bool | None:
     """Say whether the Default Layer shows through in a row of an app's Layer, or None if there's no room for it."""
     if layer == DEFAULT:

@@ -61,10 +61,11 @@ def copy_row(
     return Clip(slots, shown, row=True, plain=plain)
 
 
-def with_row_pasted(config: Config, layout: Layout, layer: str, row: int, clip: Clip) -> Config:
-    """Return the Config with a copied row in place of another one. Its empty places are empty there too."""
+def with_row_pasted(config: Config, layout: Layout, layer: str, row: int, clip: Clip | None) -> Config:
+    """Return the Config with a copied row in place of another one, empty places included. None leaves it all empty."""
     out = config
-    for control, mapping in zip(_controls(layout, row), clip.slots, strict=True):
+    controls = _controls(layout, row)
+    for control, mapping in zip(controls, clip.slots if clip else (None,) * len(controls), strict=True):
         out = without_mapping(out, layer, control)
         out = with_mapping(out, layer, put_on(mapping, control)) if mapping else out
     return out

@@ -1355,10 +1355,10 @@ def test_copying_and_pasting_rows(qtbot: QtBot, daemon: FakeDaemon, open_window:
         next(a for a in window.row_menu(number).actions() if a.text() == title).trigger()
 
     def can(number: int) -> list[bool]:
-        return [a.isEnabled() for a in window.row_menu(number).actions()]
+        return [a.isEnabled() for a in window.row_menu(number).actions() if not a.isSeparator()]
 
     three, four = row(3), row(4)
-    assert can(3) == [True, False] and can(5) == [False, False]
+    assert can(3) == [True, False, True] and can(5) == [False, False, False]
     assert window.clipboard.accessibleName() == "Clipboard: empty"
     choose(3, "Copy Row")
     assert window.clipboard.accessibleName().startswith("Clipboard: Reboot, empty, empty, Kitty") and not window.dirty
@@ -1378,7 +1378,6 @@ def test_copying_and_pasting_rows(qtbot: QtBot, daemon: FakeDaemon, open_window:
     choose(4, "Copy Row")
     window.pick_row(5)
     qtbot.keyClick(window.view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
-    qtbot.keyClick(window.view, Qt.Key.Key_Delete)
     choose(6, "Paste Row")
     assert row(5) == row(6) == three
     window.clipboard.grab()
@@ -1391,7 +1390,20 @@ def test_copying_and_pasting_rows(qtbot: QtBot, daemon: FakeDaemon, open_window:
     assert row(6) == {4: ("launch_app", "pink-4"), 5: ("reboot", "")}
     assert window.save()
 
+    # Clearing takes what comes from the Default Layer too, and leaves the clipboard alone.
+    kept = window.clip
+    window._show_default_in_row(True)
+    assert len(row(6)) == 8
+    choose(6, "Clear Row")
+    assert row(6) == {} and window.clip is kept and window.row_panel.message.text() == "Cleared. Press Save to keep it."
+    window.cancel_edits()
+    assert len(row(6)) == 2
+    window.pick_row(6)
+    qtbot.keyClick(window.view, Qt.Key.Key_Delete)
+    assert row(6) == {}
+    window.cancel_edits()
+
     # One Pad on the clipboard takes the place of the row.
     window.edit_control("copy", "pad-6-5")
-    assert window.clipboard.accessibleName() == "Clipboard: Reboot" and can(6) == [True, False]
+    assert window.clipboard.accessibleName() == "Clipboard: Reboot" and can(6) == [True, False, True]
     window.clipboard.grab()
