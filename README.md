@@ -18,7 +18,8 @@ To start it at login, use the Guix Home service in [packaging/guix/lampboard-hom
 
 ## Work on it
 
-    guix shell -D -f guix.scm
+    guix shell -D -f guix.scm python-pytest python-pytest-qt python-hypothesis \
+      python-jsonschema python-referencing python-mypy ruff
     make build     # into bin/
     make test      # every test
     make try       # run it with a pretend controller and throwaway settings

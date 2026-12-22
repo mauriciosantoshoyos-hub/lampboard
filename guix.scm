@@ -6,7 +6,13 @@
 ;;;
 ;;; packaging/guix/lampboard-home.scm holds the Guix Home service.
 
-(use-modules (gnu packages)
+(use-modules ((gnu packages bash) #:select (bash-minimal))
+             ((gnu packages golang-xyz) #:select (go-github-com-godbus-dbus-v5))
+             ((gnu packages linux) #:select (alsa-lib))
+             (gnu packages pkg-config)
+             ((gnu packages python) #:select (python))
+             ((gnu packages python-xyz) #:select (python-xlib))
+             ((gnu packages qt) #:select (python-pyside-6 qtbase))
              (guix build-system go)
              (guix gexp)
              (guix git-download)
@@ -22,6 +28,29 @@ tracks. Without git, build output and caches are left out."
     (not (or (member name '("bin" "build" "dist" "__pycache__" ".git" ".mypy_cache"
                             ".pytest_cache" ".ruff_cache" ".hypothesis"))
              (string-suffix? ".pyc" name)))))
+
+;; Guix doesn't have this one.
+(define go-github-com-jezek-xgb
+  (package
+    (name "go-github-com-jezek-xgb")
+    (version "1.1.1")
+    (source (origin
+              (method git-fetch)
+              (uri (git-reference
+                    (url "https://github.com/jezek/xgb")
+                    (commit (string-append "v" version))))
+              (file-name (git-file-name name version))
+              (sha256
+               (base32 "0dhhrybxs1sapxz19hb39igackv69j55bzpx75afbkcx3mdwfdif"))))
+    (build-system go-build-system)
+    (arguments
+     (list #:import-path "github.com/jezek/xgb"
+           #:tests? #f))                ;they need an X server
+    (home-page "https://github.com/jezek/xgb")
+    (synopsis "X protocol library for Go")
+    (description "XGB is the X Go Binding, a low-level library for talking to
+an X server.")
+    (license license:bsd-3)))
 
 (define-public lampboard
   (package
@@ -77,11 +106,16 @@ tracks. Without git, build output and caches are left out."
                     (,(string-append data "/editor") ,(getenv "GUIX_PYTHONPATH")))
                   `("QT_PLUGIN_PATH" ":" prefix
                     (,(string-append #$(this-package-input "qtbase") "/lib/qt6/plugins"))))))))))
-    (native-inputs (list (specification->package "pkg-config")))
+    (native-inputs (list pkg-config))
     (inputs
-     (map specification->package
-          '("alsa-lib" "bash-minimal" "go-github-com-godbus-dbus-v5" "go-github-com-jezek-xgb"
-            "python" "python-pyside-6" "python-xlib" "qtbase")))
+     (list alsa-lib
+           bash-minimal
+           go-github-com-godbus-dbus-v5
+           go-github-com-jezek-xgb
+           python
+           python-pyside-6
+           python-xlib
+           qtbase))
     (home-page #f)                     ;fill this in once the source has a public home
     (synopsis "Launcher and shortcut deck for the Akai APC mini mk2")
     (description
