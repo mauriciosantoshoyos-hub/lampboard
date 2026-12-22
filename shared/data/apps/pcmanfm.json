@@ -58,21 +58,21 @@
       {
         "color": "purple",
         "shortcuts": [
+          "Zoom In",
+          "Zoom Out",
+          "Reset Zoom"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
           "PCManFM: New Folder",
           "PCManFM: Rename",
           "PCManFM: Properties",
           "Select All",
           "PCManFM: Invert Selection",
           "PCManFM: Show Hidden",
-          "PCManFM: Filter"
-        ]
-      },
-      {
-        "color": "yellow",
-        "shortcuts": [
-          "Zoom Out",
-          "Reset Zoom",
-          "Zoom In",
+          "PCManFM: Filter",
           "Full Screen"
         ]
       }

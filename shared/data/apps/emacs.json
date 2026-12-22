@@ -17,6 +17,7 @@
       "Emacs: Comment": "M-semicolon",
       "Emacs: Magit": "C-x g",
       "Emacs: Start Macro": "F3",
+      "Emacs: Stop Macro": "C-x S-0",
       "Emacs: Run Macro": "F4"
     },
     "translations": {
@@ -69,22 +70,28 @@
       {
         "color": "purple",
         "shortcuts": [
-          "Emacs: Run Command",
-          "Find",
-          "Replace",
-          "Emacs: Comment",
-          "Emacs: Magit"
+          "Zoom In",
+          "Zoom Out",
+          "Reset Zoom"
         ]
       },
       {
         "color": "yellow",
         "shortcuts": [
           "Emacs: Start Macro",
+          "Emacs: Stop Macro",
           "Emacs: Run Macro",
-          "Zoom Out",
-          "Reset Zoom",
-          "Zoom In",
           "Escape"
+        ]
+      },
+      {
+        "color": "amber",
+        "shortcuts": [
+          "Emacs: Run Command",
+          "Find",
+          "Replace",
+          "Emacs: Comment",
+          "Emacs: Magit"
         ]
       }
     ]

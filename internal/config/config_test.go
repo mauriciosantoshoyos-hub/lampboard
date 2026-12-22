@@ -161,7 +161,7 @@ func TestEveryAppThatShipsCanBeDroppedInASetup(t *testing.T) {
 		if len(setup.Problems) > 0 {
 			t.Errorf("%s: %q", system, setup.Problems)
 		}
-		if l, ok := setup.Layer("blender.desktop"); system == "linux" && (!ok || len(l.Mappings) != 30) {
+		if l, ok := setup.Layer("blender.desktop"); system == "linux" && (!ok || len(l.Mappings) != 32) {
 			t.Errorf("Blender has %d Pads", len(l.Mappings))
 		}
 	}

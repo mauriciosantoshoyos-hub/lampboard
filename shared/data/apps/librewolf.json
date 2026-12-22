@@ -36,9 +36,14 @@
       {
         "color": "purple",
         "shortcuts": [
-          "Zoom Out",
-          "Reset Zoom",
           "Zoom In",
+          "Zoom Out",
+          "Reset Zoom"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
           "Full Screen",
           "Print",
           "Developer Tools"

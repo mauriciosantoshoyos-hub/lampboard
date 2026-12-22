@@ -49,7 +49,8 @@
           "Move Down": "i3-msg move down",
           "Move Up": "i3-msg move up",
           "Move Right": "i3-msg move right",
-          "To Scratchpad": "i3-msg move scratchpad"
+          "To Scratchpad": "i3-msg move scratchpad",
+          "Reload i3": "i3-msg reload"
         }
       },
       {
@@ -61,14 +62,17 @@
           "Split Below": "i3-msg split v",
           "Tabs": "i3-msg layout tabbed",
           "Stack": "i3-msg layout stacking",
-          "Tile": "i3-msg layout toggle split"
+          "Tile": "i3-msg layout toggle split",
+          "Close Window": "i3-msg kill"
         }
       },
       {
         "color": "amber",
         "commands": {
-          "Close Window": "i3-msg kill",
-          "Reload i3": "i3-msg reload"
+          "Wider": "i3-msg resize grow width 60 px or 10 ppt",
+          "Narrower": "i3-msg resize shrink width 60 px or 10 ppt",
+          "Taller": "i3-msg resize grow height 60 px or 10 ppt",
+          "Shorter": "i3-msg resize shrink height 60 px or 10 ppt"
         }
       }
     ]

@@ -37,6 +37,9 @@
     },
     "translations": {
       "Select All": { "keys": "a" },
+      "Zoom In": { "keys": "KP_Add" },
+      "Zoom Out": { "keys": "KP_Subtract" },
+      "Reset Zoom": { "keys": "Home" },
       "Cut": { "unavailable": true },
       "New Tab": { "unavailable": true },
       "Close Tab": { "unavailable": true }
@@ -71,10 +74,17 @@
       {
         "color": "purple",
         "shortcuts": [
+          "Zoom In",
+          "Zoom Out",
+          "Reset Zoom"
+        ]
+      },
+      {
+        "color": "blue",
+        "shortcuts": [
           "Blender: Shading",
           "Blender: X-Ray",
           "Blender: View Menu",
-          "Blender: View All",
           "Blender: Local View",
           "Blender: Sidebar",
           "Blender: Toolbar",

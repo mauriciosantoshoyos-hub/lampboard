@@ -13,18 +13,14 @@
       "Save": { "unavailable": true },
       "New Tab": { "unavailable": true },
       "Close Tab": { "unavailable": true },
-      "Find": { "keys": "C-S-f" }
+      "Find": { "keys": "C-S-f" },
+      "Zoom In": { "keys": "C-equal" },
+      "Page Up": { "keys": "S-Prior" },
+      "Page Down": { "keys": "S-Next" },
+      "Go to Top": { "keys": "S-Home" },
+      "Go to Bottom": { "keys": "S-End" }
     },
     "layer": [
-      {
-        "color": "purple",
-        "shortcuts": [
-          "Zoom Out",
-          "Reset Zoom",
-          "Zoom In",
-          "Find"
-        ]
-      },
       {
         "color": "yellow",
         "shortcuts": [
@@ -32,6 +28,24 @@
           "Terminal: Clear",
           "Terminal: Search History",
           "Terminal: Exit"
+        ]
+      },
+      {
+        "color": "green",
+        "shortcuts": [
+          "Find",
+          "Page Up",
+          "Page Down",
+          "Go to Top",
+          "Go to Bottom"
+        ]
+      },
+      {
+        "color": "purple",
+        "shortcuts": [
+          "Zoom In",
+          "Zoom Out",
+          "Reset Zoom"
         ]
       }
     ]

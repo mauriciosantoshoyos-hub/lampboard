@@ -57,6 +57,7 @@ In `linux` and `mac`, only `id` is needed:
 | `layer` | its pads, a row at a time from the second row down: up to 6 rows of 8. Each row has a `color`, and `shortcuts` or `commands` |
 | `mappings` | in place of `layer`: every pad, button and fader on its own, each with a `control`, an `action` and maybe a `color`. This is what the Editor writes when you change something |
 
+- **The fourth row** is always purple with Zoom In, Zoom Out and Reset Zoom, in that order, in every app that can zoom. Put anything else on another row.
 - **Everyday shortcuts,** such as Copy and New Tab, are in [shortcuts-linux.json](../shortcuts-linux.json) and [shortcuts-mac.json](../shortcuts-mac.json). A file can use those and its own, but not another app's.
 - **Keys** are written like in Emacs: `C-` is Ctrl, `M-` is Alt, `S-` is Shift and `s-` is Super or Cmd. `C-x C-s` is two in a row. Key names are in [keysyms.json](../keysyms.json).
 - **Empty pads** are off while the app is in front. In `mappings`, `"action": { "type": "default_layer" }` has a pad do what it does on the Default Layer.

@@ -501,3 +501,16 @@ def test_files_are_written_to_be_read() -> None:
     assert '      { "a": 1, "b": [true, null] },' in text
     doc = parse(pretty(value))
     assert not isinstance(doc, SyntaxProblem) and plain(doc) == value
+
+
+def test_zoom_is_in_the_same_place_in_every_app() -> None:
+    zoom = ("Zoom In", "Zoom Out", "Reset Zoom")
+    for app, pads in SHARED.ready.items():
+        if app == "i3":  # it isn't an app that shows anything
+            continue
+        named = {m.action.name: m for m in pads}
+        if any(SHARED.translations.get(app, {}).get(name, model.Override()).unavailable for name in zoom):
+            assert not named.keys() & set(zoom), app
+            continue
+        row = [(m.control, m.action.name, m.color) for m in pads if m.control.startswith("pad-4-")]
+        assert row == [(f"pad-4-{x}", name, "purple") for x, name in enumerate(zoom, 1)], app
