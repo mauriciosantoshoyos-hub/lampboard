@@ -6,8 +6,7 @@
 ;;;
 ;;; packaging/guix/lampboard-home.scm holds the Guix Home service.
 
-(use-modules ((gnu packages bash) #:select (bash-minimal))
-             ((gnu packages golang-xyz) #:select (go-github-com-godbus-dbus-v5))
+(use-modules ((gnu packages golang-xyz) #:select (go-github-com-godbus-dbus-v5))
              ((gnu packages linux) #:select (alsa-lib))
              (gnu packages pkg-config)
              ((gnu packages python) #:select (python))
@@ -82,7 +81,9 @@ an X server.")
             (lambda* (#:key inputs #:allow-other-keys)
               (let* ((share (string-append #$output "/share"))
                      (data (string-append share "/lampboard"))
-                     (editor (string-append #$output "/bin/lampboard-editor")))
+                     (editor (string-append #$output "/bin/lampboard-editor"))
+                     (libraries (cons (string-append data "/editor")
+                                      (string-split (getenv "GUIX_PYTHONPATH") #\:))))
                 (with-directory-excursion "src/lampboard"
                   (copy-recursively "editor/lampboard_editor"
                                     (string-append data "/editor/lampboard_editor"))
@@ -93,23 +94,36 @@ an X server.")
                   (install-file "packaging/linux/lampboard.svg"
                                 (string-append share "/icons/hicolor/scalable/apps"))
                   (install-file "LICENSE" (string-append share "/doc/lampboard")))
+                ;; A launcher, not wrap-program: Guix's Python ignores folders in
+                ;; GUIX_PYTHONPATH that aren't a site-packages, and variables set
+                ;; by a wrapper would reach the Daemon and every app it opens.
                 (call-with-output-file editor
                   (lambda (port)
-                    (format port "#!~a~%exec ~a -m lampboard_editor \"$@\"~%"
-                            (search-input-file inputs "/bin/sh")
-                            (search-input-file inputs "/bin/python3"))))
-                (chmod editor #o755)
-                (wrap-program editor
-                  `("LAMPBOARD_SHARED" = (,(string-append data "/shared")))
-                  `("LAMPBOARD_DAEMON" = (,(string-append #$output "/bin/lampboard-daemon")))
-                  `("GUIX_PYTHONPATH" ":" prefix
-                    (,(string-append data "/editor") ,(getenv "GUIX_PYTHONPATH")))
-                  `("QT_PLUGIN_PATH" ":" prefix
-                    (,(string-append #$(this-package-input "qtbase") "/lib/qt6/plugins"))))))))))
+                    (for-each
+                     (lambda (line) (display line port) (newline port))
+                     (list
+                      (string-append "#!" (search-input-file inputs "/bin/python3"))
+                      "import os"
+                      "import sys"
+                      (string-append "sys.path[:0] = '"
+                                     (string-join libraries ":") "'.split(':')")
+                      (string-append "os.environ['LAMPBOARD_SHARED'] = '" data "/shared'")
+                      "from PySide6.QtCore import QCoreApplication"
+                      (string-append "QCoreApplication.addLibraryPath('"
+                                     #$(this-package-input "qtbase") "/lib/qt6/plugins')")
+                      "from lampboard_editor.app import main"
+                      "sys.exit(main())"))))
+                (chmod editor #o755))))
+          (add-after 'install-editor 'check-editor
+            (lambda* (#:key tests? #:allow-other-keys)
+              (when tests?
+                ;; This loads every part of the Editor, so a missing one stops
+                ;; the build. The user's own Python settings can't help it here.
+                (unsetenv "GUIX_PYTHONPATH")
+                (invoke (string-append #$output "/bin/lampboard-editor") "--version")))))))
     (native-inputs (list pkg-config))
     (inputs
      (list alsa-lib
-           bash-minimal
            go-github-com-godbus-dbus-v5
            go-github-com-jezek-xgb
            python

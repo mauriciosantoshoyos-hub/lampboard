@@ -32,7 +32,7 @@ The spec won each time.
 
 ## Not tried yet
 
-Nothing here has touched the real controller, a Mac, or a Guix machine.
+Nothing here has touched the real controller or a Mac.
 
 **The controller.** The numbers come from Akai's protocol document, except the two marked *.
 
@@ -49,6 +49,6 @@ If a value is wrong, change `tools/make_data.py`, then run `make data` and rebui
 - Whether checking for held keys needs a permission of its own.
 - Whether Shut Down and Reboot ask for permission.
 
-**Guix.** `guix.scm` and the Home service haven't been built yet. The package names were checked against Guix's source from December 9, 2026. Guix has no `github.com/jezek/xgb`, so `guix.scm` defines it. The code builds and passes its tests offline, the way Guix's Go build system does it.
+**Guix.** `guix.scm` builds and installs on a real Guix machine. The Home service hasn't been tried yet. The package names were checked against Guix's source from December 9, 2026. Guix has no `github.com/jezek/xgb`, so `guix.scm` defines it. The code builds and passes its tests offline, the way Guix's Go build system does it.
 
 **Linux.** These were tested against stand-ins only: real suspend, `xss-lock` with elogind, the tray on i3bar with `snixembed`, starting from Shepherd and systemd, and the 24-hour soak. A 6-minute soak passed, with no growth in memory or open files.
