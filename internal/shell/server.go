@@ -30,6 +30,9 @@ type client struct {
 	conn net.Conn
 	out  chan []byte
 	once sync.Once
+	// greeted is whether hello was sent. Until then a broadcast skips this client,
+	// because hello has to come first. The server's mu guards it.
+	greeted bool
 }
 
 func (c *client) hangUp() {
@@ -134,11 +137,12 @@ func readLine(r *bufio.Reader) ([]byte, error) {
 	}
 }
 
-// send queues a message for one connection. A connection that can't keep up is dropped.
+// send queues a message for one connection. The first one is always hello. A connection that can't keep up is dropped.
 func (s *server) send(id int, m link.Message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if c, ok := s.conns[id]; ok {
+		c.greeted = true
 		s.queue(c, link.Encode(m))
 	}
 }
@@ -148,7 +152,9 @@ func (s *server) broadcast(m link.Message) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	for _, c := range s.conns {
-		s.queue(c, data)
+		if c.greeted {
+			s.queue(c, data)
+		}
 	}
 }
 

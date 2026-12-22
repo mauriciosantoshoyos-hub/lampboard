@@ -23,16 +23,6 @@ func Speed(value int) float64 {
 	return 0
 }
 
-// position records where a Fader stands without treating it as a move.
-func position(s State, e Position) State {
-	f, ok := s.faders[e.Control]
-	if !ok {
-		return s
-	}
-	f.known, f.value = true, e.Value
-	return withFader(s, e.Control, disarm(f))
-}
-
 // move handles a Fader reaching a new value.
 func move(s State, now Moment, e Move) (State, []Effect) {
 	c, ok := s.env.Layout.Control(e.Control)

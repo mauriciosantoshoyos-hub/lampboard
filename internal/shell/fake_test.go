@@ -65,7 +65,9 @@ func (f *fake) SendMIDI(messages []midi.Message) {
 	}
 }
 func (f *fake) KeyHeld() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.held }
-func (f *fake) greeted() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.sysex > 0 }
+
+// setUp reports whether any SysEx was sent. A real APC mini mk2 stopped lighting its Pads after two that Lampboard once sent.
+func (f *fake) setUp() bool { f.mu.Lock(); defer f.mu.Unlock(); return f.sysex > 0 }
 
 // change alters the fake while the Daemon is running.
 func (f *fake) change(how func(*fake)) { f.mu.Lock(); defer f.mu.Unlock(); how(f) }

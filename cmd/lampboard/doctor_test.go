@@ -45,7 +45,7 @@ func TestDoctor(t *testing.T) {
 	}
 
 	check("no setup, and lights that work", run("doctor", "y\n", with),
-		"No setup is saved yet", "The Daemon isn't running", `as "APC mini mk2 Control"`, "answers when it's spoken to",
+		"No setup is saved yet", "The Daemon isn't running", `as "APC mini mk2 Control"`,
 		"The lights work", "That was pad-1-1", "2 of the checks found a problem")
 	check("nobody there", run("doctor", "", with), "weren't checked")
 
@@ -64,10 +64,14 @@ func TestDoctor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	check("what the Daemon sends", string(sent), "36:0 -> 128:0", "129:0 -> 36:0", "F0 47 7F 4F 60 00 04 00 01 00 00 F7", "ch 6 note 0 vel 36", "ch 6 note 56 vel 0")
+	check("what the Daemon sends", string(sent), "36:0 -> 128:0", "129:0 -> 36:0", "ch 6 note 0 vel 36", "ch 6 note 56 vel 0")
 
-	check("dark until the start-up messages are left out", run("doctor", "n\n\ny\n", with),
-		"Your setup is fine. Controls set by default: 1.", "Lampboard is stopped for these tests", "only light up without Lampboard's start-up messages", "That was pad-1-1")
+	if strings.Contains(string(sent), "F0 ") {
+		t.Errorf("the Daemon sent a SysEx message, which can stop the Pads from lighting:\n%s", sent)
+	}
+
+	check("dark until it's plugged in again", run("doctor", "n\n\ny\n", with),
+		"Your setup is fine. Controls set by default: 1.", "Lampboard is stopped for these tests", "now that the controller was plugged in again", "That was pad-1-1")
 	check("dark either way", run("doctor", "n\n\nn\n", with), "takes messages, but its pads don't light up")
 	if got := run("status", ""); strings.Contains(got, notRunning) {
 		t.Error("the Daemon wasn't started again")

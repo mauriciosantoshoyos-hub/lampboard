@@ -25,13 +25,9 @@ type (
 		Value   int
 		KeyHeld bool
 	}
-	// Position is where a Fader stood when the controller connected. It isn't a move.
-	Position struct {
-		Control layout.ControlID
-		Value   int
-	}
-	// ModeChanged means the controller left grid mode by itself.
-	ModeChanged struct{}
+	// ModeChanged means the controller switched modes by itself, into its normal
+	// grid or out of it.
+	ModeChanged struct{ Grid bool }
 	// Tick means a deadline from NextDeadline has passed.
 	Tick struct{ KeyHeld bool }
 	// Controller reports the controller being plugged in or unplugged.
@@ -105,7 +101,6 @@ type (
 func (Press) event()                {}
 func (Release) event()              {}
 func (Move) event()                 {}
-func (Position) event()             {}
 func (ModeChanged) event()          {}
 func (Tick) event()                 {}
 func (Controller) event()           {}
@@ -189,8 +184,8 @@ type (
 	}
 	// RetryLog asks the logger to try to recover from a Halt.
 	RetryLog struct{}
-	// GridMode puts the controller back in grid mode and repaints it.
-	GridMode struct{}
+	// Repaint sends the controller every light again.
+	Repaint struct{}
 	// ReleaseKeys lets go of every key Lampboard is holding.
 	ReleaseKeys struct{}
 	// AllowSleep tells the system that Lampboard is ready to sleep.
@@ -233,7 +228,7 @@ func (Broadcast) effect()        {}
 func (Load) effect()             {}
 func (ApplyLog) effect()         {}
 func (RetryLog) effect()         {}
-func (GridMode) effect()         {}
+func (Repaint) effect()          {}
 func (ReleaseKeys) effect()      {}
 func (AllowSleep) effect()       {}
 func (Reconnect) effect()        {}

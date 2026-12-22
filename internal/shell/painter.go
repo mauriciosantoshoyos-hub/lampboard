@@ -14,6 +14,9 @@ import (
 const (
 	batchSize = 24
 	batchGap  = 15 * time.Millisecond
+	// settle is how long the controller may take to start up. It can miss what's
+	// sent before that, so everything is sent once more afterwards.
+	settle = 2 * time.Second
 )
 
 // painter keeps the controller's lights the way the core wants them, sending
@@ -26,7 +29,6 @@ type painter struct {
 	mu    sync.Mutex
 	want  map[layout.ControlID]core.Light
 	shown map[layout.ControlID]core.Light // nil means unknown: redraw everything
-	first []midi.Message                  // start-up messages that go before any light
 	open  bool
 }
 
@@ -45,17 +47,24 @@ func (p *painter) set(want map[layout.ControlID]core.Light) {
 	}
 }
 
-// restart sends the start-up messages and redraws everything, after a connect or a wake.
+// restart redraws everything, now and once the controller has settled. It's for
+// after a connect or a wake.
 func (p *painter) restart() {
 	p.mu.Lock()
-	p.first, p.shown, p.open = midi.StartUp(p.layout), nil, true
+	p.shown, p.open = nil, true
 	p.mu.Unlock()
 	p.poke()
+	time.AfterFunc(settle, func() {
+		p.mu.Lock()
+		p.shown = nil // if it was unplugged meanwhile, this changes nothing
+		p.mu.Unlock()
+		p.poke()
+	})
 }
 
 func (p *painter) unplugged() {
 	p.mu.Lock()
-	p.open, p.shown, p.first = false, nil, nil
+	p.open, p.shown = false, nil
 	p.mu.Unlock()
 }
 
@@ -72,11 +81,6 @@ func (p *painter) next() []midi.Message {
 	defer p.mu.Unlock()
 	if !p.open {
 		return nil
-	}
-	if p.first != nil {
-		out := p.first
-		p.first = nil
-		return out
 	}
 	shown := maps.Clone(p.shown)
 	if shown == nil {

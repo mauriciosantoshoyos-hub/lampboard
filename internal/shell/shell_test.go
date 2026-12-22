@@ -70,7 +70,10 @@ func newRig(t *testing.T, configText, settingsText string) *rig {
 	r.wait("the socket", func() bool { _, err := os.Stat(p.Socket()); return err == nil })
 	r.wait("the Platform", func() bool { return slices.Contains(f.history(), "release") })
 	f.Plugged(1)
-	r.wait("the lights", func() bool { return f.light(119) == [2]byte{0, 0} && f.greeted() })
+	r.wait("the lights", func() bool { return f.light(119) == [2]byte{0, 0} })
+	if f.setUp() {
+		t.Error("the controller was sent a SysEx message")
+	}
 	return r
 }
 

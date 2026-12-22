@@ -142,8 +142,6 @@ def layout() -> dict[str, object]:
         "pad_led": {"solid_channel": 6, "dim_channel": 1},
         "button_led": {"channel": 0, "off": 0, "on": 1, "blink": 2},
         "sysex": {
-            "introduction": "F0 47 7F 4F 60 00 04 00 01 00 00 F7",
-            "introduction_reply_prefix": "F0 47 7F 4F 61",
             "grid_mode": "F0 47 7F 4F 62 00 01 00 F7",
             "mode_change_prefix": "F0 47 7F 4F 62 00 01",
         },

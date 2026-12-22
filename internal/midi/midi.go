@@ -99,29 +99,12 @@ func Decode(l layout.Layout, m Message, keyHeld bool) []core.Event {
 	return nil
 }
 
-// decodeSysEx reads the two SysEx messages the controller sends by itself: where
-// its Faders stand, in answer to the introduction, and that its mode changed.
+// decodeSysEx reads the message the controller sends when its mode changes.
 func decodeSysEx(l layout.Layout, m Message) []core.Event {
-	if mode := layout.Bytes(l.SysEx.ModeChange); len(mode) > 0 && bytes.HasPrefix(m, mode) {
-		if bytes.Equal(m, layout.Bytes(l.SysEx.GridMode)) {
-			return nil
-		}
-		return []core.Event{core.ModeChanged{}}
-	}
-	reply := layout.Bytes(l.SysEx.IntroductionReply)
-	if len(reply) == 0 || !bytes.HasPrefix(m, reply) || len(m) < len(reply)+3 {
+	if change := layout.Bytes(l.SysEx.ModeChange); len(change) == 0 || !bytes.HasPrefix(m, change) {
 		return nil
 	}
-	var out []core.Event
-	values := m[len(reply)+2 : len(m)-1] // after the two length bytes
-	i := 0
-	for _, c := range l.Controls {
-		if c.Kind == layout.Fader && i < len(values) {
-			out = append(out, core.Position{Control: c.ID, Value: int(values[i])})
-			i++
-		}
-	}
-	return out
+	return []core.Event{core.ModeChanged{Grid: bytes.Equal(m, layout.Bytes(l.SysEx.GridMode))}}
 }
 
 // EncodeLight returns the message that makes a Control show a light.
@@ -167,9 +150,4 @@ func Changes(l layout.Layout, now, want map[layout.ControlID]core.Light) []Messa
 		out = append(out, EncodeLight(l, c.ID, light))
 	}
 	return out
-}
-
-// StartUp returns the SysEx messages to send on every connect and wake.
-func StartUp(l layout.Layout) []Message {
-	return []Message{layout.Bytes(l.SysEx.Introduction), layout.Bytes(l.SysEx.GridMode)}
 }

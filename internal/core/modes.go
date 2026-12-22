@@ -16,7 +16,7 @@ func controller(s State, e Controller) (State, []Effect) {
 	}
 	switch {
 	case e.Connected:
-		out := []Effect{GridMode{}}
+		out := []Effect{Repaint{}}
 		if !was {
 			out = append(out, info("controller.connected", "The controller connected"))
 		}
@@ -102,7 +102,7 @@ func wake(s State, now Moment, byClock bool) (State, []Effect) {
 	if byClock {
 		how = "clock"
 	}
-	return s, []Effect{ReleaseKeys{}, Reconnect{}, GridMode{}, info("system.wake", "The computer woke up", field("reason", how))}
+	return s, []Effect{ReleaseKeys{}, Reconnect{}, Repaint{}, info("system.wake", "The computer woke up", field("reason", how))}
 }
 
 func halt(s State, e HaltStarted) (State, []Effect) {

@@ -332,7 +332,7 @@ func (d *Daemon) perform(e core.Effect) {
 		}
 	case core.RetryLog:
 		d.log.Retry()
-	case core.GridMode:
+	case core.Repaint:
 		d.painter.restart()
 	case core.ReleaseKeys:
 		p.ReleaseKeys()

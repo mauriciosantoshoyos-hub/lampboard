@@ -24,7 +24,6 @@ import (
 const (
 	controllerID = "apc-mini-mk2"
 	usbID        = "09e8:004f"
-	answerTime   = time.Second
 	pressTime    = 15 * time.Second
 	batchSize    = 24 // the controller drops messages that come too fast
 	batchGap     = 15 * time.Millisecond
@@ -189,11 +188,6 @@ func checkController(r *report, l layout.Layout) {
 	}
 	defer func() { probe.Close() }()
 	r.ok(fmt.Sprintf("The controller is connected, as %q.", probe.Port))
-	if err := probe.Send(midi.StartUp(l)); err != nil {
-		r.problem("Messages can't be sent to the controller: "+err.Error(), "Unplug it and plug it in again.")
-		return
-	}
-	checkAnswer(r, l, probe)
 	probe = checkLights(r, l, probe)
 	if probe != nil {
 		checkPress(r, l, probe)
@@ -212,17 +206,6 @@ func midiAdvice() string {
 	}
 	file.Close()
 	return "/dev/snd/seq is there, but ALSA can't use it."
-}
-
-func checkAnswer(r *report, l layout.Layout, probe *linux.Probe) {
-	reply := layout.Bytes(l.SysEx.IntroductionReply)
-	for end := time.Now().Add(answerTime); time.Now().Before(end); {
-		if got := probe.Next(time.Until(end)); len(got) >= len(reply) && string(got[:len(reply)]) == string(reply) {
-			r.ok("The controller answers when it's spoken to.")
-			return
-		}
-	}
-	r.note("The controller didn't answer Lampboard's greeting. It may still work.")
 }
 
 // light gives every Pad and Button the same light.
@@ -244,8 +227,8 @@ func light(l layout.Layout, probe *linux.Probe, want core.Light) error {
 }
 
 // checkLights turns everything on and asks whether it can be seen. If not, it
-// tries once more on a controller that never got the start-up messages, to find
-// out whether those are to blame. It returns the connection to go on with, or nil.
+// tries once more after the controller was plugged in again. It returns the
+// connection to go on with, or nil.
 func checkLights(r *report, l layout.Layout, probe *linux.Probe) *linux.Probe {
 	const cantLight = "Lights can't be sent to the controller: "
 	green := core.Light{Mode: core.Solid, Color: "green"}
@@ -265,7 +248,7 @@ func checkLights(r *report, l layout.Layout, probe *linux.Probe) *linux.Probe {
 	probe.Close()
 	fmt.Fprint(r.out, "\n  Unplug the controller, plug it back in, wait for it to start, and press Enter. ")
 	if _, err := r.in.ReadString('\n'); err != nil {
-		r.problem("The pads don't light up.", "Send this whole report to whoever looks after Lampboard.")
+		r.problem("The pads don't light up.", "Unplug the controller, plug it in again, and run lampboard doctor again.")
 		return nil
 	}
 	fresh, seen, err := linux.OpenProbe(l.Ports["linux"])
@@ -277,11 +260,10 @@ func checkLights(r *report, l layout.Layout, probe *linux.Probe) *linux.Probe {
 		r.problem(cantLight+err.Error(), "Run lampboard doctor again.")
 		return fresh
 	}
-	const report = "This is a fault in Lampboard. Send this whole report to whoever looks after it."
 	if yes, _ := r.ask("Is every pad green now?"); yes {
-		r.problem("The pads only light up without Lampboard's start-up messages.", report)
+		r.ok("The lights work, now that the controller was plugged in again. Something had confused it.")
 	} else {
-		r.problem("The controller takes messages, but its pads don't light up.", report)
+		r.problem("The controller takes messages, but its pads don't light up.", "This may be a fault in Lampboard. Send this whole report to whoever looks after it.")
 	}
 	return fresh
 }

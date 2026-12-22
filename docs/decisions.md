@@ -35,6 +35,9 @@ The spec won each time.
 ## Checked on real hardware
 
 - **The port name on Linux** is "APC mini mk2 Control", on client "APC mini mk2". The Daemon connects to it in both directions.
+- **Nothing is sent before the lights.** The detailed spec has the Daemon send a grid-mode message on every connect. On a real controller, that and Akai's introduction message together kept every Pad dark until it was plugged in again. Which of the two is to blame isn't known: the grid-mode one is the likelier, because Akai's document doesn't list it. Lights and presses work without either, so neither is sent.
+  - **Shift with the 6th or 7th Button on the right** leaves the controller in its Drum or Note mode until it's pressed again. The Daemon then sends every light again.
+  - **Fader positions aren't known until a Fader is moved,** because the controller only gives them in answer to the introduction. A Fader has to pass the middle once before it does anything.
 
 ## Not tried yet
 
@@ -44,7 +47,7 @@ Nothing here has touched a Mac, and little has been confirmed on the real contro
 
 - Every Pad, Button and Fader, and every color.
 - The dim level: channel 1, which is 25%.
-- \* The message that puts the controller back in grid mode, and the one it sends when its mode changes. These come from other people's write-ups, and one person reports that sending it did nothing. If so, Shift with the 6th or 7th Button on the right leaves the controller in its Drum or Note mode until you press it again.
+- \* The message the controller sends when its mode changes. It comes from other people's write-ups.
 
 If a value is wrong, change `tools/make_data.py`, then run `make data` and rebuild.
 

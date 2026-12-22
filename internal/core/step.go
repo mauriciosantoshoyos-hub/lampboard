@@ -26,12 +26,13 @@ func step(s State, now Moment, e Event) (State, []Effect) {
 		return release(s, e), nil
 	case Move:
 		return move(s, now, e)
-	case Position:
-		return position(s, e), nil
 	case Tick:
 		return tick(s, now, e.KeyHeld)
 	case ModeChanged:
-		return s, []Effect{GridMode{}, debug("controller.mode", "Grid mode sent again")}
+		if !e.Grid {
+			return s, []Effect{info("controller.mode", "The controller went into its Drum or Note mode, so its pads don't work until it's changed back")}
+		}
+		return s, []Effect{Repaint{}, info("controller.mode", "The controller is back in its normal mode")}
 	case Controller:
 		return controller(s, e)
 	case Focus:

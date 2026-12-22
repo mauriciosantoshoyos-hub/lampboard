@@ -424,7 +424,7 @@ func TestFaderMustBeArmed(t *testing.T) {
 	r := newRig(t, false)
 	r.load(scroll2)
 	reset := map[string][]Event{
-		"connect": {Controller{}, Controller{Connected: true}, Position{"fader-2", 127}},
+		"connect": {Controller{}, Controller{Connected: true}},
 		"wake":    {Sleeping{}, Waking{}},
 		"focus":   {Focus{Window: 77}},
 		"pause":   {Tray{Pause: true}, Tray{Pause: false}},

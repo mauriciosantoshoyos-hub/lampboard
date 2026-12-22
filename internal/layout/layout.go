@@ -84,10 +84,8 @@ type Layout struct {
 		Blink   int `json:"blink"`
 	} `json:"button_led"`
 	SysEx struct {
-		Introduction      string `json:"introduction"`
-		IntroductionReply string `json:"introduction_reply_prefix"`
-		GridMode          string `json:"grid_mode"`
-		ModeChange        string `json:"mode_change_prefix"`
+		GridMode   string `json:"grid_mode"`
+		ModeChange string `json:"mode_change_prefix"`
 	} `json:"sysex"`
 	Controls []Control `json:"controls"`
 

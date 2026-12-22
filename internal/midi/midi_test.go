@@ -71,16 +71,12 @@ func TestDecode(t *testing.T) {
 		"unknown note":     {Message{0x90, 90, 1}, nil},
 		"another channel":  {Message{0x99, 1, 1}, nil},
 		"drum mode":        {Message{0xF0, 0x47, 0x7F, 0x4F, 0x62, 0, 1, 2, 0xF7}, []core.Event{core.ModeChanged{}}},
-		"grid mode itself": {Message{0xF0, 0x47, 0x7F, 0x4F, 0x62, 0, 1, 0, 0xF7}, nil},
+		"grid mode itself": {Message{0xF0, 0x47, 0x7F, 0x4F, 0x62, 0, 1, 0, 0xF7}, []core.Event{core.ModeChanged{Grid: true}}},
+		"other SysEx":      {Message{0xF0, 0x47, 0x7F, 0x4F, 0x61, 0, 1, 2, 0xF7}, nil},
 	} {
 		if got := Decode(l, c.in, true); !reflect.DeepEqual(got, c.want) {
 			t.Errorf("%s: got %+v, want %+v", name, got, c.want)
 		}
-	}
-	reply := Message{0xF0, 0x47, 0x7F, 0x4F, 0x61, 0, 9, 1, 2, 3, 4, 5, 6, 7, 8, 9, 0xF7}
-	got := Decode(l, reply, false)
-	if len(got) != 9 || got[0] != (core.Position{Control: "fader-1", Value: 1}) || got[8] != (core.Position{Control: "fader-master", Value: 9}) {
-		t.Errorf("introduction reply: %+v", got)
 	}
 }
 
