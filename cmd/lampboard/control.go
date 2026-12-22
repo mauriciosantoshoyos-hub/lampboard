@@ -145,25 +145,34 @@ func restart(p place) (string, bool) {
 // terminate asks the Daemon behind a socket to end. The system says which
 // process that is, so no other can be hit.
 func terminate(socket string) error {
-	conn, err := net.Dial("unix", socket)
+	pid, err := daemonPID(socket)
 	if err != nil {
 		return err
+	}
+	return syscall.Kill(pid, syscall.SIGTERM)
+}
+
+// daemonPID returns the process behind a socket.
+func daemonPID(socket string) (int, error) {
+	conn, err := net.Dial("unix", socket)
+	if err != nil {
+		return 0, err
 	}
 	defer conn.Close()
 	raw, err := conn.(*net.UnixConn).SyscallConn()
 	if err != nil {
-		return err
+		return 0, err
 	}
 	var pid int
 	var failed error
 	if err := raw.Control(func(fd uintptr) { pid, failed = peerPID(int(fd)) }); err != nil {
-		return err
+		return 0, err
 	}
 	if failed != nil {
-		return failed
+		return 0, failed
 	}
-	if pid <= 1 { // 0 and -1 would mean whole groups of processes
-		return errors.New("no process")
+	if pid <= 1 { // to kill, 0 and -1 mean whole groups of processes
+		return 0, errors.New("no process")
 	}
-	return syscall.Kill(pid, syscall.SIGTERM)
+	return pid, nil
 }

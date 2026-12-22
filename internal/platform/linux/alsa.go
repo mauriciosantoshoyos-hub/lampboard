@@ -7,6 +7,7 @@ package linux
 import "C"
 
 import (
+	"errors"
 	"fmt"
 	"runtime"
 	"slices"
@@ -61,9 +62,11 @@ type alsa struct {
 	done     chan struct{}
 	again    chan struct{} // asks for a fresh start, after waking
 
-	mu       sync.Mutex // guards handle and attached, and sending
+	mu       sync.Mutex // guards the next three, and sending
 	handle   *C.lb_midi
 	attached bool
+	// sendFailed is whether a failed send was logged since the controller was opened.
+	sendFailed bool
 
 	noticed string // the last trouble that was logged, so each is logged once; only run's thread uses it
 }
@@ -133,9 +136,10 @@ func (a *alsa) read(handle *C.lb_midi) bool {
 	}
 }
 
-func (a *alsa) ports() []port {
+// listPorts returns every MIDI port that can be read and written.
+func listPorts(handle *C.lb_midi) []port {
 	list := make([]C.lb_port, maxPorts)
-	n := int(C.lb_list(a.handle, &list[0], maxPorts))
+	n := int(C.lb_list(handle, &list[0], maxPorts))
 	out := make([]port, n)
 	for i := range out {
 		out[i] = port{int(list[i].client), int(list[i].port), C.GoString(&list[i].client_name[0]), C.GoString(&list[i].port_name[0])}
@@ -150,11 +154,11 @@ func (a *alsa) find() {
 		a.mu.Unlock()
 		return
 	}
-	ports := a.ports()
+	ports := listPorts(a.handle)
 	fits := matchPorts(ports, a.prefixes)
 	for _, p := range fits {
 		if C.lb_attach(a.handle, C.int(p.client), C.int(p.number)) == 0 {
-			a.attached = true
+			a.attached, a.sendFailed = true, false
 			break
 		}
 	}
@@ -209,11 +213,25 @@ func (a *alsa) send(messages []midi.Message) {
 	if !a.attached {
 		return
 	}
+	if err := sendAll(a.handle, messages); err != nil && !a.sendFailed {
+		a.sendFailed = true
+		a.events().Log(core.Log{Level: "warn", Event: "controller.send_failed", Text: "The controller didn't take a message",
+			Fields: []core.LogField{{Name: "reason", Value: err.Error()}}})
+	}
+}
+
+// sendAll sends messages in order. It tries them all, and returns the first error.
+func sendAll(handle *C.lb_midi, messages []midi.Message) error {
+	var first error
 	for _, m := range messages {
-		if len(m) > 0 {
-			C.lb_send(a.handle, (*C.uchar)(unsafe.Pointer(&m[0])), C.int(len(m)))
+		if len(m) == 0 {
+			continue
+		}
+		if code := C.lb_send(handle, (*C.uchar)(unsafe.Pointer(&m[0])), C.int(len(m))); code < 0 && first == nil {
+			first = errors.New(C.GoString(C.lb_reason(code)))
 		}
 	}
+	return first
 }
 
 func (a *alsa) reconnect() {

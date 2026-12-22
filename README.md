@@ -47,6 +47,7 @@ It walks you through setup. Press **Start It Now** to start the Daemon, then **S
 | `lampboard-editor --version` | prints the version |
 | `lampboard start`, `stop`, `restart` | starts or stops the Daemon in the background. If Guix Home or systemd looks after it, they use that |
 | `lampboard status` | says how it's doing, such as "Controller not connected" |
+| `lampboard doctor` | checks everything, from the controller's plug to its lights, and says what's wrong |
 | `lampboard reload` | makes the Daemon read your files again, after you edit them by hand |
 | `lampboard-daemon` | runs the Daemon in this terminal |
 | `lampboard-daemon --simulate SOCKET` | runs it with a pretend controller, for testing |
@@ -71,7 +72,7 @@ All but `lampboard-lock` also take `--help`.
 
 ### If it doesn't work
 
-Run `lampboard status`, or look at the light at the top of the Editor. For more, look at the last lines of `daemon.log`.
+Run `lampboard doctor`. It lights every pad, asks what you see, and says what to do about each problem. For more, look at the last lines of `daemon.log`.
 
 ## Work on it
 

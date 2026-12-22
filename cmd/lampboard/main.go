@@ -1,5 +1,5 @@
 // Command lampboard controls the Daemon from a terminal: start, stop, restart,
-// status, and reload after editing a file by hand.
+// status, reload after editing a file by hand, and doctor to find out what's wrong.
 package main
 
 import (
@@ -16,6 +16,7 @@ const usage = `usage: lampboard <command>
   stop      stop it
   restart   stop it and start it again, such as after an update
   status    say how it's doing
+  doctor    check everything, from the controller's plug to its lights
   reload    make it read your files again, after you edit them by hand
 
 To set up the controller, run lampboard-editor.
@@ -24,7 +25,9 @@ To set up the controller, run lampboard-editor.
 // commands returns what each command does. Each returns what to print, and
 // whether it worked.
 func commands() map[string]func(place) (string, bool) {
-	return map[string]func(place) (string, bool){"start": start, "stop": stop, "restart": restart, "status": status, "reload": reload}
+	return map[string]func(place) (string, bool){
+		"start": start, "stop": stop, "restart": restart, "status": status, "reload": reload, "doctor": doctor,
+	}
 }
 
 func main() {

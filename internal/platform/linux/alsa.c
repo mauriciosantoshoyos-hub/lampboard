@@ -131,14 +131,17 @@ int lb_send(lb_midi *m, const unsigned char *bytes, int length) {
         snd_seq_event_t event;
         snd_seq_ev_clear(&event);
         long used = snd_midi_event_encode(m->encoder, bytes, length, &event);
-        if (used <= 0) { snd_midi_event_reset_encode(m->encoder); return -1; }
+        if (used <= 0) { snd_midi_event_reset_encode(m->encoder); return used < 0 ? used : -EINVAL; }
         bytes += used;
         length -= used;
         if (event.type == SND_SEQ_EVENT_NONE) continue;
         snd_seq_ev_set_source(&event, m->out_port);
         snd_seq_ev_set_subs(&event);
         snd_seq_ev_set_direct(&event);
-        if (snd_seq_event_output_direct(m->out, &event) < 0) return -1;
+        int sent = snd_seq_event_output_direct(m->out, &event);
+        if (sent < 0) return sent;
     }
     return 0;
 }
+
+const char *lb_reason(int error) { return snd_strerror(error); }
