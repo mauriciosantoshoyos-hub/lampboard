@@ -495,11 +495,13 @@ def with_moved(config: Config, layer: str, source: str, target: str) -> Config:
     places = {source: target, target: source}
     old = config.layer(layer)
     staying = (m for m in old.mappings if not (m.control == target and m.action.type == FROM_DEFAULT))
-    return _with_layer(config, replace(old, mappings=tuple(_put_on(m, places) for m in staying)))
+    return _with_layer(
+        config, replace(old, mappings=tuple(put_on(m, places.get(m.control, m.control)) for m in staying))
+    )
 
 
-def _put_on(mapping: Mapping_, places: Mapping[str, str]) -> Mapping_:
-    control = places.get(mapping.control, mapping.control)
+def put_on(mapping: Mapping_, control: str) -> Mapping_:
+    """Return a Mapping for another Control of the same kind."""
     action = mapping.action
     if action.type == BROKEN and action.command:  # what the file says about it has to name its new place
         action = replace(action, command=json.dumps({**json.loads(action.command), "control": control}))

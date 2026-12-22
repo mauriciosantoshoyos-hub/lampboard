@@ -1329,3 +1329,69 @@ def test_settings_sections_fold(qtbot: QtBot, daemon: FakeDaemon, open_window: O
     daemon.send({"type": "show", "target": "held_key_notice"})
     qtbot.waitUntil(lambda: again.settings_panel.notice_box.isVisible())
     assert [name for name, s in sections(again).items() if not s.is_open] == ["Logs"]
+
+
+def test_copying_and_pasting_rows(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    layout, emacs = window.shared.layout, "emacs.desktop"
+    broken = Mapping_(
+        "pad-4-2", Action("broken", name="why", command='{"control": "pad-4-2", "action": {"type": "jump"}}')
+    )
+    config = with_mapping(window.draft, DEFAULT, Mapping_("pad-3-1", Action("reboot"), "pink"))
+    config = with_mapping(config, DEFAULT, Mapping_("pad-3-4", Action("launch_app", app="kitty.desktop"), "pink-4"))
+    config = with_mapping(
+        with_mapping(config, DEFAULT, broken), DEFAULT, Mapping_("pad-4-3", Action("shut_down"), "sky")
+    )
+    through = (Mapping_("pad-3-4", Action("default_layer")), Mapping_("pad-3-5", Action("reboot")))
+    window.draft = window.saved = model.with_layer(config, emacs, through)
+    window.has_file = True
+    window.refresh()
+
+    def row(number: int) -> dict[int, tuple[str, str]]:
+        pads = window.draft.layer(window.layer).mappings
+        return {int(m.control[-1]): (m.action.type, m.color) for m in pads if rows.row_of(layout, m.control) == number}
+
+    def choose(number: int, title: str) -> None:
+        next(a for a in window.row_menu(number).actions() if a.text() == title).trigger()
+
+    def can(number: int) -> list[bool]:
+        return [a.isEnabled() for a in window.row_menu(number).actions()]
+
+    three, four = row(3), row(4)
+    assert can(3) == [True, False] and can(5) == [False, False]
+    assert window.clipboard.accessibleName() == "Clipboard: empty"
+    choose(3, "Copy Row")
+    assert window.clipboard.accessibleName().startswith("Clipboard: Reboot, empty, empty, Kitty") and not window.dirty
+    assert not window._menu_for("pad-1-1").paste, "a row doesn't go on one Pad"
+
+    # The row that was there takes its place on the clipboard, so two pastes swap them. The red Pad goes along.
+    choose(4, "Paste Row")
+    assert row(4) == three and row(3) == three and window.view._row == 4
+    assert window.clipboard.accessibleName().startswith("Clipboard: empty, Mistake, Shut Down")
+    assert "on the clipboard now" in window.row_panel.message.text()
+    choose(3, "Paste Row")
+    assert row(3) == four and row(4) == three
+    moved = window.draft.layer(DEFAULT).find("pad-3-2")
+    assert moved is not None and '"pad-3-2"' in moved.action.command
+
+    # An empty row isn't worth keeping, so the copied one can be pasted again. The keys work as well.
+    choose(4, "Copy Row")
+    window.pick_row(5)
+    qtbot.keyClick(window.view, Qt.Key.Key_V, Qt.KeyboardModifier.ControlModifier)
+    qtbot.keyClick(window.view, Qt.Key.Key_Delete)
+    choose(6, "Paste Row")
+    assert row(5) == row(6) == three
+    window.clipboard.grab()
+
+    # On another Layer too. What comes from the Default Layer is copied as what it does.
+    window.draft = window.saved
+    window._switch_layer(emacs)
+    choose(3, "Copy Row")
+    choose(6, "Paste Row")
+    assert row(6) == {4: ("launch_app", "pink-4"), 5: ("reboot", "")}
+    assert window.save()
+
+    # One Pad on the clipboard takes the place of the row.
+    window.edit_control("copy", "pad-6-5")
+    assert window.clipboard.accessibleName() == "Clipboard: Reboot" and can(6) == [True, False]
+    window.clipboard.grab()

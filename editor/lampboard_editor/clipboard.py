@@ -1,0 +1,123 @@
+"""What was copied: one Control or a whole row of Pads, and the strip above the controller that shows it."""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass
+
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPaintEvent, QPen
+from PySide6.QtWidgets import QSizePolicy, QWidget
+
+from .drawing import draw_words, ink_on
+from .layout import Layout
+from .model import FROM_DEFAULT, Config, Mapping_, put_on, with_mapping, without_mapping
+from .rows import row_of
+from .theme import DARK, Theme
+from .view_rules import Look, lookup
+
+HEIGHT, GAP, TITLE = 44, 5, 82
+
+
+@dataclass(frozen=True, slots=True)
+class Clip:
+    """What's on the clipboard. A row has all 8 of its places, and None is an empty one."""
+
+    slots: tuple[Mapping_ | None, ...]
+    looks: tuple[Look, ...]
+    row: bool = False
+    plain: bool = False
+    """Whether that row has None as its color."""
+
+
+def _controls(layout: Layout, row: int) -> tuple[str, ...]:
+    return tuple(c.id for c in layout.controls if row_of(layout, c.id) == row)
+
+
+def copy_row(
+    config: Config, layout: Layout, layer: str, row: int, looks: Mapping[str, Look], *, plain: bool
+) -> Clip | None:
+    """Return a row as it is on a Layer, or None if nothing is set there.
+
+    A Pad that comes from the Default Layer is copied as what it does, because it would do something else elsewhere.
+
+    Args:
+        config: The Config as it's being edited.
+        layout: The controller.
+        layer: The Layer the row is on.
+        row: The row, counting from the top.
+        looks: How each Control is drawn there.
+        plain: Whether the row has None as its color.
+    """
+    controls = _controls(layout, row)
+    own = {control: config.layer(layer).find(control) for control in controls}
+    slots = tuple(
+        lookup(config, layout, layer, control)[0] if m and m.action.type == FROM_DEFAULT else m
+        for control, m in own.items()
+    )
+    if not any(slots):
+        return None
+    shown = tuple(looks.get(c, Look("", "")) if m else Look("", "") for c, m in zip(controls, slots, strict=True))
+    return Clip(slots, shown, row=True, plain=plain)
+
+
+def with_row_pasted(config: Config, layout: Layout, layer: str, row: int, clip: Clip) -> Config:
+    """Return the Config with a copied row in place of another one. Its empty places are empty there too."""
+    out = config
+    for control, mapping in zip(_controls(layout, row), clip.slots, strict=True):
+        out = without_mapping(out, layer, control)
+        out = with_mapping(out, layer, put_on(mapping, control)) if mapping else out
+    return out
+
+
+class ClipboardStrip(QWidget):
+    """Shows what's on the clipboard, drawn like the Pads below it."""
+
+    def __init__(self, layout: Layout) -> None:
+        super().__init__()
+        self._layout = layout
+        self._clip: Clip | None = None
+        self._theme = DARK
+        self.setFixedHeight(HEIGHT)
+        self.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Fixed)
+        self.show_clip(None)
+
+    def show_clip(self, clip: Clip | None) -> None:
+        """Show something that was copied, or that nothing was."""
+        self._clip = clip
+        names = ", ".join(look.label or "empty" for look in clip.looks) if clip else "empty"
+        self.setAccessibleName(f"Clipboard: {names}")
+        self.setToolTip(f"{'A row' if clip.row else 'One control'}: {names}" if clip else "")
+        self.update()
+
+    def set_theme(self, theme: Theme) -> None:
+        """Use a theme's colors."""
+        self._theme = theme
+        self.update()
+
+    def paintEvent(self, event: QPaintEvent) -> None:
+        """Draw it."""
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        font = QFont(self.font())
+        font.setPixelSize(13)
+        painter.setFont(font)
+        painter.setPen(QColor(self._theme.faint))
+        middle = Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft
+        painter.drawText(QRectF(0, 0, TITLE, HEIGHT), middle, "Clipboard")
+        rest = QRectF(TITLE, 0, self.width() - TITLE, HEIGHT)
+        if self._clip is None:
+            wrapped = middle | Qt.TextFlag.TextWordWrap
+            painter.drawText(rest, wrapped, "Empty. Right-click a Pad, or the swatch beside a row, and pick Copy.")
+            return
+        width = min((rest.width() + GAP) / 8 - GAP, 68.0)
+        for i, look in enumerate(self._clip.looks):
+            cell = QRectF(TITLE + i * (width + GAP), 3, width, HEIGHT - 6)
+            self._draw_cell(painter, cell.adjusted(0.5, 0.5, -0.5, -0.5), look, self._clip.slots[i] is None)
+
+    def _draw_cell(self, painter: QPainter, cell: QRectF, look: Look, empty: bool) -> None:
+        rgb = self._layout.rgb(look.color) if look.color else ""
+        painter.setPen(QPen(QColor(self._theme.edge), 1, Qt.PenStyle.DashLine if empty else Qt.PenStyle.SolidLine))
+        painter.setBrush(Qt.BrushStyle.NoBrush if empty else QBrush(QColor(rgb or self._theme.unlit)))
+        painter.drawRoundedRect(cell, 6, 6)
+        draw_words(painter, self.font(), cell, look.label, ink_on(rgb) if rgb else self._theme.unlit_text, 11)

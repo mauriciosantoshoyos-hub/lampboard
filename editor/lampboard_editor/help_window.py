@@ -41,6 +41,9 @@ TOPICS: Sequence[Topic] = (
         ("Move or swap", "Drag a Pad to an empty spot, or onto another Pad to swap the two."),
         ("Copy, paste, test, delete", "Right-click a Pad. Ctrl+C, Ctrl+V and Delete work too, also from one layer to "
          "another."),
+        ("Copy or swap a whole row", "Right-click the swatch to its left. Paste Row puts the copied row there, and the "
+         "row that was there goes on the clipboard, ready to paste somewhere else."),
+        ("The clipboard", "It's above the controller, and shows what you copied last."),
         ("Get around with the keyboard", "The arrow keys move from one control to the next."),
         ("Nothing is kept until you press Save", "You can make several changes first. Cancel undoes all of them, "
          "back to the last save."),

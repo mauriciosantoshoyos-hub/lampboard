@@ -6,6 +6,7 @@ import json
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
+from functools import partial
 from pathlib import Path
 
 from PySide6.QtCore import QEvent, QObject, QPoint, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 
 from . import APP_ID_LINUX, APP_ID_MAC, PROTOCOL, diagnostics, login, model, profiles, reset, rows, starter, subjects
 from .apps import AppFile
+from .clipboard import Clip, ClipboardStrip, copy_row, with_row_pasted
 from .controller_view import ControllerView
 from .data import Shared
 from .dialogs import AppPicker, Confirm
@@ -122,7 +124,7 @@ class MainWindow(QWidget):
         self.has_file = False
         self.login: LoginFacts | None = None
         self.outputs: tuple[Output, ...] = ()
-        self.copied: Mapping_ | None = None
+        self.clip: Clip | None = None
         self._no_layer: frozenset[str] = frozenset()  # Controls whose app shouldn't get a Layer on the next save
         self._kept: frozenset[str] = frozenset()  # apps whose Layer stays though their Pad is gone
         self._reload_due = False
@@ -167,6 +169,7 @@ class MainWindow(QWidget):
         self.mode.setWordWrap(False)
         self.mode.hide()
         self.hint = words("", "quiet")
+        self.clipboard = ClipboardStrip(shared.layout)
 
         self.header = Header()
         self.help = HelpWindow(self)
@@ -186,6 +189,7 @@ class MainWindow(QWidget):
         left_column.setContentsMargins(0, 0, 0, 0)
         left_column.setSpacing(12)
         left_column.addWidget(top)
+        left_column.addWidget(self.clipboard)
         left_column.addWidget(self.view, 1)
         left_column.addWidget(self.hint)
         main = QWidget()
@@ -223,7 +227,8 @@ class MainWindow(QWidget):
         self.row_panel.default_wanted.connect(self._show_default_in_row)
         self.row_panel.every_row_wanted.connect(self._color_every_row)
         self.row_panel.save_clicked.connect(self._save_rows)
-        self.view.key_wanted.connect(lambda what: self.edit_control(what, self.selected))
+        self.view.key_wanted.connect(self._edit_by_key)
+        self.view.row_menu_wanted.connect(self._show_row_menu)
         self.panel.off_wanted.connect(lambda: self.edit_control("delete", self.selected))
         self.panel.default_wanted.connect(lambda: self.pick_layer(DEFAULT))
         self.panel.layer_wanted.connect(self._layer_wanted)
@@ -634,6 +639,7 @@ class MainWindow(QWidget):
         if isinstance(app, QApplication):
             app.setStyleSheet(style_sheet(theme))
         self.view.set_theme(theme)
+        self.clipboard.set_theme(theme)
 
     # Unsaved changes
 
@@ -863,7 +869,7 @@ class MainWindow(QWidget):
 
     def _menu_for(self, control: str) -> subjects.Menu:
         locked, connected = bool(self._locked(self.layer)), self.link.is_connected
-        layout, copied = self.shared.layout, self.copied
+        layout, copied = self.shared.layout, self.clip.slots[0] if self.clip and not self.clip.row else None
         return subjects.menu_for(self.draft, layout, self.layer, control, copied, locked=locked, connected=connected)
 
     def menu(self, control: str) -> QMenu:
@@ -891,6 +897,70 @@ class MainWindow(QWidget):
             self.menu(control).exec(place)
             self.view.select(self.selected)
 
+    def _keep(self, clip: Clip) -> None:
+        self.clip = clip
+        self.clipboard.show_clip(clip)
+
+    def _edit_by_key(self, what: str) -> None:
+        """Copy, paste or delete what's selected. A row can't be deleted."""
+        if self.side.currentWidget() is not self.row_panel:
+            self.edit_control(what, self.selected)
+        elif what != "delete":
+            self.edit_row(what, self.row_panel.row)
+
+    def row_menu(self, row: int) -> QMenu:
+        """Return the menu for a row's swatch."""
+        menu, keys = QMenu(self), QKeySequence.StandardKey
+        here = self._copied_row(row)
+        for title, what, key, enabled in (
+            ("Copy Row", "copy", keys.Copy, here is not None),
+            ("Paste Row", "paste", keys.Paste, self.clip is not None and self.clip.row),
+        ):
+            action = menu.addAction(title)
+            action.setShortcut(key)
+            action.setEnabled(enabled)
+            action.triggered.connect(partial(self.edit_row, what, row))
+        return menu
+
+    def _show_row_menu(self, row: int, place: QPoint) -> None:
+        open_row = self.row_panel.row if self.side.currentWidget() is self.row_panel else 0
+        self.view.select_row(row)  # to show which one the menu is about
+        chosen = self.row_menu(row).exec(place)
+        if chosen is None or chosen.text() == "Copy Row":
+            self.view.select_row(open_row)
+
+    def _copied_row(self, row: int) -> Clip | None:
+        plain = (self.layer, row) in self._plain_rows
+        looks = self._looks(self.draft, self.layer)
+        return copy_row(self.draft, self.shared.layout, self.layer, row, looks, plain=plain)
+
+    def edit_row(self, what: str, row: int, _: bool = False) -> None:
+        """Copy a row, or paste one over it. The row that was there goes on the clipboard, so two rows can be swapped.
+
+        Args:
+            what: "copy" or "paste".
+            row: The row, counting from the top.
+        """
+        here = self._copied_row(row)
+        if what == "copy":
+            if here:
+                self._keep(here)
+            return
+        if self.clip is None or not self.clip.row or self._locked(self.layer):
+            return
+        if self.settings_panel.dirty:
+            self.ask_first(lambda: self.edit_row(what, row))
+            return
+        clip, place = self.clip, {(self.layer, row)}
+        self.draft = with_row_pasted(self.draft, self.shared.layout, self.layer, row, clip)
+        self._keep_plain_rows(self._plain_rows | place if clip.plain else self._plain_rows - place)
+        if here:
+            self._keep(here)
+        self.pick_row(row)
+        self._show_view()
+        swapped = " The row that was here is on the clipboard now." if here else ""
+        self.row_panel.say(f"Pasted.{swapped} Press Save to keep it.")
+
     def edit_control(self, what: str, control: str) -> None:
         """Copy, paste, test or delete a Control. Like any edit, it isn't saved until Save.
 
@@ -901,7 +971,8 @@ class MainWindow(QWidget):
         if not getattr(self._menu_for(control), what):
             return
         if what == "copy":
-            self.copied, _ = lookup(self.draft, self.shared.layout, self.layer, control)
+            mapping, _ = lookup(self.draft, self.shared.layout, self.layer, control)
+            self._keep(Clip((mapping,), (self._looks(self.draft, self.layer)[control],)))
             return
         if self.settings_panel.dirty:
             self.ask_first(lambda: self.edit_control(what, control))
@@ -911,10 +982,11 @@ class MainWindow(QWidget):
             self.test()
             return
         before = self.draft
-        if what == "paste" and self.copied:
+        copied = self.clip.slots[0] if self.clip else None
+        if what == "paste" and copied:
             pad = self.shared.layout.by_id[control].kind == "pad"
             said = "Pasted"
-            self.draft = model.with_pasted(self.draft, self.layer, self.copied, control, colored=pad)
+            self.draft = model.with_pasted(self.draft, self.layer, copied, control, colored=pad)
             self._fit_in(before, control)
         else:
             self.draft, said = subjects.without_control(self.draft, self.shared.layout, self.layer, control)

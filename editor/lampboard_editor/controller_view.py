@@ -20,6 +20,7 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
 
+from .drawing import draw_words, ink_on
 from .layout import Control, Layout
 from .rows import RowColor, color_at
 from .theme import DARK, Theme
@@ -41,13 +42,6 @@ MARGIN = 0.62
 LIT_BUTTON = {"green": "#3FCF8E", "red": "#FF6B61"}
 
 
-def ink_on(rgb: str) -> str:
-    """Return black or white, whichever reads better on a color."""
-    c = QColor(rgb)
-    bright = 0.299 * c.red() + 0.587 * c.green() + 0.114 * c.blue()
-    return "#0E1013" if bright > 120 else "#FFFFFF"
-
-
 class ControllerView(QWidget):
     """Shows every Control. Clicking one, or moving to it with the arrow keys, selects it. Dragging one moves it.
 
@@ -59,6 +53,7 @@ class ControllerView(QWidget):
     menu_wanted = Signal(str, QPoint)
     key_wanted = Signal(str)
     row_picked = Signal(int)
+    row_menu_wanted = Signal(int, QPoint)
 
     def __init__(self, layout: Layout, parent: QWidget | None = None) -> None:
         super().__init__(parent)
@@ -180,9 +175,13 @@ class ControllerView(QWidget):
         """Ask for the menu of the Control under the pointer, or of the selected one if a key asked for it."""
         by_key = event.reason() is QContextMenuEvent.Reason.Keyboard
         control = self._selected if by_key else self.control_at(QPointF(event.pos()))
+        row = self._row if by_key else self.row_at(QPointF(event.pos()))
         if control and not self._dragging:
             place = self.rect_of(self._layout.by_id[control]).center().toPoint()
             self.menu_wanted.emit(control, self.mapToGlobal(place) if by_key else event.globalPos())
+        elif row and not self._dragging:
+            place = self.swatch_of(row).center().toPoint()
+            self.row_menu_wanted.emit(row, self.mapToGlobal(place) if by_key else event.globalPos())
 
     def _stop_dragging(self) -> None:
         self._pressed, self._dragging = "", False
@@ -318,7 +317,7 @@ class ControllerView(QWidget):
         painter.setBrush(fill)
         painter.drawRoundedRect(rect, 0.1 * unit, 0.1 * unit)
         words = {"clip_stop": "CLIP STOP", "shift": "SHIFT"}.get(control.role, look.label)
-        self._draw_words(painter, rect, words, ink, unit * (0.17 if control.kind == "pad" else 0.15))
+        draw_words(painter, self.font(), rect, words, ink, unit * (0.17 if control.kind == "pad" else 0.15))
         wrong = look.missing or look.broken
         if wrong or look.blocked:  # a mark as well as a color, for anyone who can't tell red apart
             self._draw_corner(painter, rect, "!" if wrong else "\u26a0", ink, unit)
@@ -339,22 +338,6 @@ class ControllerView(QWidget):
         needed = painter.boundingRect(room, flags, words)
         if needed.height() <= room.height():  # in a very small window there's no room, and the panel says it too
             painter.drawText(room, flags, words)
-
-    def _draw_words(self, painter: QPainter, rect: QRectF, words: str, ink: str, size: float) -> None:
-        font = QFont(self.font())
-        font.setWeight(QFont.Weight.DemiBold)
-        painter.setPen(QColor(ink))
-        inner = rect.adjusted(3, 3, -3, -4)
-        smallest = max(int(size * 0.7), 8)
-        for pixels in range(max(int(size), smallest), smallest - 1, -1):  # a long word gets smaller before it's cut
-            font.setPixelSize(pixels)
-            fits = QFontMetricsF(font)
-            if all(fits.horizontalAdvance(w) <= inner.width() for w in words.split()):
-                break
-        painter.setFont(font)
-        if any(fits.horizontalAdvance(w) > inner.width() for w in words.split()):
-            words = fits.elidedText(words, Qt.TextElideMode.ElideRight, inner.width())
-        painter.drawText(inner, Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, words)
 
     def _draw_corner(self, painter: QPainter, rect: QRectF, mark: str, ink: str, unit: float) -> None:
         font = QFont(self.font())
@@ -386,7 +369,7 @@ class ControllerView(QWidget):
         half, height = (0.68, 0.24) if with_note else (0.5, 0.4)
         top = rect.bottom() + 0.02 * unit
         below = QRectF(rect.center().x() - half * unit, top, 2 * half * unit, max(height * unit, 15))
-        self._draw_words(painter, below, words, self._theme.on_body, unit * 0.15)
+        draw_words(painter, self.font(), below, words, self._theme.on_body, unit * 0.15)
 
     def _draw_note(self, painter: QPainter, words: str, unit: float) -> None:
         font = QFont(self.font())
