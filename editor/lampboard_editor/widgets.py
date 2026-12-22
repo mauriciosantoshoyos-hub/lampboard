@@ -104,7 +104,7 @@ def swatches(
     """Return a grid of color buttons.
 
     Args:
-        colors: Each color's name and screen value.
+        colors: Each color's name and screen value, which is "" for an empty swatch that stands for no color.
         chosen: The name of the one that's picked, or "".
         pick: What to call with a name when one is clicked.
         columns: How many go side by side.
@@ -117,9 +117,12 @@ def swatches(
         title = name.capitalize().replace("-", ", shade ")
         swatch = button("\u2713" if name == chosen else "", partial(pick, name), tip=title)
         swatch.setAccessibleName(title + (", selected" if name == chosen else ""))
-        edge = "3px solid #FFFFFF" if name == chosen else "1px solid #3A3E46"
+        mark = "#0E1013" if rgb else "#F5A524"
+        edge = f"3px solid {'#FFFFFF' if rgb else mark}" if name == chosen else "1px solid #3A3E46"
+        if not rgb and name != chosen:
+            edge = "2px dashed #8B9099"
         swatch.setStyleSheet(
-            f"QPushButton {{ background: {rgb}; color: #0E1013; border: {edge}; border-radius: 8px; "
+            f"QPushButton {{ background: {rgb or 'transparent'}; color: {mark}; border: {edge}; border-radius: 8px; "
             f"font-weight: 700; padding: 0; min-height: 34px; min-width: 22px; }} "
             f"QPushButton:focus {{ border: 3px solid #F5A524; }}"
         )

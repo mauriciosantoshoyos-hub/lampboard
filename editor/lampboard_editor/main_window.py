@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import time
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import replace
@@ -27,6 +28,7 @@ from .data import Shared
 from .dialogs import AppPicker, Confirm
 from .files import Failure, preflight, stamped_name, write_atomic
 from .header import Header
+from .help_window import HelpWindow
 from .jsondoc import Node, text_of
 from .layout import Control, describe, fixed_job
 from .link_client import Link
@@ -91,6 +93,7 @@ class MainWindow(QWidget):
         self.files = SetupFiles(Config(tools.shared.layout.id))
         self.shared = tools.shared  # with what the setup's own files add
         self._file_notices: tuple[str, ...] = ()
+        self._plain_rows = _read_rows(str(tools.options.value("plainRows", "")))
         self._stamp = self.store.stamp()
         self.log = Logbook(tools.places.logs, tools.now, self._log_state)
         self.link = Link(tools.places, self)
@@ -150,6 +153,7 @@ class MainWindow(QWidget):
         self.hint = words("", "quiet")
 
         self.header = Header()
+        self.help = HelpWindow(self)
         self.start_button, self.pause_button = self.header.start_button, self.header.pause_button
         self.scan_button, self.settings_button = self.header.scan_button, self.header.settings_button
 
@@ -192,11 +196,14 @@ class MainWindow(QWidget):
         self.pause_button.clicked.connect(lambda: self.toggle_pause())
         self.scan_button.clicked.connect(lambda: self.ask_first(self.run_scan))
         self.settings_button.clicked.connect(lambda: self.toggle_settings())
+        self.header.help_wanted.connect(self.open_help)
+        self.help.logs_button.clicked.connect(self.open_logs)
         self.view.picked.connect(self.pick)
         self.view.moved.connect(self.move_control)
         self.view.menu_wanted.connect(self._show_menu)
         self.view.row_picked.connect(self.pick_row)
         self.row_panel.changed.connect(self._color_row)
+        self.row_panel.cleared.connect(self._clear_row)
         self.row_panel.every_row_wanted.connect(self._color_every_row)
         self.row_panel.save_clicked.connect(self._save_rows)
         self.view.key_wanted.connect(lambda what: self.edit_control(what, self.selected))
@@ -447,7 +454,7 @@ class MainWindow(QWidget):
         count = max(rows.row_of(shared.layout, c.id) for c in shared.layout.controls)
         last = count if self.layer == DEFAULT else count - 1  # the System Row is set only on the Default Layer
         editable = not self._locked(self.layer)
-        colors = {n: rows.row_color(self.draft, shared.layout, self.layer, n) for n in range(1, last + 1)}
+        colors = {n: self._row_color(n) for n in range(1, last + 1)}
         self.view.show_rows(colors if editable else {})
         if self.side.currentWidget() is self.row_panel and not (editable and self.row_panel.row in colors):
             self.side.setCurrentWidget(self.panel)
@@ -499,18 +506,43 @@ class MainWindow(QWidget):
     def _show_row_panel(self, row: int) -> None:
         layout = self.shared.layout
         way = self.row_panel.way if row == self.row_panel.row else rows.RIGHT
-        now = rows.row_color(self.draft, layout, self.layer, row) or rows.lone_color(
-            self.draft, layout, self.layer, row, way
-        )
+        now = self._row_color(row)
+        if now is None and (self.layer, row) not in self._plain_rows:
+            now = rows.lone_color(self.draft, layout, self.layer, row, way)
         pads = sum(rows.row_of(layout, m.control) == row for m in self.draft.layer(self.layer).mappings)
         title = "Default Layer" if self.layer == DEFAULT else app_name(self.layer, self.world)
         self.row_panel.show_row(row, title, now, pads, layout.palette, dirty=self.can_save)
 
+    def _row_color(self, row: int) -> rows.RowColor | None:
+        """Return what a row on this Layer is colored with, or None, also if the person picked None for it."""
+        if (self.layer, row) in self._plain_rows:
+            return None
+        return rows.row_color(self.draft, self.shared.layout, self.layer, row)
+
+    def _fit_in(self, before: Config, control: str) -> None:
+        """Color a Pad that's new in its row like the rest of the row, unless the row has no color of its own."""
+        layout = self.shared.layout
+        if (self.layer, rows.row_of(layout, control)) not in self._plain_rows:
+            self.draft = rows.fitted(self.draft, before, layout, self.layer, control)
+
+    def _keep_plain_rows(self, wanted: frozenset[tuple[str, int]]) -> None:
+        """Remember which rows have None as their color. Only the Editor needs it, so it isn't in the setup."""
+        if wanted != self._plain_rows:
+            self._plain_rows = wanted
+            self.tools.options.setValue("plainRows", json.dumps(sorted(wanted)))
+
+    def _clear_row(self) -> None:
+        """Take a row's color away. Its Pads keep the shades they have, and can be colored one by one."""
+        self._keep_plain_rows(self._plain_rows | {(self.layer, self.row_panel.row)})
+        self._recolored(self.draft)
+
     def _color_row(self, wanted: rows.RowColor) -> None:
         layout, row = self.shared.layout, self.row_panel.row
+        self._keep_plain_rows(self._plain_rows - {(self.layer, row)})
         self._recolored(rows.with_row_color(self.draft, layout, self.layer, row, wanted))
 
     def _color_every_row(self, way: str) -> None:
+        self._keep_plain_rows(frozenset(each for each in self._plain_rows if each[0] != self.layer))
         self._recolored(rows.with_every_row(self.draft, self.shared.layout, self.layer, way))
 
     def _recolored(self, config: Config) -> None:
@@ -677,6 +709,7 @@ class MainWindow(QWidget):
             self.settings_button.setChecked(False)
             self.side.setCurrentWidget(self.panel)
             self.layer = DEFAULT
+            self._keep_plain_rows(frozenset())
             self.load()
             self.reload_daemon()
             self.panel.say("Reset. Your old files are in the backups folder.")
@@ -702,7 +735,7 @@ class MainWindow(QWidget):
         else:
             self.draft = model.with_mapping(self.draft, self.layer, mapping)
         if before is None and mapping:
-            self.draft = rows.fitted(self.draft, whole, self.shared.layout, self.layer, self.selected)
+            self._fit_in(whole, self.selected)
         self.panel.set_dirty(self.can_save)
         self.panel.say("")
         self._show_view()
@@ -765,7 +798,7 @@ class MainWindow(QWidget):
         before = self.draft
         self.draft = model.with_moved(before, self.layer, source, target)
         for control in (source, target):
-            self.draft = rows.fitted(self.draft, before, self.shared.layout, self.layer, control)
+            self._fit_in(before, control)
         self._select(target)
         self._show_view()
         self.panel.say(f"{'Swapped' if swapped else 'Moved'}. Move more if you like, then press Save.")
@@ -824,7 +857,7 @@ class MainWindow(QWidget):
             pad = self.shared.layout.by_id[control].kind == "pad"
             said = "Pasted"
             self.draft = model.with_pasted(self.draft, self.layer, self.copied, control, colored=pad)
-            self.draft = rows.fitted(self.draft, before, self.shared.layout, self.layer, control)
+            self._fit_in(before, control)
         else:
             self.draft, said = subjects.without_control(self.draft, self.layer, control)
         if not self._settle_layers(before):
@@ -1323,6 +1356,7 @@ class MainWindow(QWidget):
             self.settings_panel.say(f"Nothing was imported: {self._why(failure)}")
             return
         self.log.write("info", "profile.imported", "A Profile was imported")
+        self._keep_plain_rows(frozenset())
         self.load()
         self.settings_button.setChecked(False)
         self.side.setCurrentWidget(self.panel)
@@ -1342,6 +1376,12 @@ class MainWindow(QWidget):
         self.run_scan(scanned)
 
     # Logs
+
+    def open_help(self) -> None:
+        """Open the Help window, or bring it to the front. It's kept, so it opens on the topic it was closed on."""
+        self.help.show()
+        self.help.raise_()
+        self.help.activateWindow()
 
     def open_logs(self) -> None:
         """Open the Logs Panel."""
@@ -1481,6 +1521,16 @@ _SERVICES = {
     "lock_screen": "the screen lock",
 }
 _ACCESSIBILITY = "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
+
+
+def _read_rows(text: str) -> frozenset[tuple[str, int]]:
+    """Read the rows that have None as their color. Anything that isn't one is left out."""
+    try:
+        listed = json.loads(text)
+    except ValueError:
+        return frozenset()
+    pairs = [each for each in listed if isinstance(each, list) and len(each) == 2] if isinstance(listed, list) else []
+    return frozenset((layer, row) for layer, row in pairs if isinstance(layer, str) and isinstance(row, int))
 
 
 def _first(reasons: Sequence[str], most: int = 6) -> str:

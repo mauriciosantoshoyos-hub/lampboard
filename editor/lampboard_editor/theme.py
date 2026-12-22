@@ -105,6 +105,8 @@ def style_sheet(t: Theme) -> str:
     QPushButton#tab:checked {{ color: {t.text}; border: 2px solid {t.accent}; padding: 6px 13px; }}
     QPushButton#add {{ background: transparent; border: 1px dashed {t.edge}; color: {t.faint}; }}
     QPushButton[recording="true"] {{ background: {t.warn_back}; border-color: {t.accent}; }}
+    QListWidget::item {{ padding: 6px 8px; border-radius: 6px; }}
+    QListWidget::item:selected {{ background: {t.accent}; color: {t.on_accent}; }}
     QLineEdit, QComboBox, QSpinBox, QPlainTextEdit, QListWidget {{ background: {t.field}; border: 1px solid {t.edge}; border-radius: 8px; padding: 8px; selection-background-color: {t.accent}; selection-color: {t.on_accent}; }}
     #panelBody QLineEdit, #panelBody QComboBox, #panelBody QSpinBox {{ background: {t.field}; }}
     QLineEdit:focus, QComboBox:focus, QSpinBox:focus {{ border-color: {t.accent}; }}

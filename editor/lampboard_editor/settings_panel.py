@@ -360,7 +360,7 @@ class SettingsPanel(QFrame):
             copy, _ = self._path_buttons(path)
             _, opener = self._path_buttons(folder)
             column.addWidget(row(copy, opener))
-        column.addWidget(section("Help"))
+        column.addWidget(section("Troubleshooting"))
         if facts.lock_detection is not None:
             good = "Lock detection works, as long as you lock with xss-lock -- lampboard-lock."
             bad = "Lock detection unavailable. Actions keep running while the screen is locked."

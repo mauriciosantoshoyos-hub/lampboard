@@ -1080,6 +1080,25 @@ def test_coloring_rows(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> N
     drag(window, "pad-8-1", "pad-2-4", qtbot)
     assert colors(2)[4] == "sky-5"
 
+    # None takes the row's color away: the Pads keep theirs, and new ones don't fit in any more.
+    window.save()
+    window.pick_row(2)
+    before = colors(2)
+    press("None")
+    assert colors(2) == before and window._row_color(2) is None
+    assert any(b.accessibleName() == "None, selected" for b in panel.findChildren(QPushButton))
+    window.pick("pad-2-6")
+    pick_type(window, "reboot", qtbot)
+    assert colors(2)[6] != "sky-3"
+    window.save()
+    again = open_window()
+    assert again._row_color(2) is None and (DEFAULT, 2) in again._plain_rows
+    window.pick_row(2)
+    press("Pink")
+    assert colors(2)[6] == "pink-3" and window._row_color(2) == rows.RowColor("pink", rows.LEFT)
+    window.draft = window.saved
+    window.refresh()
+
     # Every row at once, on this Layer alone.
     window.save()
     window.pick_row(1)
@@ -1117,3 +1136,31 @@ def test_what_a_row_is_colored_with(tools: Tools) -> None:
     assert scheme((4, "sky-4")) == rows.RowColor("sky", rows.RIGHT)
     for none in ((), ((1, "sky"),), ((1, "sky"), (2, "pink-2")), ((1, "sky"), (2, "sky-3")), ((1, ""), (2, ""))):
         assert scheme(*none) is None
+
+
+def test_help(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    page = window.help
+    window.header.help_button.click()
+    assert window.header.help_button.shortcut().toString() == "F1"
+    assert page.isVisible() and not page.isModal() and page.pages.count() == page.topics.count() == 8
+    for n in range(page.topics.count()):
+        page.topics.setCurrentRow(n)
+        QApplication.processEvents()
+        shown = page.pages.currentWidget()
+        assert isinstance(shown, QScrollArea)
+        body = shown.widget()
+        assert body is not None and body.width() <= shown.viewport().width()
+        assert body.findChildren(QLabel)[0].text() == page.topics.currentItem().text()
+
+    # The buttons it names are really there.
+    every = " ".join(label.text() for label in page.findChildren(QLabel))
+    window.settings_button.click()
+    window.pick_row(8)
+    here = {b.text().rstrip("\u2026") for b in window.findChildren(QPushButton)}
+    for name in ("Reset to Defaults", "Color Every Row", "+ App Layer"):
+        assert name in every and name in here
+    page.logs_button.click()
+    assert window.logs is not None and window.logs.isVisible()
+    window.logs.close()
+    page.close()

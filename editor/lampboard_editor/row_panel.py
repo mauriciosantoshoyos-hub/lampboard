@@ -12,6 +12,9 @@ from .layout import Color
 from .rows import LEFT, RIGHT, SAME, RowColor
 from .widgets import button, fit, row, swatches, words
 
+NONE = "none"
+"""The name of the empty swatch, for a row without a color of its own."""
+
 WAYS = (
     (RIGHT, "Left to right"),
     (LEFT, "Right to left"),
@@ -23,6 +26,7 @@ class RowPanel(QFrame):
     """Colors one row. Every change is reported at once, and nothing is saved until Save."""
 
     changed = Signal(object)
+    cleared = Signal()
     every_row_wanted = Signal(str)
     save_clicked = Signal()
 
@@ -82,7 +86,10 @@ class RowPanel(QFrame):
 
     def _add_choices(self, column: QVBoxLayout, now: RowColor | None, palette: Sequence[Color]) -> None:
         column.addWidget(words("Color", "soft"))
-        column.addWidget(swatches([(c.name, c.rgb) for c in palette], now.color if now else "", self._pick))
+        colors = [(NONE, ""), *((c.name, c.rgb) for c in palette)]
+        column.addWidget(swatches(colors, now.color if now else NONE, self._pick, columns=7))
+        if now is None:
+            column.addWidget(words("None: each Pad has its own color. Click a Pad to change it.", "quiet"))
         column.addWidget(words("Which way it goes", "soft"))
         self._ways = QButtonGroup(self)
         for way, title in WAYS:
@@ -105,7 +112,10 @@ class RowPanel(QFrame):
         self.message.setText(text)
 
     def _pick(self, color: str) -> None:
-        self.changed.emit(RowColor(color, self.way))
+        if color == NONE:
+            self.cleared.emit()
+        else:
+            self.changed.emit(RowColor(color, self.way))
 
     def _turn(self, way: str, now: RowColor | None, on: bool) -> None:
         if on:
