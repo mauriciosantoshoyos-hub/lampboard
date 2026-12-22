@@ -121,8 +121,8 @@ class MainWindow(QWidget):
         self.side = QStackedWidget()
         self.side.addWidget(self.panel)
         self.side.addWidget(self.settings_panel)
-        self.side.setMinimumWidth(360)
-        self.side.setMaximumWidth(440)
+        self.side.setMinimumWidth(420)
+        self.side.setMaximumWidth(560)
         self.side.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Expanding)
         self.mode = words("Mapping Mode: presses select", "mode")
         self.mode.setWordWrap(False)
@@ -167,6 +167,7 @@ class MainWindow(QWidget):
         self.header.layer_picked.connect(self.pick_layer)
         self.header.add_wanted.connect(lambda: self.ask_first(self.add_layer))
         self.header.delete_wanted.connect(lambda: self.ask_first(self.delete_layer))
+        self.header.exit_wanted.connect(self.close)
         self.start_button.clicked.connect(lambda: self.start_daemon())
         self.pause_button.clicked.connect(lambda: self.toggle_pause())
         self.scan_button.clicked.connect(lambda: self.ask_first(self.run_scan))
@@ -794,6 +795,9 @@ class MainWindow(QWidget):
                 logs=places.logs,
                 starts_at_login=facts.on if facts else self.settings.start_at_login,
                 login_note=_login_note(facts),
+                login_line=login.exec_line(facts.daemon)
+                if facts and facts.daemon and facts.method is login.Method.I3
+                else "",
                 login_fixed=facts is not None and facts.method is login.Method.GUIX,
                 lock_detection=self.link.state.lock_detection
                 if self.tools.system == "linux" and self.link.is_connected
@@ -1134,7 +1138,7 @@ def _login_note(facts: LoginFacts | None) -> str:
     if facts.method is login.Method.GUIX:
         return "Your Guix Home configuration starts Lampboard. To change that, edit it and run guix home reconfigure."
     if facts.method is login.Method.I3 and facts.daemon:
-        return f"This needs a line in your i3 config:\n{login.exec_line(facts.daemon)}"
+        return "This needs a line in your i3 config:"
     return ""
 
 

@@ -26,7 +26,7 @@ from PySide6.QtWidgets import (
 from .keys import format_sequence, parse_sequence
 from .model import LogSettings, Override, Settings, Translations
 from .profiles import merged
-from .widgets import button, labelled, row, words
+from .widgets import button, copyable, fit, labelled, row, words
 
 SPINS: Mapping[str, tuple[str, int, int, str]] = {
     "max_file_mb": ("Max log file size", 1, 100, " MB"),
@@ -46,6 +46,7 @@ class Facts:
     logs: Path
     starts_at_login: bool
     login_note: str
+    login_line: str
     login_fixed: bool
     lock_detection: bool | None
     theme: str
@@ -111,7 +112,6 @@ class SettingsPanel(QFrame):
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(4, 4, 4, 4)
         outer.addWidget(self._scroll)
@@ -159,7 +159,7 @@ class SettingsPanel(QFrame):
         column.addWidget(self.message)
         self._add_rest(column, facts)
         column.addStretch(1)
-        self._scroll.setWidget(body)
+        fit(self._scroll, body)
 
     def say(self, text: str) -> None:
         """Show how a save went."""
@@ -199,6 +199,8 @@ class SettingsPanel(QFrame):
         column.addWidget(login)
         if facts.login_note:
             column.addWidget(words(facts.login_note, "quiet", selectable=True))
+        if line := facts.login_line:
+            column.addWidget(copyable(line, lambda: QGuiApplication.clipboard().setText(line)))
         self.notice_box = QCheckBox("Tell me when a held key blocks the controller")
         self.notice_box.setChecked(self.draft.held_key_notice)
         self.notice_box.toggled.connect(lambda on: self._set(replace(self.draft, held_key_notice=on)))
@@ -257,6 +259,7 @@ class SettingsPanel(QFrame):
         if not self._all_shortcuts:
             grid.addWidget(button("Show every shortcut", lambda: self._show_all(app)), len(names), 1)
         grid.setColumnStretch(1, 1)
+        grid.setColumnMinimumWidth(0, 88)
 
     def _show_all(self, app: str) -> None:
         self._all_shortcuts = True
@@ -302,7 +305,8 @@ class SettingsPanel(QFrame):
                 use(path)
 
         choose = button("Choose\u2026", pick)
-        column.addWidget(row(choose, button("Default", lambda: use("")), *self._path_buttons(lambda: field.text())))
+        column.addWidget(row(choose, button("Default", lambda: use(""))))
+        column.addWidget(row(*self._path_buttons(lambda: field.text())))
 
     def _path_buttons(self, path: object) -> tuple[QPushButton, QPushButton]:
         def now() -> str:

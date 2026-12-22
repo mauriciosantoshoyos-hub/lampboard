@@ -7,7 +7,16 @@ from typing import TypeAlias
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor, QPainter, QPaintEvent
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QComboBox,
+    QHBoxLayout,
+    QLabel,
+    QLineEdit,
+    QPushButton,
+    QScrollArea,
+    QVBoxLayout,
+    QWidget,
+)
 
 Button: TypeAlias = tuple[str, Callable[[], object]]
 
@@ -30,6 +39,32 @@ def words(text: str, name: str = "", *, selectable: bool = False) -> QLabel:
     if selectable:
         out.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
     return out
+
+
+def fit(panel: QScrollArea, body: QWidget) -> None:
+    """Put a column of widgets in a panel, and keep it as narrow as the panel.
+
+    Long words and long lists would otherwise make the column wider than the panel, and cut off its right side.
+    A scroll bar appears if it still doesn't fit, such as with very large type.
+    """
+    for label in body.findChildren(QLabel):
+        if label.wordWrap():
+            label.setMinimumWidth(1)
+    for box in body.findChildren(QComboBox):
+        box.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        box.setMinimumContentsLength(8)
+    panel.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
+    panel.setWidget(body)
+
+
+def copyable(text: str, copy: Callable[[], object]) -> QWidget:
+    """Return a line of text that can be selected and scrolled, with a button that copies it."""
+    field = QLineEdit(text)
+    field.setReadOnly(True)
+    field.setCursorPosition(0)
+    field.setAccessibleName(text)
+    field.setToolTip(text)
+    return row(field, button("Copy", copy), stretch=0)
 
 
 def row(*widgets: QWidget, stretch: int = -1, gap: int = 8) -> QWidget:

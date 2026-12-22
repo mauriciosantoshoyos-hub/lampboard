@@ -24,6 +24,7 @@ class Header(QWidget):
     layer_picked = Signal(str)
     add_wanted = Signal()
     delete_wanted = Signal()
+    exit_wanted = Signal()
 
     def __init__(self) -> None:
         super().__init__()
@@ -47,6 +48,7 @@ class Header(QWidget):
         self.scan_button = QPushButton("Scan System")
         self.settings_button = QPushButton("Settings")
         self.settings_button.setCheckable(True)
+        self.exit_button = button("Exit", self.exit_wanted.emit, tip="Close the Editor. Your Pads keep working.")
         brand = words("Lampboard", "brand")
         brand.setWordWrap(False)
         both = QVBoxLayout(self)
@@ -57,7 +59,8 @@ class Header(QWidget):
         both.addLayout(line)
         line.addWidget(brand)
         line.addStretch(1)
-        for widget in (self.scan_button, self._pill, self.start_button, self.pause_button, self.settings_button):
+        buttons = (self.start_button, self.pause_button, self.settings_button, self.exit_button)
+        for widget in (self.scan_button, self._pill, *buttons):
             line.addWidget(widget)
         self._room = QScrollArea()  # with many Layers the tabs scroll, instead of making the window wider
         self._room.setObjectName("tabs")

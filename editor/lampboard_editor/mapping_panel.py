@@ -24,7 +24,7 @@ from .keyboard import Keyboard
 from .layout import Color, Control
 from .model import FADER_TYPES, PRESS_TYPES, Action, Mapping_
 from .recorder import Recorder
-from .widgets import button, labelled, row, words
+from .widgets import button, fit, labelled, row, words
 
 TITLES: Mapping[str, str] = {
     "launch_app": "Launch App", "send_shortcut": "Send Shortcut", "open_url": "Open URL", "open_file": "Open File",
@@ -109,7 +109,6 @@ class MappingPanel(QFrame):
         self._scroll = QScrollArea()
         self._scroll.setWidgetResizable(True)
         self._scroll.setFrameShape(QFrame.Shape.NoFrame)
-        self._scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         outer = QVBoxLayout(self)
         outer.setContentsMargins(4, 4, 4, 4)
         outer.addWidget(self._scroll)
@@ -151,7 +150,7 @@ class MappingPanel(QFrame):
             )
         )
         column.addStretch(1)
-        self._scroll.setWidget(body)
+        fit(self._scroll, body)
 
     def show_text(self, title: str, text: str) -> None:
         """Show a title and a note, for a Control that can't be mapped."""
@@ -164,7 +163,7 @@ class MappingPanel(QFrame):
         column.addWidget(words(text, "note"))
         column.addStretch(1)
         self._subject, self.recorder = None, None
-        self._scroll.setWidget(body)
+        fit(self._scroll, body)
 
     def set_dirty(self, dirty: bool) -> None:
         """Say whether there's anything to save."""

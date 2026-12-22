@@ -10,18 +10,19 @@ from typing import TypeAlias
 
 import pytest
 from PySide6.QtCore import QPoint, Qt
-from PySide6.QtWidgets import QComboBox, QLineEdit, QPushButton
+from PySide6.QtWidgets import QApplication, QComboBox, QLineEdit, QPushButton, QScrollArea
 from pytestqt.qtbot import QtBot
 
-from lampboard_editor import model
+from lampboard_editor import login, model
 from lampboard_editor.dialogs import AppPicker, Confirm
 from lampboard_editor.files import Failure
 from lampboard_editor.keyboard import Keyboard
 from lampboard_editor.main_window import MainWindow
-from lampboard_editor.model import DEFAULT, Action, Config, Layer, Mapping_, Settings
+from lampboard_editor.model import DEFAULT, PRESS_TYPES, Action, Config, Layer, Mapping_, Settings, with_mapping
 from lampboard_editor.recorder import Recorder
+from lampboard_editor.scan import App, ScanResult
 from lampboard_editor.status import Connection, Light
-from lampboard_editor.tools import Tools
+from lampboard_editor.tools import LoginFacts, Tools
 
 from .conftest import FakeDaemon
 
@@ -499,3 +500,48 @@ def test_themes(daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
     window = open_window()
     window._apply_theme("light")
     assert tools.options.value("theme") == "light" and not (tools.places.config / "settings.json").exists()
+
+
+def test_nothing_is_cut_off_in_the_side_panel(
+    qtbot: QtBot, daemon: FakeDaemon, open_window: Open, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    window = open_window()
+    window.login = LoginFacts(login.Method.I3, Path("/home/someone/.guix-profile/bin/lampboard-daemon"), True, False)
+    long = tuple(
+        App(f"{n}.desktop", f"An app with quite a long name, number {n}, for looking at files") for n in range(3)
+    )
+    window.scan = ScanResult(long, (), 0, True)
+
+    def fits() -> None:
+        for width in (window.minimumSizeHint().width(), 1180, 2576):
+            window.resize(width, 900)
+            QApplication.processEvents()
+            scroll = next(s for s in window.side.findChildren(QScrollArea) if s.isVisible())
+            body = scroll.widget()
+            assert body is not None and body.width() <= scroll.viewport().width(), f"too wide at {width}"
+
+    for kind in (*PRESS_TYPES, "volume"):
+        control = "fader-3" if kind == "volume" else "pad-3-3"
+        window.draft = with_mapping(window.saved, DEFAULT, Mapping_(control, Action(kind, app="1.desktop"), "sky"))
+        window.selected = control
+        window.refresh()
+        fits()
+    window.draft = window.saved
+    window.settings_button.click()
+    fits()
+    line = next(f for f in window.settings_panel.findChildren(QLineEdit) if f.text().startswith("exec "))
+    assert line.text() == "exec --no-startup-id /home/someone/.guix-profile/bin/lampboard-daemon"
+    holder = line.parentWidget()
+    assert holder is not None
+    next(b for b in holder.findChildren(QPushButton) if b.text() == "Copy").click()
+    assert QApplication.clipboard().text() == line.text()
+
+
+def test_exit(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.pick("pad-1-1")
+    pick_type(window, "reboot", qtbot)
+    window.header.exit_button.click()
+    assert window.isVisible() and "unsaved changes" in window.notices.text_of("ask")
+    window.notices.press("ask", "Discard")
+    assert not window.isVisible()
