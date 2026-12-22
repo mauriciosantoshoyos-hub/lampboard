@@ -5,6 +5,7 @@ package core
 
 import (
 	"fmt"
+	"slices"
 	"time"
 
 	"lampboard/internal/audio"
@@ -233,18 +234,36 @@ func (s State) translationApp() config.AppID {
 }
 
 // lookup returns a Control's Mapping: the Active Layer's, or the Default
-// Layer's if the Active Layer has none. from is the Layer it came from.
+// Layer's if that comes through. from is the Layer it came from.
 func (s State) lookup(control layout.ControlID) (m config.Mapping, from config.LayerID, ok bool) {
 	active := s.activeLayer()
-	if m, ok := active.Find(control); ok {
-		return m, active.ID, true
-	}
-	if active.ID == config.DefaultLayer {
-		return config.Mapping{}, "", false
+	m, ok = active.Find(control)
+	if active.ID == config.DefaultLayer || ok && m.Action.Type != config.FromDefault {
+		return m, active.ID, ok
 	}
 	base, _ := s.config.Layer(config.DefaultLayer)
-	m, ok = base.Find(control)
-	return m, config.DefaultLayer, ok
+	below, found := base.Find(control)
+	if !found || !ok && !s.comesThrough(active, below) {
+		return config.Mapping{}, "", false
+	}
+	return below, config.DefaultLayer, true
+}
+
+// comesThrough reports whether a Control that isn't set on an app's Layer does
+// what it does on the Default Layer. Faders, Buttons and the System Row do. A
+// Pad doesn't, except the one that opened this Layer, because it also closes it.
+//
+// A Layer without any Pads would leave the controller dark, so there they all do.
+// Not in Mapping Mode: there the Pads look the way they do in the Editor.
+func (s State) comesThrough(active config.Layer, below config.Mapping) bool {
+	c, _ := s.env.Layout.Control(below.Control)
+	if c.Kind != layout.Pad || c.SystemRow || below.Action.Type == config.ShowLayer && below.Action.Layer == active.ID {
+		return true
+	}
+	return !s.mapping.on && !slices.ContainsFunc(active.Mappings, func(m config.Mapping) bool {
+		c, _ := s.env.Layout.Control(m.Control)
+		return c.Kind == layout.Pad
+	})
 }
 
 // translate returns the keys to send for a Shortcut in the given app. A recorded

@@ -40,6 +40,7 @@ Then close the Editor and open it again.
 - **To color a whole row,** click the swatch to its left. Pick a color, and whether it fades left to right or right to left. The empty swatch takes the row's color away, so you can color its pads one by one. **Color Every Row** does them all. A pad also has 8 shades of its own to pick from.
 - **The button over a fader** mutes a volume fader's output, or turns a scroll fader off and on.
 - **App layers** show by themselves when that app is in front. An app you put on a pad gets one too, unless you untick the box. Take its last pad away, and the Editor asks whether its layer should go as well.
+- **Empty pads on an app's layer** are dark and do nothing. To let the Default Layer show through, pick **Same as the Default Layer** for a pad, or click a row's swatch and press **Show the Default Layer Here**. A layer with no pads at all isn't used, so the controller keeps showing the Default Layer.
 - **i3's layer** opens with the i3 pad. Press it again, or Clip Stop, to go back.
 - **Save Layout as PDF**, also in Settings, makes one page per layer to print.
 

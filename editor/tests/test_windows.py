@@ -902,32 +902,75 @@ def test_the_menu_on_a_pad(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) 
     window.draft = window.saved
 
 
-def test_clearing_what_comes_from_the_default_layer(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+def test_empty_pads_on_an_apps_layer(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
     window = open_window()
+    layout, emacs = window.shared.layout, "emacs.desktop"
     gvim = Mapping_("pad-1-7", Action("launch_app", app="gvim.desktop"), "sky")
-    window.draft = model.with_layer(with_mapping(window.draft, DEFAULT, gvim), "emacs.desktop")
+    window.draft = with_mapping(window.draft, DEFAULT, Mapping_("fader-1", Action("volume")))
+    window.draft = model.with_layer(with_mapping(window.draft, DEFAULT, gvim), emacs)
     assert window.save()
-    window._switch_layer("emacs.desktop")
+    window._switch_layer(emacs)
+
+    def look(control: str) -> tuple[str, str]:
+        shown = window._looks(window.draft, emacs)[control]
+        return shown.label, shown.color
+
+    def types() -> list[str]:
+        return [window.panel.type_box.itemText(i) for i in range(3)]
+
     window.pick("pad-1-7")
-    boxes = window.panel.findChildren(QComboBox)
-    assert [b.currentText() for b in boxes] == ["Same as the Default Layer"], "no App field that can't be cleared"
-    assert any("This comes from the Default Layer" in w.text() for w in window.panel.findChildren(QLabel))
+    assert look("pad-1-7") == ("", "") and types() == ["Not set", "Same as the Default Layer", "Launch App"]
+    assert "No Pads are set on" in window.hint.text() and window.panel.type_box.findText("Nothing") < 0
 
-    next(b for b in window.panel.findChildren(QPushButton) if b.text() == "Turn It Off Here").click()
-    assert window.draft.layer("emacs.desktop").find("pad-1-7") == Mapping_("pad-1-7", Action("nothing"))
-    assert window.draft.layer(DEFAULT).find("pad-1-7") == gvim and window.panel.save_button.isEnabled()
-    assert window.save()
-    pick_type(window, "", qtbot)
-    assert window.draft.layer("emacs.desktop").mappings == () and window.dirty
-    assert window.save()
-
-    # Picking the same kind of Action starts from what the Default Layer does.
-    pick_type(window, "launch_app", qtbot)
-    assert window.draft.layer("emacs.desktop").mappings == (replace(gvim, color=""),)
+    # It's one of the choices, and then it can be tested, copied and deleted, but not dragged.
+    pick_type(window, "default_layer", qtbot)
+    assert window.draft.layer(emacs).mappings == (Mapping_("pad-1-7", Action("default_layer")),)
+    assert look("pad-1-7") == ("Gvim", "sky") and window.panel.action == gvim.action
+    assert "Dark Pads do nothing" in window.hint.text()
+    assert not [b for b in window.panel.findChildren(QPushButton) if b.text() == "Turn It Off Here"]
+    assert window.save() and saved_config(window) == window.draft
+    assert not subjects.can_move(window.draft, layout, emacs, "pad-1-7", "pad-2-2")
+    window.edit_control("copy", "pad-1-7")
+    window.edit_control("paste", "pad-3-1")
+    assert window.draft.layer(emacs).find("pad-3-1") == replace(gvim, control="pad-3-1")
+    drag(window, "pad-3-1", "pad-1-7", qtbot)
+    assert window.draft.layer(emacs).mappings == (gvim,), "it makes room, and nothing pops up somewhere else"
+    window.edit_control("delete", "pad-1-7")
+    assert look("pad-1-7") == ("", "") and window.panel.message.text() == "Deleted. Press Save to keep it."
     window.draft = window.saved
     window.refresh()
     next(b for b in window.panel.findChildren(QPushButton) if b.text() == "Edit on Default Layer").click()
     assert window.layer == DEFAULT and window.selected == "pad-1-7"
+
+    # A whole row at once.
+    window._switch_layer(emacs)
+    window.pick_row(1)
+    for name, count in (("Stop Showing the Default Layer", 0), ("Show the Default Layer Here", 8)):
+        old = window.row_panel.save_button
+        next(b for b in window.row_panel.findChildren(QPushButton) if b.text() == name).click()
+        qtbot.waitUntil(lambda old=old: window.row_panel.save_button is not old)  # type: ignore[misc]
+        assert len(window.draft.layer(emacs).mappings) == count
+    window.save()
+
+    # Faders and Buttons aren't Pads: they keep doing what they do, until they're turned off.
+    window.pick("fader-1")
+    assert types()[0] == "Same as the Default Layer" and look("fader-1")[0] == "Volume"
+    next(b for b in window.panel.findChildren(QPushButton) if b.text() == "Turn It Off Here").click()
+    assert window.draft.layer(emacs).find("fader-1") == Mapping_("fader-1", Action("nothing"))
+    window.draft = window.saved
+
+
+def test_the_pad_that_opens_a_layer_stays_on_it(daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    opener = Mapping_("pad-1-8", Action("show_layer", layer="i3"), "white")
+    window.draft = model.with_layer(
+        with_mapping(window.draft, DEFAULT, opener), "i3", (Mapping_("pad-2-1", Action("reboot")),)
+    )
+    window.save()
+    window._switch_layer("i3")
+    window.pick("pad-1-8")
+    assert window._looks(window.draft, "i3")["pad-1-8"].color == "white"
+    assert any("stays here to close it" in w.text() for w in window.panel.findChildren(QLabel))
 
 
 def test_the_buttons_over_the_faders_say_what_they_do(daemon: FakeDaemon, open_window: Open) -> None:

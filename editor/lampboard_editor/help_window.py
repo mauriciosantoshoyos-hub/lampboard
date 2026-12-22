@@ -51,8 +51,11 @@ TOPICS: Sequence[Topic] = (
         ("App layers", "An app's own Pads. They show by themselves while that app is in front."),
         ("Add one", "Put an app on a Pad and leave \u201cAlso add a layer for this app\u201d ticked, or press "
          "+ App Layer."),
-        ("Pads you leave empty", "They do what they do on the Default Layer. To stop one, click it and press "
-         "Turn It Off Here."),
+        ("Pads you leave empty", "They're dark and do nothing. If a layer has no Pads at all, the controller keeps "
+         "showing the Default Layer."),
+        ("Let the Default Layer show through", "For one Pad, pick Same as the Default Layer as its Action Type. For a "
+         "row's empty Pads, click the swatch to its left, then Show the Default Layer Here."),
+        ("Faders and side buttons", "They do the same as on the Default Layer, until you set them on the app's layer."),
         ("The bottom row", "It stays the same on every layer, so it's set on the Default Layer."),
     )),
     ("Faders", (

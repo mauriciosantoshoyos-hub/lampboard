@@ -40,6 +40,10 @@ const (
 	Scroll       ActionType = "scroll"
 	Nothing      ActionType = "nothing"
 
+	// FromDefault has a Pad on an app's Layer do what the Default Layer's does.
+	// Without it, a Pad that isn't set there is off.
+	FromDefault ActionType = "default_layer"
+
 	// Broken stands in for a Pad with a mistake in its file, so that the Pad
 	// lights red. Its Name is the rule that was broken. No file can ask for it.
 	Broken ActionType = "broken"

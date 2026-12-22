@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from .keys import on_keyboard, parse_sequence
 from .layout import Control, Layout
-from .model import BROKEN, DEFAULT, I3, Action, Config, Layer, Mapping_, Override, Translations
+from .model import BROKEN, DEFAULT, FROM_DEFAULT, I3, Action, Config, Layer, Mapping_, Override, Translations
 
 PLAIN = "white"
 
@@ -71,12 +71,20 @@ def is_missing(action: Action, world: World) -> bool:
     return gone or not on_keyboard(world.keyboard, combos)
 
 
-def lookup(config: Config, layer: str, control: str) -> tuple[Mapping_ | None, str]:
-    """Return a Control's Mapping on a Layer and the Layer it comes from, falling through to the Default Layer."""
+def lookup(config: Config, layout: Layout, layer: str, control: str) -> tuple[Mapping_ | None, str]:
+    """Return what a Control does on a Layer, and the Layer that comes from.
+
+    On an app's Layer, Faders, Buttons and the System Row do what the Default Layer says unless they're set there. A Pad
+    is off, unless it's set to come from the Default Layer or it's the one that opened this Layer.
+    """
     own = config.layer(layer).find(control)
-    if own or layer == DEFAULT:
+    if layer == DEFAULT or (own and own.action.type != FROM_DEFAULT):
         return own, layer
-    return config.layer(DEFAULT).find(control), DEFAULT
+    below, where = config.layer(DEFAULT).find(control), layout.by_id[control]
+    opener = below is not None and below.action.type == "show_layer" and below.action.layer == layer
+    if own or where.kind != "pad" or where.system_row or opener:
+        return below, DEFAULT
+    return None, layer
 
 
 def app_color(config: Config, layout: Layout, app: str) -> str:
@@ -145,7 +153,7 @@ def look(
     built_in: Translations,
 ) -> Look:
     """Return how a Control is drawn on a Layer (see spec: Pad Colors)."""
-    mapping, source = lookup(config, layer, control.id)
+    mapping, source = lookup(config, layout, layer, control.id)
     if mapping is None:
         return Look("", "")
     action, inherited = mapping.action, source != layer and not control.system_row

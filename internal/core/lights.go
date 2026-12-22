@@ -58,8 +58,8 @@ func padLight(color string, dim bool) Light {
 }
 
 // padColor returns a Pad's Normal color, or "" for off (see spec: Pad Colors).
-// Rules 1 to 6 are about the Mapping itself, wherever it comes from, so falling
-// through to the Default Layer (rule 7) is the same check on that Mapping.
+// The rules are about the Mapping itself, so they're the same for one that comes
+// through from the Default Layer.
 func (s State) padColor(id layout.ControlID) string {
 	m, from, ok := s.lookup(id)
 	switch {

@@ -13,6 +13,7 @@ from .model import (
     BROKEN,
     DEFAULT,
     FADER_TYPES,
+    FROM_DEFAULT,
     PRESS_TYPES,
     Action,
     Config,
@@ -38,17 +39,20 @@ FIXED_NOTES = {
 """What each Control that can't be mapped does, by role."""
 
 
-def with_permission(shown: Look, config: Config, layer: str, control: str, *, no_permission: bool) -> Look:
+def with_permission(
+    shown: Look, config: Config, layout: Layout, layer: str, control: str, *, no_permission: bool
+) -> Look:
     """Mark a Control that macOS won't let run.
 
     Args:
         shown: How the Control is drawn otherwise.
         config: The Config as it's being edited.
+        layout: The controller.
         layer: The Layer whose tab is open.
         control: The Control's ID.
         no_permission: Whether macOS keeps Lampboard from sending keys.
     """
-    mapping, _ = lookup(config, layer, control)
+    mapping, _ = lookup(config, layout, layer, control)
     return replace(shown, blocked=no_permission and mapping is not None and mapping.action.type in NEED_PERMISSION)
 
 
@@ -61,7 +65,8 @@ def can_move(config: Config, layout: Layout, layer: str, source: str, target: st
     one, two = layout.by_id[source], layout.by_id[target]
     fixed = layer != DEFAULT and (one.system_row or two.system_row)
     alike = one.kind == two.kind and one.mappable and two.mappable
-    return alike and not fixed and config.layer(layer).find(source) is not None
+    own = config.layer(layer).find(source)
+    return alike and not fixed and own is not None and own.action.type != FROM_DEFAULT
 
 
 @dataclass(frozen=True, slots=True)
@@ -89,7 +94,7 @@ def menu_for(
         connected: Whether the Daemon is there to run a test.
     """
     where = layout.by_id[control]
-    mapping, _ = lookup(config, layer, control)
+    mapping, _ = lookup(config, layout, layer, control)
     does = mapping.action.type if mapping else ""
     free = where.mappable and not locked and not (layer != DEFAULT and where.system_row)
     fader = where.kind == "fader"
@@ -97,21 +102,21 @@ def menu_for(
         copy=does not in ("", BROKEN),
         paste=free and copied is not None and copied.action.type in (FADER_TYPES if fader else PRESS_TYPES),
         test=connected and not fader and does not in ("", BROKEN, "nothing"),
-        delete=free and mapping is not None,
+        delete=free and (mapping or config.layer(layer).find(control)) is not None,
     )
 
 
-def without_control(config: Config, layer: str, control: str) -> tuple[Config, str]:
+def without_control(config: Config, layout: Layout, layer: str, control: str) -> tuple[Config, str]:
     """Return the Config with a Control cleared on a Layer, and what to tell the person.
 
-    On an app's Layer, a Control that isn't set there does what the Default Layer says. Clearing one of those turns it
-    off on this Layer, because there's nothing to delete.
+    On an app's Layer, a Fader or Button that isn't set there does what the Default Layer says. Clearing one of those
+    turns it off on this Layer, because there's nothing to delete.
     """
     if config.layer(layer).find(control) is None:
         off = with_mapping(config, layer, Mapping_(control, Action("nothing")))
         return off, "Turned off on this layer. The Default Layer still has it"
     gone = without_mapping(config, layer, control)
-    back = layer != DEFAULT and config.layer(DEFAULT).find(control) is not None
+    back = layer != DEFAULT and lookup(gone, layout, layer, control)[0] is not None
     return gone, "Deleted. It does the same as on the Default Layer again" if back else "Deleted"
 
 
@@ -120,7 +125,7 @@ def fader_button_looks(looks: Mapping[str, Look], config: Config, layout: Layout
     words = {"volume": "Mute", "scroll": "Scroll"}
 
     def use(fader: str) -> str:
-        mapping, _ = lookup(config, layer, fader)
+        mapping, _ = lookup(config, layout, layer, fader)
         return words.get(mapping.action.type, "") if mapping else ""
 
     return {**looks, **{c.id: Look(use(c.fader), "") for c in layout.controls if c.role == "fader_button"}}
@@ -149,7 +154,9 @@ def describe_look(control: Control, shown: Look | None) -> str:
     return f"{describe(control)}: {shown.label or 'not set'}{extra}{color}"
 
 
-def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str, *, no_permission: bool) -> str:
+def note_for(
+    control: Control, mapping: Mapping_ | None, shown: Look, name: str, *, through: bool, no_permission: bool
+) -> str:
     """Return what the panel points out about a Control, or "".
 
     Args:
@@ -157,10 +164,11 @@ def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str,
         mapping: What it does on this Layer, wherever that comes from.
         shown: How it's drawn.
         name: The app whose Layer this is.
+        through: Whether it's set to come from the Default Layer.
         no_permission: Whether macOS keeps Lampboard from sending keys.
     """
     if mapping is None:
-        return ""
+        return "Nothing is set here on the Default Layer, so this Pad is dark for now." if through else ""
     if shown.broken:
         rule = mapping.action.name
         return f"There's a mistake here in this layer's file: {rule}. Pick an action to replace it, or fix the file."
@@ -168,6 +176,10 @@ def note_for(control: Control, mapping: Mapping_ | None, shown: Look, name: str,
         what = {"launch_app": "app", "show_layer": "layer"}.get(mapping.action.type, "shortcut or key")
         lit = "so its Pad lights red. " if control.kind == "pad" else "so it can't run. "
         return f"Missing: this {what} wasn't found on this computer, {lit}Pick another, or scan again."
+    if shown.inherited and through:
+        return "This comes from the Default Layer, and changes along with it. Pick Not set to make it dark here."
+    if shown.inherited and control.kind == "pad":
+        return "This Pad opens this layer, so it stays here to close it again."
     if shown.inherited:
         return (
             f"This comes from the Default Layer. Nothing is set here on {name}'s layer, so there's nothing to clear. "
@@ -199,8 +211,8 @@ def subject_for(
     """
     on_app = layer != DEFAULT
     fixed_row = on_app and control.system_row
-    mapping, source = lookup(config, layer, control.id)
-    own = mapping if source == layer else None
+    mapping, source = lookup(config, shared.layout, layer, control.id)
+    own = config.layer(layer).find(control.id)
     shown = look(config, shared.layout, layer, control, world, overrides, shared.translations)
     name = app_name(layer, world)
     if fixed_row and not locked:
@@ -216,7 +228,14 @@ def subject_for(
         below=mapping if source != layer else None,
         app_layer=on_app,
         color_now=shown.color if own else "",
-        note=note_for(control, mapping, shown, name, no_permission=no_permission),
+        note=note_for(
+            control,
+            mapping,
+            shown,
+            name,
+            no_permission=no_permission,
+            through=own is not None and own.action.type == FROM_DEFAULT,
+        ),
         bad=shown.missing or shown.broken,
         locked=locked,
         offer_layer=offer_layer,

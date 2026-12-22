@@ -156,6 +156,8 @@ func checkMappings(mappings jsondoc.Node, path string, appLayer bool, l layout.L
 		}
 		if !slices.Contains(ActionTypesFor(control.Kind), ActionType(kind.Text)) {
 			add(kind, "/action/type", "doesn't fit this Control")
+		} else if !appLayer && ActionType(kind.Text) == FromDefault {
+			add(kind, "/action/type", "only an app's Layer can use this")
 		}
 	}
 	return out
@@ -166,7 +168,11 @@ func ActionTypesFor(kind layout.Kind) []ActionType {
 	if kind == layout.Fader {
 		return []ActionType{Volume, Scroll, Nothing}
 	}
-	return []ActionType{LaunchApp, SendShortcut, OpenURL, OpenFile, RunCommand, MediaControl, LockScreen, ShutDown, Reboot, ShowLayer, Nothing}
+	press := []ActionType{LaunchApp, SendShortcut, OpenURL, OpenFile, RunCommand, MediaControl, LockScreen, ShutDown, Reboot, ShowLayer, Nothing}
+	if kind == layout.Pad {
+		return append(press, FromDefault)
+	}
+	return press
 }
 
 func text(n jsondoc.Node, name string) string { v, _ := n.Get(name); return v.Text }

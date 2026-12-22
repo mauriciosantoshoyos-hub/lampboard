@@ -27,6 +27,7 @@ class RowPanel(QFrame):
 
     changed = Signal(object)
     cleared = Signal()
+    default_wanted = Signal(bool)
     every_row_wanted = Signal(str)
     save_clicked = Signal()
 
@@ -45,7 +46,15 @@ class RowPanel(QFrame):
         self.message = words("", "quiet")
 
     def show_row(
-        self, number: int, layer: str, now: RowColor | None, pads: int, palette: Sequence[Color], *, dirty: bool
+        self,
+        number: int,
+        layer: str,
+        now: RowColor | None,
+        pads: int,
+        palette: Sequence[Color],
+        *,
+        shows_default: bool | None,
+        dirty: bool,
     ) -> None:
         """Show a row from scratch.
 
@@ -55,6 +64,7 @@ class RowPanel(QFrame):
             now: What the row is colored with, or None if its Pads don't follow one color.
             pads: How many of its Pads are set on this Layer.
             palette: The colors to offer.
+            shows_default: Whether the Default Layer shows through in it, or None if that isn't possible.
             dirty: Whether there's anything to save.
         """
         if number != self.row:
@@ -72,7 +82,13 @@ class RowPanel(QFrame):
         if pads:
             self._add_choices(column, now, palette)
         else:
-            column.addWidget(words("Nothing is set in this row on this layer yet. Set a Pad here first.", "note"))
+            column.addWidget(words("There's nothing to color in this row yet. Set a Pad on this layer first.", "note"))
+        if shows_default is not None:
+            title = "Stop Showing the Default Layer" if shows_default else "Show the Default Layer Here"
+            column.addWidget(words("Empty Pads in this row", "soft"))
+            column.addWidget(row(button(title, lambda: self.default_wanted.emit(not shows_default))))
+            text = "They do what they do on the Default Layer." if shows_default else "They're dark and do nothing."
+            column.addWidget(words(text, "quiet"))
         self.save_button = button("Save", self.save_clicked.emit, "primary")
         self.message = words("", "quiet")
         column.addWidget(self.save_button)

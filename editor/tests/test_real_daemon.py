@@ -136,7 +136,8 @@ def test_the_whole_thing(desk: Desk) -> None:
         {"control":"pad-1-3","color":"teal","action":{"type":"launch_app","app":"gone.desktop"}},
         {"control":"pad-8-1","color":"sky","action":{"type":"send_shortcut","keys":"h i Return"}},
         {"control":"pad-8-5","color":"yellow","action":{"type":"send_shortcut","name":"Redo","keys":"C-S-z"}}]},
-        {"id":"emacs.desktop","mappings":[{"control":"pad-2-1","action":{"type":"send_shortcut","keys":"e m Return"}}]}]}"""
+        {"id":"emacs.desktop","mappings":[{"control":"pad-2-1","action":{"type":"send_shortcut","keys":"e m Return"}},
+        {"control":"pad-1-2","action":{"type":"default_layer"}}]}]}"""
     )
     (config.parent / "editor.conf").write_text("[General]\nsetupDone=true\n")
     assert desk.run(str(desk.home / "bin/lampboard"), "reload") == "Accepted."
@@ -148,6 +149,7 @@ def test_the_whole_thing(desk: Desk) -> None:
     desk.press(56)
     until("Emacs to open", lambda: focused(desk) == "Emacs")
     until("the Emacs layer", lambda: desk.light(48) == (6, 9) and desk.light(4) == (6, 0))
+    assert desk.light(56) == (6, 0) and desk.light(57)[1], "an empty Pad is off, unless it's set to come through"
     time.sleep(2)
     desk.press(48)
     until("typing in Emacs", lambda: (desk.home / "Emacs").read_text() == "em\n")

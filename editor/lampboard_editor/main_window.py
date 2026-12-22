@@ -35,7 +35,20 @@ from .link_client import Link
 from .logbook import Logbook
 from .logs_panel import LogsPanel
 from .mapping_panel import MappingPanel, Subject, missing_part
-from .model import BROKEN, DEFAULT, I3, Action, Config, Layer, Mapping_, Profile, Rejected, Settings, Translations
+from .model import (
+    BROKEN,
+    DEFAULT,
+    FROM_DEFAULT,
+    I3,
+    Action,
+    Config,
+    Layer,
+    Mapping_,
+    Profile,
+    Rejected,
+    Settings,
+    Translations,
+)
 from .outputs import Output, find_outputs
 from .printout import Page, pdf
 from .row_panel import RowPanel
@@ -204,6 +217,7 @@ class MainWindow(QWidget):
         self.view.row_picked.connect(self.pick_row)
         self.row_panel.changed.connect(self._color_row)
         self.row_panel.cleared.connect(self._clear_row)
+        self.row_panel.default_wanted.connect(self._show_default_in_row)
         self.row_panel.every_row_wanted.connect(self._color_every_row)
         self.row_panel.save_clicked.connect(self._save_rows)
         self.view.key_wanted.connect(lambda what: self.edit_control(what, self.selected))
@@ -438,6 +452,7 @@ class MainWindow(QWidget):
             c.id: subjects.with_permission(
                 look(config, shared.layout, layer, c, world, mine, shared.translations),
                 config,
+                shared.layout,
                 layer,
                 c.id,
                 no_permission=self.no_permission,
@@ -466,10 +481,12 @@ class MainWindow(QWidget):
             "A red Pad always means something's wrong."
             if self.layer == DEFAULT
             else "Open these Pads with the i3 Pad on the Default Layer. The same Pad, or Clip Stop, goes back. "
-            "Faded Pads use their Default Layer action."
+            "Faded Pads come from the Default Layer."
             if self.layer == I3
+            else f"No Pads are set on {name}'s layer yet, so the controller keeps showing the Default Layer in {name}."
+            if not any(shared.layout.by_id[m.control].kind == "pad" for m in self.draft.layer(self.layer).mappings)
             else f"{name}'s layer: its Pads start in {name}'s app color, and any of them can have its own. "
-            "Faded Pads use their Default Layer action."
+            "Dark Pads do nothing, and faded ones come from the Default Layer."
         )
         self._send_layer()
 
@@ -509,9 +526,10 @@ class MainWindow(QWidget):
         now = self._row_color(row)
         if now is None and (self.layer, row) not in self._plain_rows:
             now = rows.lone_color(self.draft, layout, self.layer, row, way)
-        pads = sum(rows.row_of(layout, m.control) == row for m in self.draft.layer(self.layer).mappings)
+        pads = rows.pads_set(self.draft, layout, self.layer, row)
+        shown = rows.shows_default(self.draft, layout, self.layer, row)
         title = "Default Layer" if self.layer == DEFAULT else app_name(self.layer, self.world)
-        self.row_panel.show_row(row, title, now, pads, layout.palette, dirty=self.can_save)
+        self.row_panel.show_row(row, title, now, pads, layout.palette, shows_default=shown, dirty=self.can_save)
 
     def _row_color(self, row: int) -> rows.RowColor | None:
         """Return what a row on this Layer is colored with, or None, also if the person picked None for it."""
@@ -530,6 +548,10 @@ class MainWindow(QWidget):
         if wanted != self._plain_rows:
             self._plain_rows = wanted
             self.tools.options.setValue("plainRows", json.dumps(sorted(wanted)))
+
+    def _show_default_in_row(self, on: bool) -> None:
+        layout, row = self.shared.layout, self.row_panel.row
+        self._recolored(rows.with_default_shown(self.draft, layout, self.layer, row, on=on))
 
     def _clear_row(self) -> None:
         """Take a row's color away. Its Pads keep the shades they have, and can be colored one by one."""
@@ -794,7 +816,8 @@ class MainWindow(QWidget):
         if self.settings_panel.dirty:
             self.ask_first(lambda: self.move_control(source, target))
             return
-        swapped = self.draft.layer(self.layer).find(target) is not None
+        there = self.draft.layer(self.layer).find(target)
+        swapped = there is not None and there.action.type != FROM_DEFAULT
         before = self.draft
         self.draft = model.with_moved(before, self.layer, source, target)
         for control in (source, target):
@@ -843,7 +866,7 @@ class MainWindow(QWidget):
         if not getattr(self._menu_for(control), what):
             return
         if what == "copy":
-            self.copied, _ = lookup(self.draft, self.layer, control)
+            self.copied, _ = lookup(self.draft, self.shared.layout, self.layer, control)
             return
         if self.settings_panel.dirty:
             self.ask_first(lambda: self.edit_control(what, control))
@@ -859,7 +882,7 @@ class MainWindow(QWidget):
             self.draft = model.with_pasted(self.draft, self.layer, self.copied, control, colored=pad)
             self._fit_in(before, control)
         else:
-            self.draft, said = subjects.without_control(self.draft, self.layer, control)
+            self.draft, said = subjects.without_control(self.draft, self.shared.layout, self.layer, control)
         if not self._settle_layers(before):
             return
         self._select(control)

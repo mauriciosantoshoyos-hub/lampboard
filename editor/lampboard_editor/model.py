@@ -22,13 +22,19 @@ BROKEN = "broken"
 The Action's name is the rule that was broken, and its command is what the file says, so a save can keep it.
 """
 
+FROM_DEFAULT = "default_layer"
+"""Has a Pad on an app's Layer do what the Default Layer's does. A Pad that isn't set there is off."""
+
 MAX_VERSION = 2**31 - 1
 
 PRESS_TYPES = (
     "launch_app", "send_shortcut", "open_url", "open_file", "run_command",
     "media_control", "lock_screen", "shut_down", "reboot", "show_layer", "nothing",
 )  # fmt: skip
+PAD_TYPES = (*PRESS_TYPES, FROM_DEFAULT)
 FADER_TYPES = ("volume", "scroll", "nothing")
+TYPES = {"pad": PAD_TYPES, "fader": FADER_TYPES}
+"""The Action Types each kind of Control can have. Any other kind has PRESS_TYPES."""
 
 FIELDS: Mapping[str, tuple[str, ...]] = {
     "launch_app": ("app",), "send_shortcut": ("name", "keys"), "open_url": ("url",), "open_file": ("path",),
@@ -268,8 +274,10 @@ def check_mappings(mappings: Node, path: str, app_layer: bool, layout: Layout) -
         elif color and color.text not in layout.colors:
             out.append(Problem(color.index, f"{here}/color", "unknown color"))
         kind = (mapping.get("action") or Node(Kind.OBJECT)).get("type") or Node(Kind.STRING)
-        if kind.text not in (FADER_TYPES if control.kind == "fader" else PRESS_TYPES):
+        if kind.text not in TYPES.get(control.kind, PRESS_TYPES):
             out.append(Problem(kind.index, f"{here}/action/type", "doesn't fit this Control"))
+        elif kind.text == FROM_DEFAULT and not app_layer:
+            out.append(Problem(kind.index, f"{here}/action/type", "only an app's Layer can use this"))
     return out
 
 
@@ -477,11 +485,13 @@ def with_pasted(config: Config, layer: str, copied: Mapping_, control: str, *, c
 def with_moved(config: Config, layer: str, source: str, target: str) -> Config:
     """Return the Config with a Control's Mapping moved to another Control on the same Layer.
 
-    If the other Control has a Mapping there, the two change places.
+    If the other Control has a Mapping there, the two change places. One that comes from the Default Layer makes room
+    instead: somewhere else it would be another Pad.
     """
     places = {source: target, target: source}
     old = config.layer(layer)
-    return _with_layer(config, replace(old, mappings=tuple(_put_on(m, places) for m in old.mappings)))
+    staying = (m for m in old.mappings if not (m.control == target and m.action.type == FROM_DEFAULT))
+    return _with_layer(config, replace(old, mappings=tuple(_put_on(m, places) for m in staying)))
 
 
 def _put_on(mapping: Mapping_, places: Mapping[str, str]) -> Mapping_:

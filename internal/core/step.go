@@ -306,7 +306,7 @@ func run(s State, now Moment, j job) (State, []Effect) {
 		if s.env.Mac {
 			return enqueue(s, j, queued{kind: j.action.Type, media: j.action.Media})
 		}
-	case config.Nothing:
+	case config.Nothing, config.FromDefault:
 		return answered(s, j, "")
 	case config.Broken:
 		return failed(s, j, "config_mistake", 0)

@@ -46,7 +46,8 @@
         { "$ref": "#/$defs/show_layer" },
         { "$ref": "#/$defs/volume" },
         { "$ref": "#/$defs/scroll" },
-        { "$ref": "#/$defs/nothing" }
+        { "$ref": "#/$defs/nothing" },
+        { "$ref": "#/$defs/default_layer" }
       ]
     },
     "keys": { "type": "string", "minLength": 1, "x-maxBytes": 4096, "x-keys": true },
@@ -132,6 +133,10 @@
         "max_speed": { "$ref": "#/$defs/max_speed" }
       }
     },
-    "nothing": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "nothing" } } }
+    "nothing": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "nothing" } } },
+    "default_layer": {
+      "description": "For a Pad on an app's Layer: do what this Pad does on the Default Layer. A Pad that isn't listed is off.",
+      "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "default_layer" } }
+    }
   }
 }

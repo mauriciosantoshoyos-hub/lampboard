@@ -690,7 +690,7 @@ func TestLayersAndColors(t *testing.T) {
 	}
 	r.finish("")
 	if out := r.press("pad-1-2"); len(find[Start](out)) != 0 {
-		t.Fatal("Nothing blocks falling through")
+		t.Fatal("Nothing does nothing")
 	}
 	r.press("side-1")
 	if light("side-1").Mode != Solid || light("pad-1-2").Color != "purple" {
@@ -713,11 +713,48 @@ func TestLayersAndColors(t *testing.T) {
 	}
 }
 
+func TestEmptyPadsOnAnAppsLayer(t *testing.T) {
+	const side = `default|{"control":"side-2","action":{"type":"lock_screen"}}`
+	const through = `emacs.desktop|{"control":"pad-3-1","action":{"type":"default_layer"}}`
+	const throughNothing = `emacs.desktop|{"control":"pad-3-2","action":{"type":"default_layer"}}`
+	const onlyFader = `emacs.desktop|{"control":"fader-3","action":{"type":"scroll"}}`
+	r := newRig(t, false)
+	light := func(id layout.ControlID) Light { return r.s.Lights()[id] }
+	r.load(padApp, padEmacs, padCmd, padCopy, side, volume1, emacsPlay, through, throughNothing)
+	r.do(Focus{Window: 1, App: "emacs.desktop"})
+	if light("pad-1-1").Mode != Off || len(find[Start](r.press("pad-1-1"))) != 0 {
+		t.Fatal("a Pad that isn't set there is off")
+	}
+	if light("pad-3-1").Color != "white" || len(find[Start](r.press("pad-3-1"))) != 1 {
+		t.Fatal("a Pad that's set to come from the Default Layer does")
+	}
+	r.finish("")
+	if light("pad-3-2").Mode != Off || len(find[Start](r.press("pad-3-2"))) != 0 {
+		t.Fatal("there's nothing on the Default Layer")
+	}
+	if light("pad-8-1").Color != "sky" || light("side-2").Mode != Solid {
+		t.Fatal("the System Row and the Buttons keep working")
+	}
+	if m, _, _ := r.s.lookup("fader-1"); m.Action.Type != config.Volume {
+		t.Fatal("the Faders keep working")
+	}
+	r.load(padApp, onlyFader)
+	if light("pad-1-1").Color != "orange" {
+		t.Fatal("a Layer without Pads doesn't turn the controller dark")
+	}
+	r.do(Asked{Conn: 1, Request: link.Request{Type: link.EnterMappingMode, ID: "a"}},
+		Asked{Conn: 1, Request: link.Request{Type: link.SetMappingLayer, ID: "b", Layer: config.Layer{ID: "emacs.desktop"}}})
+	if light("pad-1-1").Mode != Off {
+		t.Fatal("in Mapping Mode the Pads look like the Editor")
+	}
+}
+
 func TestShowLayer(t *testing.T) {
 	const opener = `default|{"control":"pad-1-8","color":"white","action":{"type":"show_layer","layer":"i3"}}`
 	const space = `i3|{"control":"pad-2-1","color":"sky","action":{"type":"run_command","name":"Workspace 1","command":"i3-msg workspace number 1"}}`
 	r := newRig(t, false)
-	r.load(padApp, padEmacs, padCopy, emacsGit, opener, space)
+	const through = `emacs.desktop|{"control":"pad-1-8","action":{"type":"default_layer"}}`
+	r.load(padApp, padEmacs, padCopy, emacsGit, through, opener, space)
 	r.do(Focus{Window: 1, App: "emacs.desktop"})
 	active := func(want config.LayerID, why string) {
 		t.Helper()
@@ -748,7 +785,7 @@ func TestShowLayer(t *testing.T) {
 	r.press("side-1")
 
 	r.press("pad-1-8")
-	r.load(padEmacs, padCopy, emacsGit, opener)
+	r.load(padEmacs, padCopy, emacsGit, through, opener)
 	active("emacs.desktop", "a Layer that's gone")
 	if r.s.Lights()["pad-1-8"].Color != "red" {
 		t.Fatal("its Pad turns red")

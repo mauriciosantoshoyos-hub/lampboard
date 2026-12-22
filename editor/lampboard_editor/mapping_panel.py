@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from .keyboard import Keyboard
 from .layout import Color, Control
-from .model import FADER_TYPES, PRESS_TYPES, Action, Mapping_
+from .model import FADER_TYPES, FROM_DEFAULT, PRESS_TYPES, Action, Mapping_
 from .outputs import Output, find_saved
 from .recorder import Recorder
 from .rows import shade, split
@@ -33,7 +33,7 @@ TITLES: Mapping[str, str] = {
     "launch_app": "Launch App", "send_shortcut": "Send Shortcut", "open_url": "Open URL", "open_file": "Open File",
     "run_command": "Run Command", "media_control": "Media Control", "lock_screen": "Lock Screen",
     "shut_down": "Shut Down", "reboot": "Reboot", "show_layer": "Show Layer", "volume": "Volume",
-    "scroll": "Scroll", "nothing": "Nothing",
+    "scroll": "Scroll", "nothing": "Nothing", FROM_DEFAULT: "Same as the Default Layer",
 }  # fmt: skip
 MEDIA: Mapping[str, str] = {"play_pause": "Play/Pause", "next": "Next", "previous": "Previous"}
 NEEDS: Mapping[str, tuple[str, str]] = {
@@ -47,7 +47,6 @@ FEEL = (("dead_zone", "Dead zone", 2, 50, 13), ("max_speed", "Max speed", 2, 100
 """What can be set for a Volume or a Scroll: the field, its title, and the lowest, highest and usual value."""
 
 DEFAULT_OUTPUT = "Default output"
-SAME = "Same as the Default Layer"
 
 HINTS: Mapping[str, str] = {
     "shut_down": "Asks first: a window says \u201cPress again to shut down\u201d.",
@@ -61,7 +60,7 @@ HINTS: Mapping[str, str] = {
     "scroll": "Works like a joystick. Push up or down to scroll. The further you push, the faster it goes.\n\n"
     "Dead zone: how far from the middle you can move it before anything happens.\n\n"
     "Max speed: how fast it scrolls when it's all the way up or down. One step is one click of a mouse wheel.",
-    "nothing": "Does nothing. On an app's layer, this also stops the Default Layer's action from running.",
+    "nothing": "Does nothing. On an app's layer, this stops what it does on the Default Layer.",
     "show_layer": "Shows another layer's Pads, whatever window is in front. Press it again, or Clip Stop, to go back.",
     "run_command": "Runs in your home folder and stops after 30 seconds. For a program that keeps running, "
     "use Launch App.",
@@ -210,7 +209,7 @@ class MappingPanel(QFrame):
     def action(self) -> Action | None:
         """The Action as it stands in the panel, unsaved edits included, or the Default Layer's if that's what runs."""
         below = self._subject.below if self._subject else None
-        shown = self._draft or below
+        shown = below if self._draft is None or self._draft.action.type == FROM_DEFAULT else self._draft
         return shown.action if shown else None
 
     def _line(self) -> QWidget:
@@ -222,21 +221,22 @@ class MappingPanel(QFrame):
 
     def _add_editor(self, column: QVBoxLayout, subject: Subject, choices: Choices, dirty: bool) -> None:
         self.type_box = QComboBox()
-        types = FADER_TYPES if subject.control.kind == "fader" else PRESS_TYPES
-        self.type_box.addItem(SAME if subject.app_layer else "Not set", "")
+        action = self._draft.action if self._draft else None
+        types: Sequence[str] = FADER_TYPES if subject.control.kind == "fader" else PRESS_TYPES
+        pad = subject.control.kind == "pad"
+        through = subject.app_layer and (not pad or (subject.below is not None and action is None))
+        if pad and subject.app_layer:  # Not set does the same there as Nothing, so that's only offered if it's picked
+            types = [kind for kind in types if kind != "nothing" or (action and action.type == kind)]
+            types = types if through else [FROM_DEFAULT, *types]
+        self.type_box.addItem(TITLES[FROM_DEFAULT] if through else "Not set", "")
         for kind in types:
             self.type_box.addItem(TITLES[kind], kind)
-        action = self._draft.action if self._draft else None
         self.type_box.setCurrentIndex(self.type_box.findData(action.type if action else ""))
         self.type_box.activated.connect(self._pick_type)
         column.addWidget(labelled("Action Type", self.type_box))
         if subject.below:
-            column.addWidget(
-                row(
-                    button("Turn It Off Here", self.off_wanted.emit),
-                    button("Edit on Default Layer", self.default_wanted.emit),
-                )
-            )
+            off = [] if action else [button("Turn It Off Here", self.off_wanted.emit)]
+            column.addWidget(row(*off, button("Edit on Default Layer", self.default_wanted.emit)))
         if action:
             for widget in self._fields(action, choices):
                 column.addWidget(widget)
@@ -248,7 +248,7 @@ class MappingPanel(QFrame):
                 column.addWidget(box)
             if hint := HINTS.get(action.type):
                 column.addWidget(words(hint, "note"))
-            if subject.control.kind == "pad" and action.type != "nothing":
+            if pad and action.type not in ("nothing", FROM_DEFAULT):
                 column.addWidget(self._colors(subject, choices))
         self.test_button = button("Test", self.test_clicked.emit)
         self.save_button = button("Save", self.save_clicked.emit, "primary")
@@ -484,6 +484,8 @@ class MappingPanel(QFrame):
             color = self._draft.color if self._draft and self._subject.mapping else ""
             if not color and self._subject.control.kind == "pad" and not self._subject.app_layer and kind != "nothing":
                 color = "white"
+            if kind == FROM_DEFAULT:
+                color = ""
             self._draft = Mapping_(self._subject.control.id, Action(kind, media=media), color)
         self._report()
 
