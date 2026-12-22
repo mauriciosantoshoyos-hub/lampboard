@@ -32,16 +32,19 @@ The spec won each time.
 - **The held-key check on the Mac skips Caps Lock,** which reads as held for as long as it's on.
 - **On Linux the Editor's own settings are in `editor.conf`,** next to the Config.
 
+## Checked on real hardware
+
+- **The port name on Linux** is "APC mini mk2 Control", on client "APC mini mk2". The Daemon connects to it in both directions.
+
 ## Not tried yet
 
-Nothing here has touched the real controller or a Mac.
+Nothing here has touched a Mac, and little has been confirmed on the real controller.
 
-**The controller.** The numbers come from Akai's protocol document, except the two marked *.
+**The controller.** The numbers come from Akai's protocol document, except the one marked *.
 
 - Every Pad, Button and Fader, and every color.
 - The dim level: channel 1, which is 25%.
-- \* The message that puts the controller back in grid mode, and the one it sends when its mode changes. They come from other people's write-ups, and one person reports that sending it did nothing. If so, Shift with the 6th or 7th Button on the right leaves the controller in its Drum or Note mode until you press it again.
-- \* The port name, "APC mini mk2 Control". On Linux the kernel puts the card's name in front and cuts it off, which gives "APC mini mk2 APC mini mk2 Contr". The first version missed that.
+- \* The message that puts the controller back in grid mode, and the one it sends when its mode changes. These come from other people's write-ups, and one person reports that sending it did nothing. If so, Shift with the 6th or 7th Button on the right leaves the controller in its Drum or Note mode until you press it again.
 
 If a value is wrong, change `tools/make_data.py`, then run `make data` and rebuild.
 

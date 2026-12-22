@@ -33,9 +33,9 @@ type port struct {
 	clientName, portName string
 }
 
-// names returns what a port may be called. The kernel puts the card's name in
-// front of the port's, so the real one is "APC mini mk2 APC mini mk2 Contr", cut
-// off at 31 letters. Some setups leave the card's name out.
+// names returns what a port may be called. A real APC mini mk2 on Linux says
+// "APC mini mk2 Control". Other kernels may put the card's name in front as well,
+// or leave it to the client's name.
 func (p port) names() []string {
 	return []string{p.portName, strings.TrimPrefix(p.portName, p.clientName+" "), p.clientName + " " + p.portName}
 }
