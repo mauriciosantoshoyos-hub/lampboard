@@ -32,13 +32,11 @@ It walks you through setup. Press **Start It Now** to start the Daemon, then **S
 
 **Help:** press **Help** in the Editor, or F1. It explains the pads, colors, layers, faders and commands.
 
-**After an update:**
+**To update, on Guix:**
 
-    git pull
-    guix package -f guix.scm
-    lampboard restart
+    ./start.scm
 
-Then close the Editor and open it again.
+It gets the newest code, installs it and restarts the Daemon. If a step fails, it stops there and says why. Then close the Editor and open it again.
 
 **Ready-made pads, or starting over:** in the Editor, open Settings and press **Reset to Defaults**, or run `lampboard reset`. It puts your apps on the pads by kind, and gives each of them a layer of its own. i3, browsers, kitty, Alacritty, Emacs, gVim, Blender and PCManFM come with ready-made pads there, and the other layers start empty. It asks first, replaces your setup and settings, and keeps a backup. App files you added yourself go too, but start at login and the theme stay. You can also reset only the pads.
 
