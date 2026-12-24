@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"sync"
+	"time"
 
 	"lampboard/internal/midi"
 	"lampboard/internal/platform"
@@ -75,10 +76,14 @@ func (c *Controller) Send(messages []midi.Message) {
 	if c.conn == nil {
 		return
 	}
+	var all []byte
 	for _, m := range messages {
-		if _, err := c.conn.Write(m); err != nil {
-			return // the reader notices too, and unplugs it
-		}
+		all = append(all, m...)
+	}
+	// Whoever is connected may have stopped reading. Stop needs the lock, so this can't wait for them forever.
+	_ = c.conn.SetWriteDeadline(time.Now().Add(time.Second))
+	if _, err := c.conn.Write(all); err != nil {
+		c.conn.Close() // part of a message may be gone, so the rest would make no sense. The reader unplugs it
 	}
 }
 
