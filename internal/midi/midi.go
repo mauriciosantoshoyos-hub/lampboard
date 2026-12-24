@@ -5,6 +5,7 @@ package midi
 import (
 	"bytes"
 	"strings"
+	"time"
 
 	"lampboard/internal/core"
 	"lampboard/internal/layout"
@@ -12,6 +13,13 @@ import (
 
 // MaxSysEx is the longest SysEx message that's kept. A longer one is dropped.
 const MaxSysEx = 64 << 10
+
+// The controller drops messages that come too fast, so no more than about this
+// many go out at once, with a gap before the next ones.
+const (
+	BatchSize = 8
+	BatchGap  = 5 * time.Millisecond
+)
 
 // Message is one complete MIDI message: a channel message of up to 3 bytes, or
 // a whole SysEx including its F0 and F7.
@@ -167,6 +175,20 @@ func Changes(l layout.Layout, now, want map[layout.ControlID]core.Light) []Messa
 			continue
 		}
 		out = append(out, EncodeLight(l, c.ID, light)...)
+	}
+	return out
+}
+
+// Repeat returns the messages that send lights the controller should already
+// show. A shade goes without its plain color, which would flash. A blinking light
+// is left out, because it would start over.
+func Repeat(l layout.Layout, shown map[layout.ControlID]core.Light) []Message {
+	var out []Message
+	for _, c := range l.Controls {
+		light, lit := shown[c.ID]
+		if messages := EncodeLight(l, c.ID, light); lit && light.Mode != core.Blink && len(messages) > 0 {
+			out = append(out, messages[len(messages)-1])
+		}
 	}
 	return out
 }

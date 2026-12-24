@@ -26,8 +26,6 @@ const (
 	controllerID = "apc-mini-mk2"
 	usbID        = "09e8:004f"
 	pressTime    = 15 * time.Second
-	batchSize    = 24 // the controller drops messages that come too fast
-	batchGap     = 15 * time.Millisecond
 )
 
 // report prints what the doctor finds and counts the problems.
@@ -223,8 +221,8 @@ func light(l layout.Layout, probe *linux.Probe, want core.Light) error {
 
 // sendAll sends messages no faster than the controller can take them.
 func sendAll(probe *linux.Probe, messages []midi.Message) error {
-	for ; len(messages) > 0; time.Sleep(batchGap) {
-		n := min(batchSize, len(messages))
+	for ; len(messages) > 0; time.Sleep(midi.BatchGap) {
+		n := min(midi.BatchSize, len(messages))
 		if err := probe.Send(messages[:n]); err != nil {
 			return err
 		}

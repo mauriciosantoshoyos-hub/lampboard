@@ -18,6 +18,8 @@ type fake struct {
 	lights   map[byte][2]byte // by note: channel and velocity
 	sysex    int
 	shaded   map[byte]bool // the Pads that got a shade
+	lose     map[byte]int  // how many more messages about a Pad go missing
+	most     int           // the most messages that came at once
 	held     bool
 	world    core.World
 	fail     map[string]string // an error kind for each kind of call
@@ -27,7 +29,7 @@ type fake struct {
 }
 
 func newFake() *fake {
-	return &fake{lights: map[byte][2]byte{}, shaded: map[byte]bool{}, fail: map[string]string{}, world: core.World{
+	return &fake{lights: map[byte][2]byte{}, shaded: map[byte]bool{}, lose: map[byte]int{}, fail: map[string]string{}, world: core.World{
 		Apps: map[config.AppID]bool{"firefox.desktop": true, "emacs.desktop": true},
 	}}
 }
@@ -57,7 +59,16 @@ func (f *fake) Reconnect()              { f.note("reconnect") }
 func (f *fake) SendMIDI(messages []midi.Message) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.most = max(f.most, len(messages))
 	for _, m := range messages {
+		about := m[1]
+		if m[0] == 0xF0 {
+			about = m[7]
+		}
+		if f.lose[about] > 0 {
+			f.lose[about]--
+			continue
+		}
 		if m[0] == 0xF0 {
 			f.sysex++
 			if len(m) == 16 && m[4] == 0x24 {

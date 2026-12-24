@@ -124,3 +124,14 @@ func FuzzParser(f *testing.F) {
 		}
 	})
 }
+
+func TestRepeat(t *testing.T) {
+	got := Repeat(testLayout(t), map[layout.ControlID]core.Light{
+		"pad-8-1":        {Mode: core.Solid, Color: "sky-3"},
+		"pad-1-1":        {},
+		"fader-button-1": {Mode: core.Blink},
+	})
+	if len(got) != 2 || !reflect.DeepEqual(got[0], Message{0x96, 56, 0}) || got[1][0] != 0xF0 {
+		t.Fatalf("a shade goes on its own, and a blinking light is left out: % X", got)
+	}
+}

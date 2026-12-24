@@ -10,10 +10,12 @@ import (
 	"lampboard/internal/midi"
 )
 
-// The controller drops messages that come too fast, so they go out in batches.
+// touchUps is when everything is sent again after a change, each counted from the
+// one before. The controller doesn't say what it missed, and a Pad it missed would
+// stay wrong until its light changes.
+var touchUps = []time.Duration{300 * time.Millisecond, 1200 * time.Millisecond}
+
 const (
-	batchSize = 24
-	batchGap  = 15 * time.Millisecond
 	// settle is how long the controller may take to start up. It can miss what's
 	// sent before that, so everything is sent once more afterwards.
 	settle = 2 * time.Second
@@ -92,7 +94,7 @@ func (p *painter) next() []midi.Message {
 		if old, known := shown[c.ID]; !lit || known && old == light {
 			continue
 		}
-		if len(out) >= batchSize {
+		if len(out) >= midi.BatchSize {
 			break
 		}
 		out = append(out, midi.EncodeLight(p.layout, c.ID, light)...)
@@ -102,22 +104,78 @@ func (p *painter) next() []midi.Message {
 	return out
 }
 
-// run sends batches until done closes.
+// repeat returns the messages for everything that's shown now.
+func (p *painter) repeat() []midi.Message {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if !p.open {
+		return nil
+	}
+	return midi.Repeat(p.layout, p.shown)
+}
+
+// run sends what changed, and then goes over it again, until done closes.
 func (p *painter) run(done <-chan struct{}) {
+	var due <-chan time.Time
+	var left []time.Duration
 	for {
 		select {
 		case <-done:
 			return
 		case <-p.wake:
-		}
-		for batch := p.next(); len(batch) > 0; batch = p.next() {
-			p.send(batch)
-			select {
-			case <-done:
-				return
-			case <-time.After(batchGap):
+			if !p.sendChanges(done) {
+				continue
+			}
+			left = touchUps
+		case <-due:
+			if p.touchUp(done) {
+				left = touchUps // something changed meanwhile, so start over
 			}
 		}
+		due = nil
+		if len(left) > 0 {
+			due, left = time.After(left[0]), left[1:]
+		}
+	}
+}
+
+// sendChanges sends what changed, and reports whether anything did.
+func (p *painter) sendChanges(done <-chan struct{}) bool {
+	sent := false
+	for batch := p.next(); len(batch) > 0; batch = p.next() {
+		sent = true
+		p.send(batch)
+		if !pause(done) {
+			break
+		}
+	}
+	return sent
+}
+
+// touchUp sends everything again. A change goes first and ends it, because what's
+// left could be out of date. It reports whether there was one.
+func (p *painter) touchUp(done <-chan struct{}) bool {
+	for messages := p.repeat(); len(messages) > 0; {
+		if p.sendChanges(done) {
+			return true
+		}
+		n := min(midi.BatchSize, len(messages))
+		p.send(messages[:n])
+		messages = messages[n:]
+		if !pause(done) {
+			break
+		}
+	}
+	return false
+}
+
+// pause waits between two batches. It reports false if done closed.
+func pause(done <-chan struct{}) bool {
+	select {
+	case <-done:
+		return false
+	case <-time.After(midi.BatchGap):
+		return true
 	}
 }
 
@@ -137,9 +195,9 @@ func (p *painter) dark() {
 	}
 	messages := midi.Changes(p.layout, nil, off)
 	for len(messages) > 0 {
-		n := min(batchSize, len(messages))
+		n := min(midi.BatchSize, len(messages))
 		p.send(messages[:n])
 		messages = messages[n:]
-		time.Sleep(batchGap)
+		time.Sleep(midi.BatchGap)
 	}
 }

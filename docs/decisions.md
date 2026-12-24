@@ -72,6 +72,7 @@ The spec won each time.
 
 Little here has been tried on a Mac, and little has been confirmed on the real controller.
 
+- **Lights that go missing.** On a real controller, a Pad or two sometimes stayed dark after switching layers. The likely cause is messages it dropped, because it never says what it missed. Lights now go out 8 messages at a time instead of 24, and everything is sent twice more after a change, after 0.3 and 1.5 seconds. If a Pad still stays dark, the cause is something else.
 - **Shades on the real controller.** They go out as Akai's RGB message (`F0 47 7F 4F 24`), because its built-in colors don't have them. Akai's document for the APC Key 25 mk2, which works alike, says to send the introduction first. That isn't done here, because it may be what kept the Pads dark. The plain color is sent just before each shade, so a Pad shows that if the shade is ignored. The message is only sent for Pads that have a shade. `lampboard doctor` checks this.
 
 **The controller.** The numbers come from Akai's protocol document, except the one marked *.

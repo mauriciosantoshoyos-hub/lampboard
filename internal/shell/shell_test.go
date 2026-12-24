@@ -16,6 +16,7 @@ import (
 
 	"lampboard/internal/config"
 	"lampboard/internal/core"
+	"lampboard/internal/midi"
 	"lampboard/internal/paths"
 	"lampboard/shared"
 )
@@ -390,6 +391,27 @@ func TestShadesAreOnlySentForShades(t *testing.T) {
 	r := newRig(t, strings.Replace(goodConfig, `"color":"purple"`, `"color":"purple-4"`, 1), "")
 	defer r.stop()
 	r.wait("the shade", func() bool { return r.fake.light(57) == [2]byte{6, 81} && r.fake.shades() == 1 })
+}
+
+// The real controller now and then misses a message, and doesn't say so.
+func TestAMissedLightIsSentAgain(t *testing.T) {
+	r := newRig(t, strings.Replace(goodConfig, `"color":"purple"`, `"color":"purple-4"`, 1), "")
+	defer r.stop()
+	time.Sleep(settle + touchUps[0] + touchUps[1] + 300*time.Millisecond) // until only a change can cause messages
+	r.fake.change(func(f *fake) {
+		f.lights, f.shaded, f.most = map[byte][2]byte{}, map[byte]bool{}, 0
+		f.lose = map[byte]int{56: 1, 57: 3} // the shade's two messages, and the first time they're sent again
+	})
+	r.fake.Post(core.Tray{Pause: true})
+	r.wait("the lost lights", func() bool { return r.fake.light(56)[1] != 0 && r.fake.shades() == 1 })
+	r.fake.change(func(f *fake) {
+		if f.lights[57] != [2]byte{} {
+			t.Error("sending a shade again must not flash its plain color")
+		}
+		if f.most > midi.BatchSize+1 {
+			t.Error("too many messages at once:", f.most)
+		}
+	})
 }
 
 func TestAnotherWindow(t *testing.T) {
