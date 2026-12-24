@@ -32,7 +32,8 @@ FIXED_NOTES = {
     "It can't be mapped.",
     "launch_swap": "Press it, and its light comes on. Until you press it again, every Pad that launches an app does "
     "the opposite of its \u201cIf it's already open\u201d setting: one that brings the app to the front opens "
-    "another window, and the other way around.\n\nThe Pads keep their settings, and everything else works as usual. It can't be mapped.",
+    "another window, and the other way around.\n\n"
+    "The Pads keep their settings, and everything else works as usual. It can't be mapped.",
     "midi_mode": "Press it to leave the controller to music software. Its light comes on, the Pads go dark, and "
     "nothing on the controller does anything in Lampboard: not the Pads, the Faders or the other Buttons. Press it "
     "again to go back.\n\nWhile this Editor is in front, a press only selects it here. It can't be mapped, and your "
