@@ -26,13 +26,9 @@ exec guix repl -- "$here" "$@"
     ((#f . signal) (string-append "it was stopped by signal " (number->string signal)))
     ((code . _) (string-append "it ended with error " (number->string code)))))
 
-(define (run command)
-  "Run COMMAND, a list, and let it print. Return what went wrong, or #f."
-  (match command
-    ((program . _)
-     (if (search-path (parse-path (getenv "PATH")) program)
-         (problem (apply system* command))
-         (string-append program " isn't installed, or isn't on the PATH")))))
+(define (installed? program)
+  "Return whether PROGRAM, a name or a full path, can be run."
+  (search-path (parse-path (getenv "PATH")) program))
 
 (define (installed-lampboard home)
   "Return the lampboard command that Guix just installed under HOME, or the one on the PATH."
@@ -56,16 +52,21 @@ The command comes from a procedure because the last one is only there after the 
   "Run STEP and return whether it worked. If it didn't, say why and what to do."
   (match step
     ((title command advice)
-     (let ((line (command)))
+     (let* ((line (command))
+            (program (car line))
+            (stop (lambda (why what-to-do)
+                    (say "\nStopped at: " title)
+                    (say "Command:    " (string-join line " "))
+                    (say "Problem:    " why)
+                    (say "What to do: " what-to-do)
+                    #f)))
        (say "\n==> " title)
-       (match (run line)
-         (#f #t)
-         (why
-          (say "\nStopped at: " title)
-          (say "Command:    " (string-join line " "))
-          (say "Problem:    " why ". Its own message is above.")
-          (say "What to do: " advice)
-          #f))))))
+       (if (installed? program)
+           (match (problem (apply system* line))
+             (#f #t)
+             (why (stop (string-append why ". Its own message is above.") advice)))
+           (stop (string-append program " isn't installed, or isn't on the PATH.")
+                 "Install it, and then run this again."))))))
 
 (define (all-worked? steps)
   "Run STEPS in order, up to the first one that fails."
