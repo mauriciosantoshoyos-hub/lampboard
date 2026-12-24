@@ -104,6 +104,7 @@ def style_sheet(t: Theme) -> str:
     QPushButton:checked {{ border-color: {t.accent}; }}
     QPushButton#tab {{ color: {t.soft}; border-color: {t.line}; }}
     QPushButton#tab:checked {{ color: {t.text}; border: 2px solid {t.accent}; padding: 6px 13px; }}
+    QPushButton#tab[dragging="true"] {{ background: {t.line}; border-color: {t.accent}; color: {t.text}; }}
     QPushButton#add {{ background: transparent; border: 1px dashed {t.edge}; color: {t.faint}; }}
     QPushButton[recording="true"] {{ background: {t.warn_back}; border-color: {t.accent}; }}
     QListWidget::item {{ padding: 6px 8px; border-radius: 6px; }}

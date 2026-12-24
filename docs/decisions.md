@@ -40,7 +40,7 @@ Choices made while building Lampboard from the spec, and what hasn't been tried 
 - **LibreOffice** can get Pads that launch it too, as the kind `office`.
 - **Record takes over the keyboard,** so i3 can't act on a combo that's being recorded. A combo can also be pressed one key at a time. Because of that, a modifier on its own is only recorded once Done is pressed.
 - **Save Layout as PDF** is new, in Settings.
-- **The Layer tabs have their own row,** and scroll when there are many.
+- **The Layer tabs have their own row,** and scroll when there are many. All but the Default Layer's can be dragged into another order. The Editor remembers it in its own settings, not in the setup, because the Daemon doesn't need it. So it's kept at once, without Save, and Reset to Defaults leaves it alone. New Layers go last. The order is also used in the PDF and in the list of Layers for a Pad.
 
 ## Where the skills and the spec disagree
 

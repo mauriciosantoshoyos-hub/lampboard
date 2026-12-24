@@ -41,6 +41,7 @@ It gets the newest code, installs it and restarts the Daemon. If a step fails, i
 **Ready-made pads, or starting over:** in the Editor, open Settings and press **Reset to Defaults**, or run `lampboard reset`. It puts your apps on the pads by kind, and gives each of them a layer of its own. i3, browsers, kitty, Alacritty, Emacs, gVim, Blender and PCManFM come with ready-made pads there, and the other layers start empty. It asks first, replaces your setup and settings, and keeps a backup. App files you added yourself go too, but start at login and the theme stay. You can also reset only the pads.
 
 - **Drag a pad** in the Editor to move it, or drop it on another one to swap them. **Right-click** one to copy, paste, test or delete it. Then press Save, or Cancel to undo every change since the last save.
+- **Drag a layer's tab** to change the order of the layers. The Default Layer always comes first, and there's nothing to save.
 - **To copy, swap or clear whole rows,** right-click the swatch to a row's left. Pasting puts the row that was there on the clipboard, which is shown above the controller.
 - **To color a whole row,** click the swatch to its left. Pick a color, and whether it fades left to right or right to left. The empty swatch takes the row's color away, so you can color its pads one by one. **Color Every Row** does them all. A pad also has 8 shades of its own to pick from.
 - **The button over a fader** mutes a volume fader's output, or turns a scroll fader off and on.

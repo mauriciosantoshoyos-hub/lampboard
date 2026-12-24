@@ -60,6 +60,7 @@ from .setup_screen import SetupScreen, Step, done_by_daemon, make_step, steps_fo
 from .status import Status, message, status
 from .store import Missing, Problem, Store
 from .store import Setup as SetupFiles
+from .tabs import in_tab_order
 from .theme import DARK, LIGHT, style_sheet
 from .tools import LoginFacts, Tools, has_i3, scan_system
 from .view_rules import Look, World, app_name, look, lookup
@@ -209,6 +210,7 @@ class MainWindow(QWidget):
     def _connect(self) -> None:
         self._finished.connect(self._deliver)
         self.header.layer_picked.connect(self.pick_layer)
+        self.header.layers_ordered.connect(lambda names: self.tools.options.setValue("tabOrder", "\n".join(names)))
         self.header.add_wanted.connect(lambda: self.ask_first(self.add_layer))
         self.header.delete_wanted.connect(lambda: self.ask_first(self.delete_layer))
         self.header.exit_wanted.connect(self.close)
@@ -457,9 +459,16 @@ class MainWindow(QWidget):
 
     def _show_tabs(self) -> None:
         world = self.world
-        names = [each.id for each in self.draft.layers]
+        names = [each.id for each in self._in_order(self.draft)]
         tabs = [(n, "Default Layer" if n == DEFAULT else app_name(n, world)) for n in names]
         self.header.show_tabs(tabs, self.layer, can_edit=not self.read_only)
+
+    def _in_order(self, config: Config) -> tuple[Layer, ...]:
+        """Return a setup's Layers in the order of their tabs.
+
+        The order is the Editor's own, like the theme. The setup's files are the same in any order.
+        """
+        return in_tab_order(config.layers, str(self.tools.options.value("tabOrder", "")).split("\n"))
 
     def _looks(self, config: Config, layer: str) -> Mapping[str, Look]:
         """Return how every Control that can be mapped is drawn on a Layer."""
@@ -517,7 +526,7 @@ class MainWindow(QWidget):
         if fixed := fixed_job(control):
             self.panel.show_text(fixed, subjects.FIXED_NOTES[control.role])
             return
-        layers = [(each.id, app_name(each.id, self.world)) for each in self.draft.layers if each.id != DEFAULT]
+        layers = [(each.id, app_name(each.id, self.world)) for each in self._in_order(self.draft) if each.id != DEFAULT]
         mac = self.tools.system == "mac"
         choices = subjects.choices(shared, self.scan, self.keyboard, layers, self.outputs, mac=mac)
         subject, connected = self._subject(control), self.link.is_connected
@@ -1442,7 +1451,7 @@ class MainWindow(QWidget):
                 self._page_looks(layer.id),
                 "Faded Pads do the same as on the Default Layer.",
             )
-            for layer in self.saved.layers
+            for layer in self._in_order(self.saved)
         ]
         failure = write_atomic(path, pdf(pages, self.shared.layout, self.tools.now().date().isoformat()))
         if failure:

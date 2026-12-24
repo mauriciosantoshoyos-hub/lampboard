@@ -21,6 +21,7 @@ from lampboard_editor.places import make_safe, places
 from lampboard_editor.scan import App, ScanResult, Shortcut, parse_scan, scan_bytes, summary
 from lampboard_editor.status import Cause, Connection, DaemonState, Light, status
 from lampboard_editor.store import Missing, Setup, Store
+from lampboard_editor.tabs import in_tab_order, nearest_slot
 from lampboard_editor.view_rules import World, look
 
 SHARED = data.load(data.find_folder(), "linux")
@@ -47,6 +48,23 @@ CONFIG = Config(
 WORLD = World(
     apps={"emacs.desktop": "Emacs"}, imported=(), builtin_shortcuts=SHARED.shortcuts.keys(), table=SHARED.keysyms.keys()
 )
+
+
+@pytest.mark.parametrize(
+    ("order", "want"),
+    [
+        ([], "default b a c"), (["c", "a"], "default c a b"), (["c", "default", "gone", "b"], "default c b a"),
+        ([""], "default b a c"),
+    ],
+)  # fmt: skip
+def test_layers_go_in_the_order_of_their_tabs(order: list[str], want: str) -> None:
+    layers = [Layer(name) for name in ("b", DEFAULT, "a", "c")]
+    assert " ".join(each.id for each in in_tab_order(layers, order)) == want
+
+
+def test_a_dragged_tab_goes_to_the_nearest_place() -> None:
+    assert [nearest_slot(x, (100, 50), 10) for x in (-500, 0, 54, 56, 139, 141, 900)] == [0, 0, 0, 1, 1, 2, 2]
+    assert nearest_slot(300, (), 10) == 0
 
 
 @pytest.mark.parametrize(

@@ -62,6 +62,7 @@ TOPICS: Sequence[Topic] = (
         ("App layers", "An app's own Pads. They show by themselves while that app is in front."),
         ("Add one", "Put an app on a Pad and leave \u201cAlso add a layer for this app\u201d ticked, or press "
          "+ App Layer."),
+        ("Put them in order", "Drag their tabs. The Default Layer always comes first."),
         ("Pads you leave empty", "They're dark and do nothing. If a layer has no Pads at all, the controller keeps "
          "showing the Default Layer."),
         ("Let the Default Layer show through", "For one Pad, pick Same as the Default Layer as its Action Type. For a "

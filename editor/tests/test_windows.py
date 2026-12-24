@@ -36,6 +36,7 @@ from lampboard_editor.recorder import Recorder
 from lampboard_editor.scan import App, ScanResult
 from lampboard_editor.status import Connection, Light
 from lampboard_editor.store import Setup, Store
+from lampboard_editor.tabs import Tab
 from lampboard_editor.tools import LoginFacts, Tools
 from lampboard_editor.widgets import Section
 
@@ -1078,6 +1079,67 @@ def test_an_older_setup_gets_its_layers_once(qtbot: QtBot, daemon: FakeDaemon, o
     assert window.save()
     window.load()
     assert "emacs.desktop" not in tabs(window)
+
+
+def drag_tab(window: MainWindow, layer: str, by: int, qtbot: QtBot, *, cancel: bool = False) -> None:
+    tab = next(each for each in window.header._shown if each.layer == layer)
+    left, start = Qt.MouseButton.LeftButton, tab.rect().center()
+    fixed = tab.mapToGlobal(start)
+    qtbot.mousePress(tab, left, pos=start)
+    for part in (0.3, 0.7, 1):
+        there = fixed + QPoint(int(by * part), 0)
+        move = QMouseEvent(
+            QEvent.Type.MouseMove, tab.mapFromGlobal(there).toPointF(), there.toPointF(), left, left,
+            Qt.KeyboardModifier(0),
+        )  # fmt: skip
+        QApplication.sendEvent(tab, move)
+    if cancel:
+        qtbot.keyClick(tab, Qt.Key.Key_Escape)
+        QApplication.sendEvent(tab, move)
+    qtbot.mouseRelease(tab, left, pos=tab.mapFromGlobal(fixed + QPoint(by, 0)))
+
+
+def test_dragging_layer_tabs(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tmp_path: Path) -> None:
+    window = open_window()
+    for name in ("a.desktop", "b.desktop", "c.desktop"):
+        window.draft = model.with_layer(window.draft, name, (Mapping_("pad-2-1", Action("nothing")),))
+    assert window.save()
+    window.refresh()
+    qtbot.wait(20)
+
+    def shown(which: MainWindow) -> str:
+        row = which.header._tab_line
+        tabs = [item.widget() for n in range(row.count()) if (item := row.itemAt(n))]
+        found = [each for each in tabs if isinstance(each, Tab)]
+        assert found == sorted(found, key=lambda each: each.x()) and tuple(found) == which.header._shown
+        return " ".join(each.layer.removesuffix(".desktop") for each in found)
+
+    assert shown(window) == "default a b c"
+    drag_tab(window, "a.desktop", 5000, qtbot)
+    assert shown(window) == "default b c a" and window.layer == DEFAULT and not window.dirty
+    drag_tab(window, "c.desktop", -5000, qtbot)
+    assert shown(window) == "default c b a", "nothing goes before the Default Layer"
+    drag_tab(window, DEFAULT, 5000, qtbot)
+    drag_tab(window, "c.desktop", 5000, qtbot, cancel=True)
+    assert shown(window) == "default c b a" and window.layer == DEFAULT
+    assert not window.header._scroller.isActive()
+
+    # A click still opens one, and the order stays, also for the PDF, a new Layer and the next Editor.
+    qtbot.mouseClick(window.header._shown[1], Qt.MouseButton.LeftButton)
+    assert window.layer == "c.desktop" and shown(window) == "default c b a"
+    assert [each.id for each in window._in_order(window.saved)][1:] == ["c.desktop", "b.desktop", "a.desktop"]
+    window.draft = model.with_layer(window.draft, "aa.desktop")
+    window.refresh()
+    assert shown(window) == "default c b a aa"
+    assert shown(open_window()) == "default c b a"
+
+    # Rebuilding the tabs in the middle of a drag ends it.
+    tab = window.header._shown[1]
+    window.header._drag(tab, 5000)
+    window.refresh()
+    window.header._drag(tab, 5000)
+    window.header._drop(True)
+    assert shown(window) == "default c b a aa"
 
 
 def test_coloring_rows(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
