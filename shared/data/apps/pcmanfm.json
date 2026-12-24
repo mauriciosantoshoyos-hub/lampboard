@@ -14,7 +14,11 @@
       "PCManFM: Filter": "C-e",
       "PCManFM: Terminal Here": "F4",
       "PCManFM: Side Pane": "F9",
-      "PCManFM: Two Panes": "F3"
+      "PCManFM: Two Panes": "F3",
+      "PCManFM: Large Icons": "C-3",
+      "PCManFM: Icons": "C-1",
+      "PCManFM: Compact": "C-2",
+      "PCManFM: Details": "C-4"
     },
     "translations": {
       "Find": { "keys": "C-S-f" },
@@ -74,6 +78,15 @@
           "PCManFM: Show Hidden",
           "PCManFM: Filter",
           "Full Screen"
+        ]
+      },
+      {
+        "color": "amber",
+        "shortcuts": [
+          "PCManFM: Large Icons",
+          "PCManFM: Icons",
+          "PCManFM: Compact",
+          "PCManFM: Details"
         ]
       }
     ]
