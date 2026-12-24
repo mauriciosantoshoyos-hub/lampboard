@@ -90,9 +90,10 @@ func (p *painter) next() []midi.Message {
 	}
 	var out []midi.Message
 	for _, c := range p.layout.Controls {
-		light, lit := p.want[c.ID]
-		if old, known := shown[c.ID]; !lit || known && old == light {
-			continue
+		light, wanted := p.want[c.ID]
+		old, known := shown[c.ID]
+		if known && old == light || !known && !wanted {
+			continue // one that isn't wanted any more is turned off, and then left alone
 		}
 		if len(out) >= midi.BatchSize {
 			break
@@ -179,17 +180,17 @@ func pause(done <-chan struct{}) bool {
 	}
 }
 
-// dark turns every light off at once, for a clean stop.
+// dark turns every light that Lampboard uses off at once, for a clean stop.
 func (p *painter) dark() {
 	p.mu.Lock()
-	open := p.open
+	open, want := p.open, p.want
 	p.mu.Unlock()
 	if !open {
 		return
 	}
 	off := map[layout.ControlID]core.Light{}
 	for _, c := range p.layout.Controls {
-		if c.LED.Type != "none" {
+		if _, ours := want[c.ID]; ours {
 			off[c.ID] = core.Light{}
 		}
 	}

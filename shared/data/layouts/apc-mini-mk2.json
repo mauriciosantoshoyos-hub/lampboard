@@ -1164,7 +1164,7 @@
    "y": 7.3500000000000005,
    "w": 0.8,
    "h": 0.6,
-   "role": "side"
+   "role": "midi_mode"
   },
   {
    "id": "fader-button-1",

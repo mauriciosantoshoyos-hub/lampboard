@@ -49,6 +49,7 @@ Then close the Editor and open it again.
 - **App layers** show by themselves when that app is in front. An app you put on a pad gets one too, unless you untick the box. Take its last pad away, and the Editor asks whether its layer should go as well.
 - **To send a shortcut,** click a pad and press **Record a Shortcut**. Press the keys, then Done and Save.
 - **An app that's already open** comes to the front when you press its pad. To open another window instead, change **If it's already open** for that pad.
+- **Stop All Clips,** the button above Shift, turns MIDI Mode on and off. While its light is on, Lampboard leaves the whole controller to your music software.
 - **Shift** opens the Editor from any app.
 - **To close the window in front,** give a pad the Action Type **Close Window**. On the bottom row, it works in every app.
 - **Empty pads on an app's layer** are dark and do nothing. To let the Default Layer show through, pick **Same as the Default Layer** for a pad, or click a row's swatch and press **Show the Default Layer Here**. A layer with no pads at all isn't used, so the controller keeps showing the Default Layer.

@@ -75,6 +75,7 @@ type State struct {
 	Type          string         `json:"type"`
 	ID            string         `json:"id,omitempty"`
 	Paused        bool           `json:"paused"`
+	MIDIMode      bool           `json:"midi_mode"`
 	Locked        bool           `json:"locked"`
 	Halted        bool           `json:"halted"`
 	MappingMode   bool           `json:"mapping_mode"`

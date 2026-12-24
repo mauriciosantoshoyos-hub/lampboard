@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import os
 import shutil
 import socket
@@ -281,3 +282,24 @@ def test_reset_from_a_terminal(desk: Desk) -> None:
     said = desk.run(lampboard, "reset", "--yes")
     assert said.startswith("Reset. Your old files are in ") and said.endswith("The controller has the new pads now.")
     until("the new pads", lambda: desk.light(28) == (6, 0) and desk.light(56)[1] and desk.light(63)[1])
+
+
+def test_midi_mode(desk: Desk) -> None:
+    folder = desk.home / "config/lampboard/apc-mini-mk2"
+    folder.mkdir(parents=True)
+    pads = [{"control": "pad-1-2", "action": {"type": "launch_app", "app": "notes.desktop"}},
+            {"control": "side-8", "action": {"type": "lock_screen"}}]  # fmt: skip
+    (folder / "default.json").write_text(json.dumps({"linux": {"id": "default", "mappings": pads}}))
+    lampboard = str(desk.home / "bin/lampboard")
+    assert desk.run(lampboard, "reload") == "Accepted."
+    until("the Pad", lambda: desk.light(57)[1])
+    desk.press(119)
+    until("only that button being lit", lambda: desk.light(119) == (0, 1) and not desk.light(57)[1])
+    assert "MIDI Mode" in desk.run(lampboard, "status")
+    desk.press(57)
+    time.sleep(0.5)
+    assert not desk.run("xdotool", "search", "--class", "^Notes$")
+    desk.press(119)
+    until("the Pad coming back", lambda: desk.light(57)[1] and not desk.light(119)[1])
+    desk.press(57)
+    until("the Notes window", lambda: focused(desk) == "Notes")

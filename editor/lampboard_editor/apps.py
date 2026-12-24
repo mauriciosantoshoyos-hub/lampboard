@@ -29,6 +29,7 @@ from .model import (
     decode_mapping,
     decode_overrides,
     mappings_json,
+    taken_over,
     version_problem,
 )  # fmt: skip
 from .schema import Problem, check, in_order, join
@@ -259,7 +260,7 @@ def _from_mappings(mappings: Node, root: str, app_layer: bool, known: Sequence[P
         here = f"{root}/mappings/{i}"
         rule = _rule_at(now, here)
         if not rule:
-            out.append(decode_mapping(m))
+            out += [] if taken_over(m, layout) else [decode_mapping(m)]
             continue
         control = layout.by_id.get(text_of(m, "control"))
         if control is None or not control.mappable:

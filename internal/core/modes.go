@@ -306,3 +306,15 @@ func enterMapping(s State, conn int, answer Effect) (State, []Effect) {
 	s, out := closeConfirm(clearInput(s))
 	return s, append(out, info("mapping_mode.on", "Mapping Mode is on"), answer)
 }
+
+// toggleMIDI turns MIDI Mode on or off. While it's on, Lampboard does nothing with
+// the controller, so music software can have it. Afterwards every light is sent
+// again, because that software may have changed them.
+func toggleMIDI(s State) (State, []Effect) {
+	s.midiMode = !s.midiMode
+	if !s.midiMode {
+		return disarmAll(s), []Effect{Repaint{}, info("midi_mode.off", "MIDI Mode is off")}
+	}
+	s, out := closeConfirm(clearInput(s))
+	return s, append(out, info("midi_mode.on", "MIDI Mode is on"))
+}

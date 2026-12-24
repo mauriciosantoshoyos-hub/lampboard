@@ -1140,7 +1140,9 @@ class MainWindow(QWidget):
         self.header.show_status(now)
         self.pause_button.setText("Resume" if state.paused else "Pause")
         self.pause_button.setEnabled(connected and not state.halted)
-        self.view.set_state(connected=connected and state.controller, dim=state.paused or state.locked)
+        self.view.set_state(
+            connected=connected and state.controller, dim=state.paused or state.locked or state.midi_mode
+        )
         self.panel.set_can_test(connected)
         if self.no_permission != self._shown_blocked:
             self._shown_blocked = self.no_permission

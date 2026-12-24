@@ -30,6 +30,10 @@ NEED_PERMISSION = ("send_shortcut", "media_control", "lock_screen", "scroll", "c
 FIXED_NOTES = {
     "clip_stop": "Press it to switch to the Default Layer, and its light comes on. Press it again to go back. "
     "It can't be mapped.",
+    "midi_mode": "Press it to leave the controller to music software. Its light comes on, the Pads go dark, and "
+    "nothing on the controller does anything in Lampboard: not the Pads, the Faders or the other Buttons. Press it "
+    "again to go back.\n\nWhile this Editor is in front, a press only selects it here. It can't be mapped, and your "
+    "music software sees it too.",
     "shift": "Press it to open this Editor, or bring it to the front, from any app. It can't be mapped.",
     "fader_button": "Over a Volume Fader, it mutes that Fader's output, and its light is on while it's muted.\n\n"
     "Over a Scroll Fader, it turns scrolling on or off. The light blinks while the Fader is scrolling, is solid when "

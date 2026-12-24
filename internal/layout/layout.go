@@ -29,6 +29,7 @@ type Role string
 const (
 	NoRole       Role = ""
 	ClipStop     Role = "clip_stop"
+	MIDIMode     Role = "midi_mode"
 	Side         Role = "side"
 	FaderButton  Role = "fader_button"
 	Shift        Role = "shift"

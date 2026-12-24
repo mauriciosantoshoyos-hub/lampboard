@@ -161,6 +161,7 @@ type State struct {
 	window      uint32
 	editorFocus bool
 	clipStop    bool
+	midiMode    bool           // the controller is left to music software
 	opened      config.LayerID // the Layer a Show Layer Pad opened, or ""
 	faders      map[layout.ControlID]fader
 	nextTick    Moment
@@ -316,6 +317,8 @@ func (s State) missing(a config.Action) bool {
 // blocked returns why controller input can't run Actions right now, or "".
 func (s State) blocked() string {
 	switch {
+	case s.midiMode:
+		return "midi_mode"
 	case s.halt != "":
 		return "halted"
 	case s.locked:
@@ -347,7 +350,7 @@ func (s State) LinkState() link.State {
 		return no
 	}
 	return link.State{
-		Type: "state", Paused: s.paused, Locked: s.locked, Halted: s.halt != "", MappingMode: s.mapping.on,
+		Type: "state", Paused: s.paused, Locked: s.locked, Halted: s.halt != "", MappingMode: s.mapping.on, MIDIMode: s.midiMode,
 		Controller: yes(s.connected, "connected", "not_connected"), Permission: string(s.permission),
 		ActiveLayer: s.activeLayer().ID, StatusText: s.StatusText(), Causes: s.causes(),
 		LockDetection: yes(s.lockDetection, "available", "unavailable"),
@@ -364,6 +367,7 @@ func (s State) causes() []link.Cause {
 		}
 	}
 	add(s.halt != "", link.Cause{Code: string(s.halt), ErrorKind: s.haltKind})
+	add(s.midiMode, link.Cause{Code: "midi_mode"})
 	add(s.paused, link.Cause{Code: "paused"})
 	add(s.locked, link.Cause{Code: "locked"})
 	add(!s.connected, link.Cause{Code: "controller_not_connected"})
@@ -395,6 +399,8 @@ func (s State) StatusText() string {
 		return "Halted: logs are full"
 	case string(LogsWrite):
 		return "Halted: can't write logs (" + c.ErrorKind + ")"
+	case "midi_mode":
+		return "MIDI Mode"
 	case "paused":
 		return "Paused"
 	case "locked":

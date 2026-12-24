@@ -43,6 +43,7 @@ class DaemonState:
     """The Daemon's last state message."""
 
     paused: bool = False
+    midi_mode: bool = False
     locked: bool = False
     halted: bool = False
     mapping_mode: bool = False
@@ -75,6 +76,7 @@ def parse_state(doc: Node) -> DaemonState:
     causes = doc.get("causes") or Node(Kind.ARRAY)
     return DaemonState(
         paused=flag("paused"),
+        midi_mode=flag("midi_mode"),
         locked=flag("locked"),
         halted=flag("halted"),
         mapping_mode=flag("mapping_mode"),
@@ -89,11 +91,12 @@ def parse_state(doc: Node) -> DaemonState:
 
 
 _RANK = (
-    "halted_full", "halted_write", "paused", "locked", "controller_not_connected",
+    "halted_full", "halted_write", "midi_mode", "paused", "locked", "controller_not_connected",
     "permission_missing", "config_rejected", "config_problem", "no_x_display",
 )  # fmt: skip
 _WORDS = {
     "halted_full": "Halted: logs are full",
+    "midi_mode": "MIDI Mode",
     "paused": "Paused",
     "locked": "Locked",
     "controller_not_connected": "Controller not connected",

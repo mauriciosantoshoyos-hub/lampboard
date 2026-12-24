@@ -91,7 +91,7 @@ def layout() -> dict[str, object]:
                 "y": n - 1 + (0.15 if n == 8 else 0) + 0.2,
                 "w": 0.8,
                 "h": 0.6,
-                "role": "clip_stop" if n == 1 else "side",
+                "role": {1: "clip_stop", 8: "midi_mode"}.get(n, "side"),
             }
         )
     for n in range(1, 9):

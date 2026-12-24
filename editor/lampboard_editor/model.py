@@ -222,7 +222,7 @@ def parse_config(data: bytes, file: str, book: Rulebook) -> Config | Rejected:
     if isinstance(doc, Rejected):
         return doc
     problems = check_layers(doc, book.layout, same_controller=True)
-    return _reject(file, problems, version_of(doc)) if problems else decode_config(doc)
+    return _reject(file, problems, version_of(doc)) if problems else decode_config(doc, book.layout)
 
 
 def check_layers(doc: Node, layout: Layout, *, same_controller: bool) -> tuple[Problem, ...]:
@@ -263,6 +263,8 @@ def check_mappings(mappings: Node, path: str, app_layer: bool, layout: Layout) -
         if control is None:
             out.append(Problem(name.index, f"{here}/control", "unknown Control"))
             continue
+        if taken_over(mapping, layout):
+            continue
         if not control.mappable:
             out.append(Problem(name.index, f"{here}/control", "this Control can't be mapped"))
         elif name.text in seen:
@@ -283,15 +285,24 @@ def check_mappings(mappings: Node, path: str, app_layer: bool, layout: Layout) -
     return out
 
 
-def decode_config(doc: Node) -> Config:
+def taken_over(mapping: Node, layout: Layout) -> bool:
+    """Say whether a Mapping is for the MIDI Mode Button.
+
+    It could be mapped once, so a setup that still does is fine. It's left out, not refused.
+    """
+    control = layout.by_id.get(text_of(mapping, "control"))
+    return control is not None and control.role == "midi_mode"
+
+
+def decode_config(doc: Node, layout: Layout) -> Config:
     """Turn a checked document into a Config."""
     layers = doc.get("layers") or Node(Kind.ARRAY)
-    return Config(text_of(doc, "controller"), tuple(map(_decode_layer, layers.items)))
+    return Config(text_of(doc, "controller"), tuple(_decode_layer(each, layout) for each in layers.items))
 
 
-def _decode_layer(doc: Node) -> Layer:
+def _decode_layer(doc: Node, layout: Layout) -> Layer:
     mappings = doc.get("mappings") or Node(Kind.ARRAY)
-    return Layer(text_of(doc, "id"), tuple(map(decode_mapping, mappings.items)))
+    return Layer(text_of(doc, "id"), tuple(decode_mapping(m) for m in mappings.items if not taken_over(m, layout)))
 
 
 def decode_mapping(doc: Node) -> Mapping_:
@@ -387,7 +398,7 @@ def parse_profile(data: bytes, file: str, book: Rulebook) -> Profile | Rejected:
         if problems:
             return _reject(file, problems, version_of(doc))
     translations = decode_translations(doc.get("translations") or Node(Kind.OBJECT))
-    return Profile(text_of(doc, "os"), decode_config(doc), translations)
+    return Profile(text_of(doc, "os"), decode_config(doc, book.layout), translations)
 
 
 # Writing

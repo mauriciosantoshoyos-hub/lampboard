@@ -99,7 +99,7 @@ func ParseConfig(data []byte, file string, rules Rules) (Config, *Rejection) {
 	}
 	out := Config{}
 	for _, l := range layers.Items {
-		out.Layers = append(out.Layers, decodeLayer(l))
+		out.Layers = append(out.Layers, decodeLayer(l, rules.Layout))
 	}
 	return out, nil
 }
@@ -141,6 +141,8 @@ func checkMappings(mappings jsondoc.Node, path string, appLayer bool, l layout.L
 		case !known:
 			add(id, "/control", "unknown Control")
 			continue
+		case control.Role == layout.MIDIMode:
+			continue // see takenOver
 		case !control.Mappable():
 			add(id, "/control", "this Control can't be mapped")
 		case seen[id.Text]:
@@ -177,10 +179,20 @@ func ActionTypesFor(kind layout.Kind) []ActionType {
 
 func text(n jsondoc.Node, name string) string { v, _ := n.Get(name); return v.Text }
 
-func decodeLayer(n jsondoc.Node) Layer {
+// takenOver reports whether a Mapping is for the MIDI Mode Button. It could be
+// mapped once, so a setup that still does is fine. It's left out, not refused.
+func takenOver(l layout.Layout, mapping jsondoc.Node) bool {
+	c, _ := l.Control(layout.ControlID(text(mapping, "control")))
+	return c.Role == layout.MIDIMode
+}
+
+func decodeLayer(n jsondoc.Node, l layout.Layout) Layer {
 	out := Layer{ID: LayerID(text(n, "id"))}
 	mappings, _ := n.Get("mappings")
 	for _, m := range mappings.Items {
+		if takenOver(l, m) {
+			continue
+		}
 		action, _ := m.Get("action")
 		out.Mappings = append(out.Mappings, Mapping{
 			Control: layout.ControlID(text(m, "control")), Color: text(m, "color"), Action: decodeAction(action),
@@ -219,7 +231,7 @@ func ParseLayer(id LayerID, mappings jsondoc.Node, rules Rules) (Layer, bool) {
 		len(checkMappings(mappings, "", id != DefaultLayer, rules.Layout)) > 0 {
 		return Layer{}, false
 	}
-	out := decodeLayer(doc)
+	out := decodeLayer(doc, rules.Layout)
 	out.Mappings = append(out.Mappings, broken...)
 	return out, true
 }

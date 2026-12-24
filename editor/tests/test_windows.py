@@ -151,7 +151,7 @@ def test_unfinished_edits_are_kept_from_the_daemon(qtbot: QtBot, daemon: FakeDae
 def test_fixed_controls_open_no_panel(daemon: FakeDaemon, open_window: Open) -> None:
     window = open_window()
     for control, title in {
-        "side-1": "Clip Stop: switches layers", "shift": "Opens the Editor", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
+        "side-1": "Clip Stop: switches layers", "side-8": "MIDI Mode", "shift": "Opens the Editor", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
     }.items():  # fmt: skip
         window.pick(control)
         assert title in [w.text() for w in window.panel.findChildren(type(window.hint))]

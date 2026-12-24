@@ -414,6 +414,29 @@ func TestAMissedLightIsSentAgain(t *testing.T) {
 	})
 }
 
+// In MIDI Mode, the lights belong to whatever music software sets them to.
+func TestMIDIModeLeavesTheLightsAlone(t *testing.T) {
+	r := newRig(t, goodConfig, "")
+	defer r.stop()
+	time.Sleep(settle + touchUps[0] + touchUps[1] + 300*time.Millisecond)
+	r.press(119)
+	r.wait("the Pads going dark", func() bool { return r.fake.light(56)[1] == 0 && r.fake.light(119)[1] == 1 })
+	time.Sleep(touchUps[0] + touchUps[1] + 300*time.Millisecond)
+	theirs := [2]byte{6, 21}
+	r.fake.change(func(f *fake) { f.lights[56], f.lights[0] = theirs, theirs })
+	r.fake.Post(core.Focus{Window: 9, App: "emacs.desktop"})
+	r.fake.Post(core.Sleeping{})
+	r.fake.Post(core.Waking{})
+	time.Sleep(settle + touchUps[0] + touchUps[1] + 300*time.Millisecond)
+	if r.fake.light(56) != theirs || r.fake.light(0) != theirs || r.fake.light(119)[1] != 1 {
+		t.Fatal("their lights were changed", r.fake.light(56), r.fake.light(0), r.fake.light(119))
+	}
+	r.press(119)
+	r.wait("every light coming back", func() bool {
+		return r.fake.light(56)[1] != 21 && r.fake.light(0)[1] != 21 && r.fake.light(119)[1] == 0
+	})
+}
+
 func TestAnotherWindow(t *testing.T) {
 	r := newRig(t, goodConfig, "")
 	defer r.stop()

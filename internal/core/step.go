@@ -175,6 +175,11 @@ func press(s State, now Moment, e Press) (State, []Effect) {
 	if !e.KeyHeld {
 		s.notice = false
 	}
+	// The way out always works, unless nobody is there. In Mapping Mode, a press only
+	// selects the Button, the same as any other.
+	if c.Role == layout.MIDIMode && !s.locked && !s.asleep && (s.midiMode || !s.mapping.on) {
+		return toggleMIDI(s)
+	}
 	why := s.blocked()
 	switch {
 	case why == "mapping_mode":

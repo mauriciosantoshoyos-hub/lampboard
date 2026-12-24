@@ -176,7 +176,7 @@ const (
 	padCopy   = `default|{"control":"pad-8-1","color":"sky","action":{"type":"send_shortcut","name":"Copy","keys":"C-c"}}`
 	padRedo   = `default|{"control":"pad-8-5","color":"sky","action":{"type":"send_shortcut","name":"Redo","keys":"C-S-z"}}`
 	padCmd    = `default|{"control":"pad-3-1","action":{"type":"run_command","command":"sleep 1"}}`
-	sideOff   = `default|{"control":"side-8","action":{"type":"shut_down"}}`
+	sideOff   = `default|{"control":"side-6","action":{"type":"shut_down"}}`
 	sideBoot  = `default|{"control":"side-7","action":{"type":"reboot"}}`
 	volume1   = `default|{"control":"fader-1","action":{"type":"volume"}}`
 	scroll2   = `default|{"control":"fader-2","action":{"type":"scroll"}}`
@@ -321,12 +321,12 @@ func TestConfirmWindow(t *testing.T) {
 	r.load(sideOff, sideBoot, padCmd)
 	open := func() {
 		t.Helper()
-		if out := r.press("side-8"); len(find[ShowConfirm](out)) != 1 || len(find[Start](out)) != 0 {
+		if out := r.press("side-6"); len(find[ShowConfirm](out)) != 1 || len(find[Start](out)) != 0 {
 			t.Fatalf("the first press only asks: %+v", out)
 		}
 	}
 	open()
-	if out := r.press("side-8"); len(find[Start](out)) != 1 || find[Start](out)[0].Action.Type != config.ShutDown || len(find[HideConfirm](out)) != 1 {
+	if out := r.press("side-6"); len(find[Start](out)) != 1 || find[Start](out)[0].Action.Type != config.ShutDown || len(find[HideConfirm](out)) != 1 {
 		t.Fatalf("the second press does it: %+v", out)
 	}
 	open()
@@ -362,7 +362,7 @@ func TestConfirmWindowInATestNeverShutsDown(t *testing.T) {
 	if len(find[ShowConfirm](out)) != 1 || !find[Reply](out)[0].Message.(link.Result).OK {
 		t.Fatalf("%+v", out)
 	}
-	if out := r.press("side-8"); len(find[Start](out)) != 0 {
+	if out := r.press("side-6"); len(find[Start](out)) != 0 {
 		t.Fatal("a press during a test must not shut down")
 	}
 }
@@ -759,6 +759,53 @@ func TestCloseWindow(t *testing.T) {
 	r.wantFail(r.press("pad-8-7"), "no_window")
 }
 
+func TestMIDIMode(t *testing.T) {
+	r := newRig(t, false)
+	r.load(padApp, padCopy, volume1, emacsGit)
+	button := map[layout.ControlID]Light{"side-8": {Mode: Solid}}
+	if r.s.Lights()["side-8"].Mode != Off {
+		t.Fatal("it starts off")
+	}
+	r.press("side-8")
+	if got := r.s.Lights(); !maps.Equal(got, button) || r.s.StatusText() != "MIDI Mode" || !r.s.LinkState().MIDIMode {
+		t.Fatalf("only its own light is Lampboard's: %v, %s", got, r.s.StatusText())
+	}
+	for _, id := range []string{"pad-1-1", "pad-8-1", "side-1", "side-2", "fader-button-1", "shift"} {
+		if out := r.press(id); len(find[Start](out))+len(find[OpenEditor](out))+len(find[ToggleMute](out)) != 0 {
+			t.Errorf("%s did something: %+v", id, out)
+		}
+	}
+	r.do(Move{Control: "fader-1", Value: 64}, Move{Control: "fader-1", Value: 127})
+	for i := 0; i < 10; i++ {
+		r.now += FaderTick
+		if out := r.do(Tick{}); len(find[ChangeVolume](out)) != 0 {
+			t.Fatal("the Faders do nothing")
+		}
+	}
+
+	// It stays on, whatever happens on the computer.
+	r.do(Focus{Window: 5, App: "emacs.desktop"}, Tray{Pause: true}, Tray{Pause: false}, Lock{true})
+	if r.press("side-8"); !maps.Equal(r.s.Lights(), button) {
+		t.Fatal("nobody is there to press it while Locked")
+	}
+	r.do(Lock{false}, Asked{Conn: 1, Request: link.Request{Type: link.EnterMappingMode, ID: "a"}})
+	if !maps.Equal(r.s.Lights(), button) || len(find[Broadcast](r.press("pad-1-1"))) > 1 {
+		t.Fatal("the Editor doesn't take the controller back")
+	}
+
+	// The way out works even then, and every light is sent again.
+	if out := r.press("side-8"); len(find[Repaint](out)) != 1 || r.s.Lights()["pad-1-1"].Mode != Solid {
+		t.Fatalf("back to normal: %+v", out)
+	}
+	if r.press("side-8"); r.s.Lights()["side-8"].Mode != Off {
+		t.Fatal("in Mapping Mode a press only selects it")
+	}
+	r.do(Asked{Conn: 1, Request: link.Request{Type: link.LeaveMappingMode, ID: "b"}}, Focus{Window: 1, App: "firefox.desktop"})
+	if len(find[Start](r.press("pad-1-1"))) != 1 {
+		t.Fatal("the Pads work again")
+	}
+}
+
 func TestShowLayer(t *testing.T) {
 	const opener = `default|{"control":"pad-1-8","color":"white","action":{"type":"show_layer","layer":"i3"}}`
 	const space = `i3|{"control":"pad-2-1","color":"sky","action":{"type":"run_command","name":"Workspace 1","command":"i3-msg workspace number 1"}}`
@@ -807,7 +854,7 @@ func TestPadStatePriority(t *testing.T) {
 	r := newRig(t, false)
 	r.load(padApp, sideOff)
 	r.do(Tray{Pause: true})
-	if r.s.Lights()["pad-1-1"] != (Light{Dim, "orange"}) || r.s.Lights()["side-8"].Mode != Off {
+	if r.s.Lights()["pad-1-1"] != (Light{Dim, "orange"}) || r.s.Lights()["side-6"].Mode != Off {
 		t.Fatal("Paused dims Pads and turns Buttons off")
 	}
 	r.do(HaltStarted{Cause: LogsWrite, Kind: "ENOSPC"})

@@ -28,9 +28,19 @@ const (
 	plainColor   = "white"
 )
 
-// Lights returns what every Control with a light should show (see spec: Pad state priority).
+// Lights returns what every Control with a light should show (see spec: Pad state
+// priority). A Control that isn't in it is turned off once and then left alone. In
+// MIDI Mode that's all of them but its own Button, so music software can use them.
 func (s State) Lights() map[layout.ControlID]Light {
 	out := map[layout.ControlID]Light{}
+	if s.midiMode {
+		for _, c := range s.env.Layout.Controls {
+			if c.Role == layout.MIDIMode {
+				out[c.ID] = Light{Mode: Solid}
+			}
+		}
+		return out
+	}
 	dim := s.paused || s.locked
 	for _, c := range s.env.Layout.Controls {
 		switch {

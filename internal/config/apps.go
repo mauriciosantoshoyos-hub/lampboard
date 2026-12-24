@@ -321,6 +321,9 @@ func (r *appReader) readMappings(mappings jsondoc.Node, appLayer bool) {
 	}
 	for i, m := range mappings.Items {
 		here := fmt.Sprintf("%s/%d", root, i)
+		if takenOver(r.rules.Layout, m) && r.problemAt(here) == "" {
+			continue
+		}
 		control, known := r.rules.Layout.Control(layout.ControlID(text(m, "control")))
 		rule := r.problemAt(here)
 		if rule == "" {
