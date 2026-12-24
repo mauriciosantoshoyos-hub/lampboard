@@ -11,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from lampboard_editor import data, find_apps, i3, logbook, login, model, profiles, starter
+from lampboard_editor import data, find_apps, hotkeys, i3, logbook, login, model, profiles, starter
 from lampboard_editor.apps import AppFile
 from lampboard_editor.files import Backup, Failure, back_up, list_backups, stamped_name, to_delete, write_atomic
 from lampboard_editor.jsondoc import SyntaxProblem, parse, plain, pretty
@@ -237,7 +237,7 @@ def test_a_setup_is_a_folder_with_a_file_for_each_app(tmp_path: Path) -> None:
 
 def test_ready_made_pads_are_saved_as_the_file_that_ships(tmp_path: Path) -> None:
     s = store(tmp_path)
-    config = starter.starter_config(SHARED, {"blender.desktop", "kitty.desktop"}, i3=True)
+    config = starter.starter_config(SHARED, {"blender.desktop", "kitty.desktop"}, manager=model.I3)
     assert s.save_setup(config) is None and set(setup(s).config.layers) == set(config.layers)
     for name in ("blender", "kitty", "i3"):
         shipped = (SHARED.folder / f"data/apps/{name}.json").read_bytes()
@@ -374,7 +374,7 @@ def test_starter_mappings() -> None:
     for system in ("linux", "mac"):
         shared = data.load(SHARED.folder, system)
         everything = {a for apps in shared.starters.values() for a in apps}
-        config = starter.starter_config(shared, everything, i3=False)
+        config = starter.starter_config(shared, everything, manager="")
         assert model.parse_config(model.config_bytes(config), "f", shared.book) == config
         base = config.layer(DEFAULT)
         assert sum(m.action.type == "launch_app" for m in base.mappings) == min(len(everything), 16)
@@ -395,7 +395,7 @@ def test_apps_of_a_kind_are_sorted_by_ready_made_pads_and_name() -> None:
 
 
 def test_the_i3_layer() -> None:
-    config = starter.starter_config(SHARED, {"kitty.desktop", "thunar.desktop"}, i3=True)
+    config = starter.starter_config(SHARED, {"kitty.desktop", "thunar.desktop"}, manager=model.I3)
     assert [layer.id for layer in config.layers] == [DEFAULT, "i3", "kitty.desktop", "thunar.desktop"]
     assert config.layer("thunar.desktop").mappings == (), "an app without ready-made Pads gets an empty Layer"
     base = config.layer(DEFAULT)
@@ -532,3 +532,52 @@ def test_zoom_is_in_the_same_place_in_every_app() -> None:
             continue
         row = [(m.control, m.action.name, m.color) for m in pads if m.control.startswith("pad-4-")]
         assert row == [(f"pad-4-{x}", name, "purple") for x, name in enumerate(zoom, 1)], app
+
+
+def hotkeys_plist(**changes: dict[str, object]) -> str:
+    listed = {number.removeprefix("n"): entry for number, entry in changes.items()}
+    return plistlib.dumps({"AppleSymbolicHotKeys": listed}).decode()
+
+
+def hotkey(on: bool, code: int, modifiers: int) -> dict[str, object]:
+    return {"enabled": on, "value": {"parameters": [65535, code, modifiers], "type": "standard"}}
+
+
+def test_which_mac_shortcuts_are_on() -> None:
+    desktops = {f"macOS: Desktop {n}" for n in range(1, 9)}
+    untouched = hotkeys.parse_trouble(hotkeys_plist())
+    assert untouched == dict.fromkeys(desktops, hotkeys.OFF) and hotkeys.none_on(untouched)
+    some = hotkeys.parse_trouble(
+        hotkeys_plist(
+            n118=hotkey(True, 18, 0x40000), n119=hotkey(False, 19, 0x40000), n120=hotkey(True, 20, 0x80000),
+            n79=hotkey(True, 123, 0x840000), n81=hotkey(False, 124, 0x840000), n32=hotkey(True, 126, 0x940000),
+            n36=hotkey(True, 103, 0x800000), n33={"enabled": True},
+        )
+    )  # fmt: skip
+    assert "macOS: Desktop 1" not in some and not hotkeys.none_on(some)
+    assert some["macOS: Desktop 2"] == hotkeys.OFF and some["macOS: Desktop 3"] == hotkeys.CHANGED
+    assert (
+        set(some) - desktops == {"macOS: Desktop Right", "Mission Control"}
+        and some["Mission Control"] == hotkeys.CHANGED
+    )
+    for junk in ("", "junk", "<plist>", plistlib.dumps([1]).decode()):
+        assert hotkeys.parse_trouble(junk) == {} or hotkeys.none_on(hotkeys.parse_trouble(junk))
+    assert hotkeys.find_trouble(lambda _: (127, "")) == {}, "no warning without knowing"
+
+
+def test_the_mac_shortcuts_it_checks_are_the_ones_it_sends() -> None:
+    mac = data.load(data.find_folder(), "mac")
+    codes = json.loads((mac.folder / "data/mac-keys.json").read_bytes())["keycodes"]
+    bits = {"C": 0x40000, "S": 0x20000, "M": 0x80000, "s": 0x100000}
+    for name, usual in hotkeys._USUAL.items():
+        *mods, key = mac.shortcuts[name].split("-")
+        assert (codes[key], sum(bits[m] for m in mods)) == (usual.code, usual.modifiers), name
+
+
+def test_the_mac_starts_with_its_own_layer() -> None:
+    mac = data.load(data.find_folder(), "mac")
+    config = starter.starter_config(mac, {"com.apple.Safari"}, manager=model.MACOS)
+    opener = config.layer(DEFAULT).find("pad-1-8")
+    assert opener and opener.action == Action("show_layer", layer="macos")
+    first = config.layer("macos").find("pad-2-1")
+    assert first and first.action.keys == "C-1"

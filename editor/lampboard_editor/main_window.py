@@ -22,7 +22,20 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-from . import APP_ID_LINUX, APP_ID_MAC, PROTOCOL, diagnostics, login, model, profiles, reset, rows, starter, subjects
+from . import (
+    APP_ID_LINUX,
+    APP_ID_MAC,
+    PROTOCOL,
+    diagnostics,
+    hotkeys,
+    login,
+    model,
+    profiles,
+    reset,
+    rows,
+    starter,
+    subjects,
+)
 from .apps import AppFile
 from .clipboard import Clip, ClipboardStrip, copy_row, with_row_pasted
 from .controller_view import ControllerView
@@ -41,7 +54,8 @@ from .model import (
     BROKEN,
     DEFAULT,
     FROM_DEFAULT,
-    I3,
+    MACOS,
+    WINDOW_LAYERS,
     Action,
     Config,
     Layer,
@@ -62,7 +76,7 @@ from .store import Missing, Problem, Store
 from .store import Setup as SetupFiles
 from .tabs import in_tab_order
 from .theme import DARK, LIGHT, style_sheet
-from .tools import LoginFacts, Tools, has_i3, scan_system
+from .tools import LoginFacts, Tools, scan_system, window_layer
 from .view_rules import Look, World, app_name, look, lookup
 from .widgets import Notices, words
 
@@ -125,6 +139,7 @@ class MainWindow(QWidget):
         self.has_file = False
         self.login: LoginFacts | None = None
         self.outputs: tuple[Output, ...] = ()
+        self.trouble: Mapping[str, str] = {}  # see hotkeys.py
         self.clip: Clip | None = None
         self._no_layer: frozenset[str] = frozenset()  # Controls whose app shouldn't get a Layer on the next save
         self._kept: frozenset[str] = frozenset()  # apps whose Layer stays though their Pad is gone
@@ -146,6 +161,8 @@ class MainWindow(QWidget):
         self.log.apply(self.settings.log)
         self.load()
         self._look_at_login()
+        self._look_at_hotkeys()
+        self._offer_macos()
         self.log.write("info", "editor.start", "The Editor started")
 
     # Building
@@ -481,6 +498,7 @@ class MainWindow(QWidget):
                 layer,
                 c.id,
                 no_permission=self.no_permission,
+                trouble=self.trouble,
             )
             for c in shared.layout.controls
             if c.mappable
@@ -505,14 +523,19 @@ class MainWindow(QWidget):
             "Every Pad has its own color. A Pad that launches an app also sets that app's color. "
             "A red Pad always means something's wrong."
             if self.layer == DEFAULT
-            else "Open these Pads with the i3 Pad on the Default Layer. The same Pad, or Clip Stop, goes back. "
+            else f"Open these Pads with the {name} Pad on the Default Layer. The same Pad, or Clip Stop, goes back. "
             "Faded Pads come from the Default Layer."
-            if self.layer == I3
+            if self.layer in WINDOW_LAYERS
             else f"No Pads are set on {name}'s layer yet, so the controller keeps showing the Default Layer in {name}."
             if not any(shared.layout.by_id[m.control].kind == "pad" for m in self.draft.layer(self.layer).mappings)
             else f"{name}'s layer: its Pads start in {name}'s app color, and any of them can have its own. "
             "Dark Pads do nothing, and faded ones come from the Default Layer."
         )
+        if self.layer == MACOS and hotkeys.none_on(self.trouble):
+            open_settings = ("Open Keyboard Settings", lambda: _open_url(hotkeys.SETTINGS_PAGE))
+            self.notices.show_notice("desktops", hotkeys.HOW, (open_settings,))
+        else:
+            self.notices.clear_notice("desktops")
         self._send_layer()
 
     def _show_panel(self) -> None:
@@ -615,6 +638,40 @@ class MainWindow(QWidget):
 
         self._in_background(lambda: find_outputs(runner), done)
 
+    def _look_at_hotkeys(self) -> None:
+        """Ask macOS which of its desktop shortcuts are on, and show it if that changed."""
+        if self.tools.system != "mac":
+            return
+        runner = self.tools.runner
+
+        def done(found: object) -> None:
+            if isinstance(found, dict) and found != self.trouble:
+                self.trouble = found
+                self._show_view()
+                if not (self.panel.recorder and self.panel.recorder.recording):
+                    self._show_panel()
+
+        self._in_background(lambda: hotkeys.find_trouble(runner), done)
+
+    def _offer_macos(self) -> None:
+        """Say once, on a Mac that was set up before there was a macOS Layer, that it can be added."""
+        options = self.tools.options
+        if self.tools.system != "mac" or not self.has_file or self.read_only:
+            return
+        if any(each.id == MACOS for each in self.draft.layers):
+            options.setValue("macosOffered", True)
+        if options.value("macosOffered", False, bool):
+            return
+
+        def answer(*, add: bool) -> None:
+            options.setValue("macosOffered", True)
+            self.notices.clear_notice("offer macos")
+            if add:
+                self.ask_first(lambda: self._add_layer(MACOS))
+
+        choices = (("Add It", lambda: answer(add=True)), ("No Thanks", lambda: answer(add=False)))
+        self.notices.show_notice("offer macos", hotkeys.OFFER, choices)
+
     def _offer_layer(self, control: str) -> bool | None:
         """Return whether the box for adding the app's Layer is ticked, or None if there's nothing to offer.
 
@@ -636,6 +693,7 @@ class MainWindow(QWidget):
             self.world,
             self.settings.translations,
             no_permission=self.no_permission,
+            trouble=self.trouble,
             locked=self._locked(self.layer),
             offer_layer=self._offer_layer(control.id),
         )
@@ -753,14 +811,27 @@ class MainWindow(QWidget):
         own = APP_ID_MAC if self.tools.system == "mac" else APP_ID_LINUX
         taken = {own, *(each.id for each in self.draft.layers)}
         apps = [(a.id, a.name) for a in self.scan.apps if a.id not in taken] if self.scan else []
-        if I3 not in taken and has_i3(self.tools):
-            apps = [(I3, "i3 (window manager)"), *apps]
+        manager = window_layer(self.tools)
+        if manager and manager not in taken:
+            title = "macOS (desktops and windows)" if manager == MACOS else "i3 (window manager)"
+            apps = [(manager, title), *apps]
         dialog = AppPicker(apps, taken, scanned=self.scan is not None, parent=self)
         if dialog.exec() and dialog.chosen:
-            self.draft = starter.add_layer(self.draft, self.shared.ready, dialog.chosen)
-            self._switch_layer(dialog.chosen)
-            if self.draft.layer(dialog.chosen).mappings:
-                self.panel.say("These Pads are a start. Change any you like, then press Save.")
+            self._add_layer(dialog.chosen)
+
+    def _add_layer(self, layer: str) -> None:
+        """Add a Layer, with its ready-made Pads if there are any, and open it."""
+        self.draft = starter.add_layer(self.draft, self.shared.ready, layer)
+        self._switch_layer(layer)
+        opened = any(
+            m.action.type == "show_layer" and m.action.layer == layer for m in self.draft.layer(DEFAULT).mappings
+        )
+        if layer in WINDOW_LAYERS and not opened:
+            self.panel.say(
+                "Press Save. Then give a Pad on the Default Layer the Action Type Show Layer, to open these."
+            )
+        elif self.draft.layer(layer).mappings:
+            self.panel.say("These Pads are a start. Change any you like, then press Save.")
 
     def reset_to_defaults(self) -> None:
         """Scan, then ask before putting the Starter Mappings and the usual settings in place of yours."""
@@ -769,7 +840,7 @@ class MainWindow(QWidget):
             if self.scan is None:
                 return
             known = None if self.notices.text_of("settings") else self.settings
-            plan = reset.make_plan(self.tools.shared, self.scan, known, i3=has_i3(self.tools))
+            plan = reset.make_plan(self.tools.shared, self.scan, known, manager=window_layer(self.tools))
             go, only = ("Reset Everything", "Only My Pads") if plan.settings else ("Reset", "")
             answer = Confirm(reset.TITLE, plan.lines, go, self, other=only).exec()
             if not answer:
@@ -1254,6 +1325,7 @@ class MainWindow(QWidget):
             QTimer.singleShot(0, self._update_mapping_mode)
         if event.type() == QEvent.Type.WindowActivate and watched is self:
             QTimer.singleShot(0, self._look_for_changes)
+            QTimer.singleShot(0, self._look_at_hotkeys)
         return super().eventFilter(watched, event)
 
     def _control_used(self, control: str, kind: str, value: int) -> None:
@@ -1630,7 +1702,8 @@ class MainWindow(QWidget):
             return
         if (
             self.store.save_setup(
-                reset.make_plan(self.tools.shared, self.scan, None, i3=has_i3(self.tools)).config, names=self._names()
+                reset.make_plan(self.tools.shared, self.scan, None, manager=window_layer(self.tools)).config,
+                names=self._names(),
             )
             is None
         ):

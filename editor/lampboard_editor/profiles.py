@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 
-from .model import BROKEN, I3, Action, Config, Override, Profile, Settings, Translations
+from .model import BROKEN, WINDOW_LAYERS, Action, Config, Override, Profile, Settings, Translations
 from .view_rules import World, is_missing
 
 _RISKY = {"run_command": "Runs a command", "open_file": "Opens a file", "open_url": "Opens a link"}
@@ -47,7 +47,7 @@ def safety_list(config: Config) -> tuple[str, ...]:
 
 def not_found(config: Config, world: World) -> tuple[str, ...]:
     """Return the apps and named Shortcuts in a setup that aren't on this computer. Files and links aren't checked."""
-    apps = [layer.id for layer in config.layers[1:] if layer.id != I3]
+    apps = [layer.id for layer in config.layers[1:] if layer.id not in WINDOW_LAYERS]
     names: list[str] = []
     for layer in config.layers:
         for m in layer.mappings:

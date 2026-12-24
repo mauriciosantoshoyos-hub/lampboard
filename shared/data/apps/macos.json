@@ -1,0 +1,73 @@
+{
+  "name": "macOS",
+  "kind": "window_manager",
+  "mac": {
+    "id": "macos",
+    "shortcuts": {
+      "macOS: Desktop 1": "C-1",
+      "macOS: Desktop 2": "C-2",
+      "macOS: Desktop 3": "C-3",
+      "macOS: Desktop 4": "C-4",
+      "macOS: Desktop 5": "C-5",
+      "macOS: Desktop 6": "C-6",
+      "macOS: Desktop 7": "C-7",
+      "macOS: Desktop 8": "C-8",
+      "macOS: Desktop Left": "C-Left",
+      "macOS: Desktop Right": "C-Right",
+      "macOS: App Expose": "C-Down",
+      "macOS: Show Desktop": "F11",
+      "macOS: Next Window": "s-grave",
+      "macOS: Hide Others": "M-s-h",
+      "macOS: Capture Tools": "S-s-5",
+      "macOS: Force Quit": "M-s-Escape",
+      "macOS: Capture Screen": "S-s-3",
+      "macOS: Capture Area": "S-s-4"
+    },
+    "layer": [
+      {
+        "color": "sky",
+        "shortcuts": [
+          "macOS: Desktop 1",
+          "macOS: Desktop 2",
+          "macOS: Desktop 3",
+          "macOS: Desktop 4",
+          "macOS: Desktop 5",
+          "macOS: Desktop 6",
+          "macOS: Desktop 7",
+          "macOS: Desktop 8"
+        ]
+      },
+      {
+        "color": "green",
+        "shortcuts": [
+          "macOS: Desktop Left",
+          "macOS: Desktop Right",
+          "Mission Control",
+          "macOS: App Expose",
+          "macOS: Show Desktop"
+        ]
+      },
+      {
+        "color": "yellow",
+        "shortcuts": [
+          "Full Screen",
+          "Minimize",
+          "Hide App",
+          "macOS: Hide Others",
+          "macOS: Next Window",
+          "Switch App"
+        ]
+      },
+      {
+        "color": "blue",
+        "shortcuts": [
+          "Spotlight",
+          "macOS: Capture Screen",
+          "macOS: Capture Area",
+          "macOS: Capture Tools",
+          "macOS: Force Quit"
+        ]
+      }
+    ]
+  }
+}

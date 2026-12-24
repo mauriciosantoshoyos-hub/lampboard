@@ -8,10 +8,10 @@ from dataclasses import dataclass
 from . import starter
 from .data import Shared
 from .files import Failure
-from .model import I3, Config, Rejected, Settings
+from .model import WINDOW_LAYERS, Config, Rejected, Settings
 from .scan import ScanResult
 from .store import Problem, Store
-from .tools import Tools, has_i3, scan_system
+from .tools import Tools, scan_system, window_layer
 
 TITLE = "Reset to defaults?"
 
@@ -25,7 +25,7 @@ class Plan:
     lines: tuple[str, ...]
 
 
-def make_plan(shared: Shared, scan: ScanResult, settings: Settings | None, *, i3: bool) -> Plan:
+def make_plan(shared: Shared, scan: ScanResult, settings: Settings | None, *, manager: str) -> Plan:
     """Return what a reset would do on this computer, with the words to ask about it.
 
     Start at login stays as it is, because it's part of how the system is set up.
@@ -34,10 +34,10 @@ def make_plan(shared: Shared, scan: ScanResult, settings: Settings | None, *, i3
         shared: The files that ship with Lampboard.
         scan: The apps that are installed.
         settings: What's set now, or None if the Settings file can't be used.
-        i3: Whether i3 is running.
+        manager: The window manager's Layer, or "" for none.
     """
-    config = starter.starter_config(shared, {a.id for a in scan.apps}, i3=i3)
-    names = {a.id: a.name for a in scan.apps} | {I3: "i3"}
+    config = starter.starter_config(shared, {a.id for a in scan.apps}, manager=manager)
+    names = {a.id: a.name for a in scan.apps} | WINDOW_LAYERS
     layers = ", ".join(names.get(each.id, each.id) for each in config.layers[1:]) or "none"
     usual = Settings(start_at_login=settings.start_at_login if settings else False)
     changed = usual != settings
@@ -83,7 +83,7 @@ def from_terminal(
     now = store.load_settings()
     settings = None if isinstance(now, (Rejected, Failure)) else now if isinstance(now, Settings) else Settings()
     scan = scan_system(tools)
-    plan = make_plan(tools.shared, scan, settings, i3=has_i3(tools))
+    plan = make_plan(tools.shared, scan, settings, manager=window_layer(tools))
     lines = (plan.lines[0], plan.lines[-1]) if pads_only else plan.lines
     if not yes:
         try:

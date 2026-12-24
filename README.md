@@ -38,7 +38,7 @@ It walks you through setup. Press **Start It Now** to start the Daemon, then **S
 
 It gets the newest code, installs it and restarts the Daemon. If a step fails, it stops there and says why. Then close the Editor and open it again.
 
-**Ready-made pads, or starting over:** in the Editor, open Settings and press **Reset to Defaults**, or run `lampboard reset`. It puts your apps on the pads by kind, and gives each of them a layer of its own. i3, browsers, kitty, Alacritty, Emacs, gVim, Blender and PCManFM come with ready-made pads there, and the other layers start empty. It asks first, replaces your setup and settings, and keeps a backup. App files you added yourself go too, but start at login and the theme stay. You can also reset only the pads.
+**Ready-made pads, or starting over:** in the Editor, open Settings and press **Reset to Defaults**, or run `lampboard reset`. It puts your apps on the pads by kind, and gives each of them a layer of its own. i3, macOS, browsers, kitty, Alacritty, Emacs, gVim, Blender and PCManFM come with ready-made pads there, and the other layers start empty. It asks first, replaces your setup and settings, and keeps a backup. App files you added yourself go too, but start at login and the theme stay. You can also reset only the pads.
 
 - **Drag a pad** in the Editor to move it, or drop it on another one to swap them. **Right-click** one to copy, paste, test or delete it. Then press Save, or Cancel to undo every change since the last save.
 - **Drag a layer's tab** to change the order of the layers. The Default Layer always comes first, and there's nothing to save.
@@ -53,7 +53,8 @@ It gets the newest code, installs it and restarts the Daemon. If a step fails, i
 - **Shift** opens the Editor from any app.
 - **To close the window in front,** give a pad the Action Type **Close Window**. On the bottom row, it works in every app.
 - **Empty pads on an app's layer** are dark and do nothing. To let the Default Layer show through, pick **Same as the Default Layer** for a pad, or click a row's swatch and press **Show the Default Layer Here**. A layer with no pads at all isn't used, so the controller keeps showing the Default Layer.
-- **i3's layer** opens with the i3 pad. Press it again, or Clip Stop, to go back.
+- **The i3 and macOS layers** have pads for desktops and windows. The pad named i3 or macOS opens them. Press it again, or Clip Stop, to go back.
+- **To switch desktops on a Mac,** turn on Switch to Desktop 1, and the others you use, in System Settings, under Keyboard > Keyboard Shortcuts > Mission Control. macOS leaves them off, and only lists desktops you already have. The Editor marks the pads that won't work until then.
 - **Save Layout as PDF**, also in Settings, makes one page per layer to print.
 
 **Control the Daemon:**

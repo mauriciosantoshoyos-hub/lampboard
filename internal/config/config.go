@@ -15,7 +15,8 @@ const MaxVersion = 1<<31 - 1
 // AppID is a desktop ID on Linux, or a bundle ID on Mac.
 type AppID string
 
-// LayerID is "default", an App ID, or "i3" for the window manager's own Layer.
+// LayerID is "default", an App ID, or "i3" or "macos"
+// for the Layer that manages windows.
 type LayerID string
 
 // DefaultLayer is the Layer that's always active underneath.

@@ -15,6 +15,10 @@ from .schema import Checker, Problem, check, in_order, join
 DEFAULT = "default"
 I3 = "i3"
 """The Layer for the window manager. It isn't an app, so only a Show Layer Pad opens it."""
+MACOS = "macos"
+"""The same for macOS, where the system itself manages the windows."""
+WINDOW_LAYERS = {I3: "i3", MACOS: "macOS"}
+"""The Layers that aren't about an app, and what they're called."""
 
 BROKEN = "broken"
 """Stands in for a Pad with a mistake in its file, so that it lights red. No file can ask for it.

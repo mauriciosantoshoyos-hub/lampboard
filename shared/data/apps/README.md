@@ -43,7 +43,7 @@ No other file has to change. Good ones to copy:
 | Field | What it is |
 |---|---|
 | `name` | the app's name |
-| `kind` | `browser`, `terminal`, `editor`, `graphics`, `office`, `files`, `mail` or `music`. Apps of one kind sit together. `window_manager` is only for i3 so far |
+| `kind` | `browser`, `terminal`, `editor`, `graphics`, `office`, `files`, `mail` or `music`. Apps of one kind sit together. `window_manager` is only for i3 and macOS itself |
 | `linux`, `mac` | the rest, for each system. Leave out one the app isn't on |
 | `schema` | the version of this format. Leave it out, or write 1 |
 

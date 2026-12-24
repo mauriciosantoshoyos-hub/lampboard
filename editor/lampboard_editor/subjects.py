@@ -6,6 +6,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, replace
 
 from .data import Shared
+from .hotkeys import trouble_with
 from .keyboard import Keyboard
 from .layout import Control, Layout, describe, fixed_job
 from .mapping_panel import Choices, Subject
@@ -48,9 +49,10 @@ FIXED_NOTES = {
 
 
 def with_permission(
-    shown: Look, config: Config, layout: Layout, layer: str, control: str, *, no_permission: bool
-) -> Look:
-    """Mark a Control that macOS won't let run.
+    shown: Look, config: Config, layout: Layout, layer: str, control: str,
+    *, no_permission: bool, trouble: Mapping[str, str],
+) -> Look:  # fmt: skip
+    """Mark a Control that does nothing on this Mac for now.
 
     Args:
         shown: How the Control is drawn otherwise.
@@ -59,9 +61,13 @@ def with_permission(
         layer: The Layer whose tab is open.
         control: The Control's ID.
         no_permission: Whether macOS keeps Lampboard from sending keys.
+        trouble: The Shortcuts that are turned off in macOS, or have other keys there.
     """
     mapping, _ = lookup(config, layout, layer, control)
-    return replace(shown, blocked=no_permission and mapping is not None and mapping.action.type in NEED_PERMISSION)
+    if mapping is None:
+        return shown
+    kept_out = no_permission and mapping.action.type in NEED_PERMISSION
+    return replace(shown, blocked=kept_out or bool(trouble_with(mapping.action, trouble)))
 
 
 def can_move(config: Config, layout: Layout, layer: str, source: str, target: str) -> bool:
@@ -163,8 +169,9 @@ def describe_look(control: Control, shown: Look | None) -> str:
 
 
 def note_for(
-    control: Control, mapping: Mapping_ | None, shown: Look, name: str, *, through: bool, no_permission: bool
-) -> str:
+    control: Control, mapping: Mapping_ | None, shown: Look, name: str,
+    *, through: bool, no_permission: bool, trouble: Mapping[str, str],
+) -> str:  # fmt: skip
     """Return what the panel points out about a Control, or "".
 
     Args:
@@ -174,6 +181,7 @@ def note_for(
         name: The app whose Layer this is.
         through: Whether it's set to come from the Default Layer.
         no_permission: Whether macOS keeps Lampboard from sending keys.
+        trouble: The Shortcuts that are turned off in macOS, or have other keys there.
     """
     if mapping is None:
         return "Nothing is set here on the Default Layer, so this Pad is dark for now." if through else ""
@@ -197,12 +205,14 @@ def note_for(
         return f"This shortcut has no match in {name}, so the Pad goes dark there."
     if no_permission and mapping.action.type in NEED_PERMISSION:
         return "\u26a0 This won't run until Lampboard is allowed under Accessibility."
+    if why := trouble_with(mapping.action, trouble):
+        return f"\u26a0 {why}"
     return ""
 
 
 def subject_for(
     control: Control, config: Config, layer: str, shared: Shared, world: World, overrides: Translations,
-    *, no_permission: bool, locked: str, offer_layer: bool | None = None,
+    *, no_permission: bool, trouble: Mapping[str, str], locked: str, offer_layer: bool | None = None,
 ) -> Subject:  # fmt: skip
     """Return everything the Mapping panel shows about a Control on a Layer.
 
@@ -214,6 +224,7 @@ def subject_for(
         world: What this computer has.
         overrides: Your own Translations.
         no_permission: Whether macOS keeps Lampboard from sending keys.
+        trouble: The Shortcuts that are turned off in macOS, or have other keys there.
         locked: Why nothing can be edited on this Layer, or "".
         offer_layer: Whether the box for adding the app's Layer is ticked, or None for no box.
     """
@@ -242,6 +253,7 @@ def subject_for(
             shown,
             name,
             no_permission=no_permission,
+            trouble=trouble,
             through=own is not None and own.action.type == FROM_DEFAULT,
         ),
         bad=shown.missing or shown.broken,

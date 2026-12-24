@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import json
+import plistlib
 import zipfile
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from typing import TypeAlias
@@ -26,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from lampboard_editor import login, model, reset, rows, subjects
+from lampboard_editor import data, login, model, reset, rows, starter, subjects
 from lampboard_editor.dialogs import AppPicker, Confirm
 from lampboard_editor.files import Failure
 from lampboard_editor.keyboard import Keyboard
@@ -197,7 +198,7 @@ def test_ready_made_layers(
         DEFAULT, "emacs.desktop", "firefox.desktop", "kitty.desktop",
     ]  # fmt: skip
     assert list(tools.places.config.glob("apc-mini-mk2/backups/*.bak")), "the old setup is backed up"
-    monkeypatch.setattr("lampboard_editor.main_window.has_i3", lambda _: True)
+    monkeypatch.setattr("lampboard_editor.main_window.window_layer", lambda _: "i3")
 
     def choose(self: AppPicker) -> int:
         assert self.list.item(0).text() == "i3 (window manager)"
@@ -1140,6 +1141,40 @@ def test_dragging_layer_tabs(qtbot: QtBot, daemon: FakeDaemon, open_window: Open
     window.header._drag(tab, 5000)
     window.header._drop(True)
     assert shown(window) == "default c b a aa"
+
+
+def test_the_mac_layer_says_what_to_turn_on(qtbot: QtBot, daemon: FakeDaemon, open_window: Open, tools: Tools) -> None:
+    shared = data.load(data.find_folder(), "mac")
+    listed: dict[str, object] = {}
+
+    def runner(args: Sequence[str]) -> tuple[int, str]:
+        return (0, plistlib.dumps({"AppleSymbolicHotKeys": listed}).decode()) if args[0] == "defaults" else (127, "")
+
+    before = Config("apc-mini-mk2", (Layer(DEFAULT, starter.system_row(shared.shortcuts)),))
+    assert Store(tools.places.config, shared.book, tools.now, shared.apps).save_setup(before) is None
+    window = open_window(shared=shared, system="mac", runner=runner)
+    qtbot.waitUntil(lambda: bool(window.trouble))
+
+    # A Mac that was set up earlier is told about the layer, once.
+    assert "ready-made layer for macOS" in window.notices.text_of("offer macos")
+    window.notices.press("offer macos", "Add It")
+    assert window.layer == "macos" and not window.notices.text_of("offer macos")
+    assert "Switch to Desktop 1" in window.notices.text_of("desktops")
+    assert window._looks(window.draft, "macos")["pad-2-1"].blocked
+    assert not window._looks(window.draft, "macos")["pad-3-1"].blocked, "this one is on to begin with"
+    assert window.save()
+    window.pick("pad-2-3")
+    assert any("Turn on Switch to Desktop 3" in w.text() for w in window.panel.findChildren(QLabel))
+    assert window._looks(window.draft, DEFAULT)["pad-1-8"].blocked, "its Pad leads there"
+
+    # Turning one on in System Settings is noticed when the person comes back.
+    listed["118"] = {"enabled": True, "value": {"parameters": [65535, 18, 262144], "type": "standard"}}
+    window._look_at_hotkeys()
+    qtbot.waitUntil(lambda: not window.notices.text_of("desktops"))
+    now = window._looks(window.draft, "macos")
+    assert not now["pad-2-1"].blocked and now["pad-2-2"].blocked
+    assert not window._looks(window.draft, DEFAULT)["pad-1-8"].blocked
+    assert not open_window(shared=shared, system="mac", runner=runner).notices.text_of("offer macos")
 
 
 def test_coloring_rows(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:

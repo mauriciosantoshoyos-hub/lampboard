@@ -158,11 +158,25 @@ bool lb_key_held(void) {
     return false;
 }
 
+// What a real keyboard adds to these keys. Without it, macOS ignores its own
+// shortcuts that use them, such as Control and an arrow for switching desktops.
+static CGEventFlags extra(CGKeyCode code) {
+    switch (code) {
+    case 123: case 124: case 125: case 126: // the arrows
+        return kCGEventFlagMaskSecondaryFn | kCGEventFlagMaskNumericPad;
+    case 122: case 120: case 99: case 118: case 96: case 97: case 98: case 100: case 101: case 109: case 103: case 111: // F1 to F12
+    case 105: case 107: case 113: case 106: case 64: case 79: case 80: case 90: // F13 to F20
+    case 114: case 115: case 116: case 117: case 119: case 121: // Help, Home, Page Up, Delete, End, Page Down
+        return kCGEventFlagMaskSecondaryFn;
+    }
+    return 0;
+}
+
 void lb_key(uint16_t code, bool down, uint64_t flags) {
     CGEventSourceRef from = CGEventSourceCreate(kCGEventSourceStatePrivate);
     CGEventRef event = CGEventCreateKeyboardEvent(from, code, down);
     if (event) {
-        CGEventSetFlags(event, flags);
+        CGEventSetFlags(event, flags | extra(code));
         CGEventPost(kCGHIDEventTap, event);
         CFRelease(event);
     }

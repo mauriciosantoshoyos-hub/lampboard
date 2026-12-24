@@ -8,7 +8,7 @@ from itertools import chain, zip_longest
 
 from .data import Shared
 from .layout import Layout
-from .model import DEFAULT, I3, Action, Config, Layer, Mapping_, with_layer, with_mapping
+from .model import DEFAULT, WINDOW_LAYERS, Action, Config, Layer, Mapping_, with_layer, with_mapping
 
 
 def system_row(shortcuts: Mapping[str, str]) -> tuple[Mapping_, ...]:
@@ -56,15 +56,15 @@ def pick_apps(starters: Mapping[str, tuple[str, ...]], installed: Collection[str
 def add_layer(config: Config, ready: Mapping[str, tuple[Mapping_, ...]], layer: str) -> Config:
     """Return the Config with a Layer added, ready-made if there's one for it.
 
-    i3 also gets a Pad that opens it, on the first free Pad of the top row counting from the right.
+    The i3 and macOS Layers also get a Pad that opens them, on the first free Pad of the top row from the right.
     """
     out = with_layer(config, layer, ready.get(layer, ()))
     base = config.layer(DEFAULT)
     opened = any(m.action.type == "show_layer" and m.action.layer == layer for m in base.mappings)
     free = next((f"pad-1-{x}" for x in range(8, 0, -1) if base.find(f"pad-1-{x}") is None), "")
-    if layer != I3 or opened or not free:
+    if layer not in WINDOW_LAYERS or opened or not free:
         return out
-    return with_mapping(out, DEFAULT, Mapping_(free, Action("show_layer", layer=I3), "white"))
+    return with_mapping(out, DEFAULT, Mapping_(free, Action("show_layer", layer=layer), "white"))
 
 
 def launched(config: Config) -> tuple[str, ...]:
@@ -96,7 +96,7 @@ def left_behind(config: Config, before: Config) -> tuple[str, ...]:
     return tuple(app for app in launched(before) if app not in now and app in layers)
 
 
-def starter_config(shared: Shared, installed: Collection[str], *, i3: bool) -> Config:
+def starter_config(shared: Shared, installed: Collection[str], *, manager: str) -> Config:
     """Return the Starter Mappings: apps from the top left, Volume on Fader 1, Scroll on Fader 2, and the System Row.
 
     Every app gets a Layer, ready-made if there's one for it. Apps can take up two rows, but on a ready-made Layer only
@@ -105,9 +105,9 @@ def starter_config(shared: Shared, installed: Collection[str], *, i3: bool) -> C
     Args:
         shared: The files that ship with Lampboard.
         installed: The App IDs on this computer.
-        i3: Whether i3 is running, so it gets a Layer and the last Pad of the top row.
+        manager: The window manager's Layer, which gets the last Pad of the top row, or "" for none.
     """
-    spots = [f"pad-{y}-{x}" for y in (1, 2) for x in range(1, 9) if not (i3 and (y, x) == (1, 8))]
+    spots = [f"pad-{y}-{x}" for y in (1, 2) for x in range(1, 9) if not (manager and (y, x) == (1, 8))]
     picked = pick_apps(shared.starters, installed, len(spots))
     palette = shared.layout.palette
     apps = tuple(
@@ -116,5 +116,5 @@ def starter_config(shared: Shared, installed: Collection[str], *, i3: bool) -> C
     )
     faders = (Mapping_("fader-1", Action("volume")), Mapping_("fader-2", Action("scroll")))
     base = Config(shared.layout.id, (Layer(DEFAULT, (*apps, *system_row(shared.shortcuts), *faders)),))
-    layers = (*((I3,) if i3 else ()), *picked)
+    layers = (*((manager,) if manager else ()), *picked)
     return reduce(lambda config, layer: add_layer(config, shared.ready, layer), layers, base)

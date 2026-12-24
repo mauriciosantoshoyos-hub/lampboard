@@ -8,7 +8,7 @@ from dataclasses import dataclass
 
 from .keys import on_keyboard, parse_sequence
 from .layout import Control, Layout
-from .model import BROKEN, DEFAULT, FROM_DEFAULT, I3, Action, Config, Layer, Mapping_, Override, Translations
+from .model import BROKEN, DEFAULT, FROM_DEFAULT, WINDOW_LAYERS, Action, Config, Layer, Mapping_, Override, Translations
 
 PLAIN = "white"
 
@@ -40,7 +40,7 @@ class Look:
     broken: bool = False
     """Its file has a mistake."""
     blocked: bool = False
-    """macOS won't let it run until Lampboard is allowed under Accessibility."""
+    """macOS won't do it for now: Lampboard isn't allowed under Accessibility, or the shortcut is turned off."""
 
 
 def translate(action: Action, app: str, overrides: Translations, built_in: Translations) -> Override:
@@ -111,8 +111,8 @@ _PREFIX = re.compile(r"^[^:]{1,64}: ")
 
 def app_name(app: str, world: World) -> str:
     """Return an app's name, or a readable form of its App ID if the Scan doesn't have it."""
-    if app == I3:
-        return I3
+    if app in WINDOW_LAYERS:
+        return WINDOW_LAYERS[app]
     known = (world.apps or {}).get(app)
     if known:
         return known

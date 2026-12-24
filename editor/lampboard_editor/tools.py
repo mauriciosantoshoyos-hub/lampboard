@@ -12,6 +12,7 @@ from PySide6.QtCore import QSettings
 from . import find_apps, i3, login
 from .data import Shared
 from .keyboard import Keyboard
+from .model import I3, MACOS
 from .places import Places
 from .scan import ScanResult, Shortcut
 
@@ -42,9 +43,11 @@ class LoginFacts:
     limit: bool
 
 
-def has_i3(tools: Tools) -> bool:
-    """Return whether i3 is running."""
-    return tools.runner(("i3-msg", "-t", "get_version"))[0] == 0
+def window_layer(tools: Tools) -> str:
+    """Return the Layer for managing windows here: i3's if it's running, the Mac's own, or "" for none."""
+    if tools.system == "mac":
+        return MACOS
+    return I3 if tools.runner(("i3-msg", "-t", "get_version"))[0] == 0 else ""
 
 
 def scan_system(tools: Tools) -> ScanResult:
