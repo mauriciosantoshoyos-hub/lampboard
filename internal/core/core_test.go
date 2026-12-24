@@ -3,6 +3,7 @@ package core
 import (
 	"fmt"
 	"maps"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -712,7 +713,7 @@ func TestLayersAndColors(t *testing.T) {
 }
 
 func TestEmptyPadsOnAnAppsLayer(t *testing.T) {
-	const side = `default|{"control":"side-2","action":{"type":"lock_screen"}}`
+	const side = `default|{"control":"side-3","action":{"type":"lock_screen"}}`
 	const through = `emacs.desktop|{"control":"pad-3-1","action":{"type":"default_layer"}}`
 	const throughNothing = `emacs.desktop|{"control":"pad-3-2","action":{"type":"default_layer"}}`
 	const onlyFader = `emacs.desktop|{"control":"fader-3","action":{"type":"scroll"}}`
@@ -730,7 +731,7 @@ func TestEmptyPadsOnAnAppsLayer(t *testing.T) {
 	if light("pad-3-2").Mode != Off || len(find[Start](r.press("pad-3-2"))) != 0 {
 		t.Fatal("there's nothing on the Default Layer")
 	}
-	if light("pad-8-1").Color != "sky" || light("side-2").Mode != Solid {
+	if light("pad-8-1").Color != "sky" || light("side-3").Mode != Solid {
 		t.Fatal("the System Row and the Buttons keep working")
 	}
 	if m, _, _ := r.s.lookup("fader-1"); m.Action.Type != config.Volume {
@@ -757,6 +758,59 @@ func TestCloseWindow(t *testing.T) {
 	r.finish("")
 	r.do(Focus{Window: 2, Editor: true})
 	r.wantFail(r.press("pad-8-7"), "no_window")
+}
+
+func TestSoloSwapsWhatLaunchAppDoes(t *testing.T) {
+	const another = `default|{"control":"pad-1-6","action":{"type":"launch_app","app":"firefox.desktop","new_window":true}}`
+	r := newRig(t, false)
+	r.load(padApp, another, padCopy)
+	opensAnother := func(id string) bool {
+		t.Helper()
+		r.now += LaunchInterval
+		started := find[Start](r.press(id))
+		if len(started) != 1 {
+			t.Fatalf("%s started %d Actions", id, len(started))
+		}
+		r.finish("")
+		return started[0].Action.NewWindow
+	}
+	check := func(swapped bool) {
+		t.Helper()
+		if opensAnother("pad-1-1") != swapped || opensAnother("pad-1-6") == swapped {
+			t.Fatalf("wrong while swapped is %v", swapped)
+		}
+		if lit := r.s.Lights()["side-2"].Mode == Solid; lit != swapped {
+			t.Fatalf("the light is wrong while swapped is %v", swapped)
+		}
+	}
+	check(false)
+	before := r.s.config
+	r.press("side-2")
+	check(true)
+	r.do(Focus{Window: 5, App: "emacs.desktop"}, Focus{Window: 1, App: "firefox.desktop"})
+	check(true)
+	if out := r.press("pad-8-1"); len(find[Start](out))+len(find[SendKeys](out)) == 0 {
+		t.Fatal("everything else works as usual")
+	}
+	if !reflect.DeepEqual(before, r.s.config) {
+		t.Fatal("the setup stays as it is")
+	}
+
+	// Paused turns its light off and ignores it, like any other Button.
+	r.do(Tray{Pause: true})
+	if r.press("side-2"); r.s.Lights()["side-2"].Mode != Off {
+		t.Fatal("Paused")
+	}
+	r.do(Tray{Pause: false})
+	r.finish("")
+	check(true)
+	r.now += DebounceTime
+	r.press("side-2")
+	if len(find[Start](r.press("pad-1-1"))) != 1 {
+		t.Fatal("the same Pad works again right after Solo")
+	}
+	r.finish("")
+	check(false)
 }
 
 func TestMIDIMode(t *testing.T) {

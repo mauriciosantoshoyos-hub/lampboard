@@ -88,6 +88,7 @@ def load_layout(data: bytes) -> Layout:
 
 _FIXED = {
     "clip_stop": "Clip Stop: switches layers",
+    "launch_swap": "Solo: bring to the front, or open another",
     "midi_mode": "MIDI Mode",
     "shift": "Opens the Editor",
     "fader_button": "Fader button: mute, or scrolling on and off",
@@ -109,6 +110,7 @@ def describe(control: Control) -> str:
         row, column = rest.split("-")
         return f"Pad, row {row}, column {column}"
     return {
-        "clip_stop": "Clip Stop", "midi_mode": "Stop All Clips", "side": f"Side Button {rest}", "shift": "Shift",
+        "clip_stop": "Clip Stop", "launch_swap": "Solo", "midi_mode": "Stop All Clips",
+        "side": f"Side Button {rest}", "shift": "Shift",
         "fader_button": f"Fader Button {control.id[-1]}", "scroll_switch": "Master fader",
     }.get(control.role, f"Fader {rest}")  # fmt: skip

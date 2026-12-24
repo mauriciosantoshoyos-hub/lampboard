@@ -303,3 +303,31 @@ def test_midi_mode(desk: Desk) -> None:
     until("the Pad coming back", lambda: desk.light(57)[1] and not desk.light(119)[1])
     desk.press(57)
     until("the Notes window", lambda: focused(desk) == "Notes")
+
+
+def test_solo_swaps_front_and_another(desk: Desk) -> None:
+    folder = desk.home / "config/lampboard/apc-mini-mk2"
+    folder.mkdir(parents=True)
+    pad = {"control": "pad-1-2", "action": {"type": "launch_app", "app": "notes.desktop"}}
+    (folder / "default.json").write_text(json.dumps({"linux": {"id": "default", "mappings": [pad]}}))
+    assert desk.run(str(desk.home / "bin/lampboard"), "reload") == "Accepted."
+    until("the Pad", lambda: desk.light(57)[1])
+
+    def windows() -> int:
+        return len(desk.run("xdotool", "search", "--class", "^Notes$").split())
+
+    def press_pad() -> None:
+        time.sleep(1.2)  # a second launch right after the first is ignored
+        desk.press(57)
+
+    press_pad()
+    until("the first window", lambda: windows() == 1)
+    desk.press(113)
+    until("Solo's light", lambda: desk.light(113) == (0, 1))
+    press_pad()
+    until("another window", lambda: windows() == 2)
+    desk.press(113)
+    until("Solo's light going off", lambda: not desk.light(113)[1])
+    press_pad()
+    time.sleep(1)
+    assert windows() == 2

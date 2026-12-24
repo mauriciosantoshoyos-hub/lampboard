@@ -141,7 +141,7 @@ func checkMappings(mappings jsondoc.Node, path string, appLayer bool, l layout.L
 		case !known:
 			add(id, "/control", "unknown Control")
 			continue
-		case control.Role == layout.MIDIMode:
+		case control.Role.OnceMapped():
 			continue // see takenOver
 		case !control.Mappable():
 			add(id, "/control", "this Control can't be mapped")
@@ -179,11 +179,11 @@ func ActionTypesFor(kind layout.Kind) []ActionType {
 
 func text(n jsondoc.Node, name string) string { v, _ := n.Get(name); return v.Text }
 
-// takenOver reports whether a Mapping is for the MIDI Mode Button. It could be
-// mapped once, so a setup that still does is fine. It's left out, not refused.
+// takenOver reports whether a Mapping is for a Button that could be mapped
+// once and has its own job now, so a setup that still does is fine. It's left out, not refused.
 func takenOver(l layout.Layout, mapping jsondoc.Node) bool {
 	c, _ := l.Control(layout.ControlID(text(mapping, "control")))
-	return c.Role == layout.MIDIMode
+	return c.Role.OnceMapped()
 }
 
 func decodeLayer(n jsondoc.Node, l layout.Layout) Layer {

@@ -161,6 +161,7 @@ type State struct {
 	window      uint32
 	editorFocus bool
 	clipStop    bool
+	swapLaunch  bool           // Launch App Pads do the opposite with an app that's open
 	midiMode    bool           // the controller is left to music software
 	opened      config.LayerID // the Layer a Show Layer Pad opened, or ""
 	faders      map[layout.ControlID]fader

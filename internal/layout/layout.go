@@ -29,12 +29,17 @@ type Role string
 const (
 	NoRole       Role = ""
 	ClipStop     Role = "clip_stop"
+	LaunchSwap   Role = "launch_swap"
 	MIDIMode     Role = "midi_mode"
 	Side         Role = "side"
 	FaderButton  Role = "fader_button"
 	Shift        Role = "shift"
 	ScrollSwitch Role = "scroll_switch"
 )
+
+// OnceMapped reports whether Controls with this Role could be mapped before they
+// got a job of their own.
+func (r Role) OnceMapped() bool { return r == LaunchSwap || r == MIDIMode }
 
 // LED describes a Control's light.
 type LED struct {

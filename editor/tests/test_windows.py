@@ -152,7 +152,7 @@ def test_unfinished_edits_are_kept_from_the_daemon(qtbot: QtBot, daemon: FakeDae
 def test_fixed_controls_open_no_panel(daemon: FakeDaemon, open_window: Open) -> None:
     window = open_window()
     for control, title in {
-        "side-1": "Clip Stop: switches layers", "side-8": "MIDI Mode", "shift": "Opens the Editor", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
+        "side-1": "Clip Stop: switches layers", "side-2": "Solo: bring to the front, or open another", "side-8": "MIDI Mode", "shift": "Opens the Editor", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
     }.items():  # fmt: skip
         window.pick(control)
         assert title in [w.text() for w in window.panel.findChildren(type(window.hint))]
@@ -780,7 +780,7 @@ def test_dragging_pads(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> N
 
     # Nothing moves to another kind of Control, from an empty Pad, to nowhere, or after Escape.
     before = window.draft
-    for source, target in (("pad-8-2", "side-2"), ("pad-8-2", "shift"), ("pad-5-5", "pad-8-2"), ("pad-8-2", "fader-1")):
+    for source, target in (("pad-8-2", "side-3"), ("pad-8-2", "shift"), ("pad-5-5", "pad-8-2"), ("pad-8-2", "fader-1")):
         drag(window, source, target, qtbot)
     drag(window, "pad-8-2", "pad-5-5", qtbot, cancel=True)
     assert window.draft == before and window.selected == "pad-1-1"
@@ -874,10 +874,10 @@ def test_the_menu_on_a_pad(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) 
     assert copy
     click("pad-8-1", "Copy")
     click("pad-3-3", "Paste")
-    click("side-2", "Paste")
+    click("side-3", "Paste")
     now = window.draft.layer(DEFAULT)
     assert now.find("pad-3-3") == replace(copy, control="pad-3-3")
-    assert now.find("side-2") == replace(copy, control="side-2", color=""), "only Pads have a color"
+    assert now.find("side-3") == replace(copy, control="side-3", color=""), "only Pads have a color"
     assert not menu("fader-1")["Paste"], "a Fader can't send a shortcut"
     click("pad-8-1", "Delete")
     assert window.draft.layer(DEFAULT).find("pad-8-1") is None and window.selected == "pad-8-1"

@@ -111,6 +111,8 @@ func (s State) buttonMode(c layout.Control) Mode {
 		return s.faderLight(c.Fader)
 	case layout.ClipStop:
 		on = s.clipStop
+	case layout.LaunchSwap:
+		on = s.swapLaunch
 	case layout.Side:
 		m, _, ok := s.lookup(c.ID)
 		on = ok && m.Action.Type != config.Nothing && !s.unavailable(m.Action)

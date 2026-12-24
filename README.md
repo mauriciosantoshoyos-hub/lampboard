@@ -48,6 +48,7 @@ It gets the newest code, installs it and restarts the Daemon. If a step fails, i
 - **App layers** show by themselves when that app is in front. An app you put on a pad gets one too, unless you untick the box. Take its last pad away, and the Editor asks whether its layer should go as well.
 - **To send a shortcut,** click a pad and press **Record a Shortcut**. Press the keys, then Done and Save.
 - **An app that's already open** comes to the front when you press its pad. To open another window instead, change **If it's already open** for that pad.
+- **Solo** swaps that for every pad while its light is on: pads that bring an app to the front open another window, and the other way around. Press it again to go back.
 - **Stop All Clips,** the button above Shift, turns MIDI Mode on and off. While its light is on, Lampboard leaves the whole controller to your music software.
 - **Shift** opens the Editor from any app.
 - **To close the window in front,** give a pad the Action Type **Close Window**. On the bottom row, it works in every app.

@@ -27,6 +27,9 @@ FROM_DEFAULT = "default_layer"
 
 MAX_VERSION = 2**31 - 1
 
+ONCE_MAPPED = ("launch_swap", "midi_mode")
+"""The roles of Buttons that could be mapped before they got a job of their own."""
+
 PRESS_TYPES = (
     "launch_app", "send_shortcut", "open_url", "open_file", "run_command",
     "media_control", "lock_screen", "shut_down", "reboot", "show_layer", "close_window", "nothing",
@@ -286,12 +289,12 @@ def check_mappings(mappings: Node, path: str, app_layer: bool, layout: Layout) -
 
 
 def taken_over(mapping: Node, layout: Layout) -> bool:
-    """Say whether a Mapping is for the MIDI Mode Button.
+    """Say whether a Mapping is for a Button that could be mapped once and has its own job now.
 
-    It could be mapped once, so a setup that still does is fine. It's left out, not refused.
+    A setup that still does is fine. It's left out, not refused.
     """
     control = layout.by_id.get(text_of(mapping, "control"))
-    return control is not None and control.role == "midi_mode"
+    return control is not None and control.role in ONCE_MAPPED
 
 
 def decode_config(doc: Node, layout: Layout) -> Config:

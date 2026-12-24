@@ -29,8 +29,10 @@ from .view_rules import Look
 WIDTH, HEIGHT = 9.3, 12.1
 """The drawing's size in Pads, with room for the labels under the Faders."""
 
+LABELS = {"clip_stop": "CLIP STOP", "launch_swap": "SOLO", "midi_mode": "MIDI", "shift": "SHIFT"}
 NOTES = {
     "clip_stop": "Switches to the Default Layer and back",
+    "launch_swap": "Swaps what Pads do with an app that's already open",
     "midi_mode": "Leaves the controller to music software",
     "shift": "Opens this Editor, from any app",
     "scroll_switch": "Turns scrolling on or off for all Faders",
@@ -317,7 +319,7 @@ class ControllerView(QWidget):
             ink = self._theme.on_faded
         painter.setBrush(fill)
         painter.drawRoundedRect(rect, 0.1 * unit, 0.1 * unit)
-        words = {"clip_stop": "CLIP STOP", "midi_mode": "MIDI", "shift": "SHIFT"}.get(control.role, look.label)
+        words = LABELS.get(control.role, look.label)
         draw_words(painter, self.font(), rect, words, ink, unit * (0.17 if control.kind == "pad" else 0.15))
         wrong = look.missing or look.broken
         if wrong or look.blocked:  # a mark as well as a color, for anyone who can't tell red apart

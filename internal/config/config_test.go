@@ -170,7 +170,7 @@ func TestEveryAppThatShipsCanBeDroppedInASetup(t *testing.T) {
 func TestAssemble(t *testing.T) {
 	rules := testRules(t)
 	file := func(name, id string) File {
-		return File{Name: name, Data: []byte(`{"linux":{"id":"` + id + `","shortcuts":{"X: ` + name + `":"a"},"mappings":[{"control":"side-2","action":{"type":"reboot"}}]}}`)}
+		return File{Name: name, Data: []byte(`{"linux":{"id":"` + id + `","shortcuts":{"X: ` + name + `":"a"},"mappings":[{"control":"side-3","action":{"type":"reboot"}}]}}`)}
 	}
 	old := &Config{Layers: []Layer{{ID: DefaultLayer, Mappings: []Mapping{{Control: "pad-1-1", Action: Action{Type: Reboot}}}}, {ID: "a"}, {ID: "b"}}}
 	got := Assemble(old, []File{file("one.json", "a"), file("two.json", "a"), {Name: "c.json", Err: "can't be read (EACCES)"}, file("z.json", "z")}, rules)

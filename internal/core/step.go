@@ -249,6 +249,13 @@ func runControl(s State, now Moment, c layout.Control) (State, []Effect) {
 			s.clipStop = !s.clipStop
 		}
 		return changedLayer(before, s)
+	case layout.LaunchSwap:
+		s.swapLaunch = !s.swapLaunch
+		s.launchedAt = map[config.AppID]Moment{} // the next press of the same Pad is meant, however soon it comes
+		if s.swapLaunch {
+			return s, []Effect{info("launch_swap.on", "Launch App Pads do the opposite of their setting")}
+		}
+		return s, []Effect{info("launch_swap.off", "Launch App Pads do what they're set to")}
 	case layout.FaderButton:
 		if m, layer, _ := s.lookup(c.Fader); m.Action.Type == config.Volume {
 			s, token := newJob(s, job{control: c.ID, action: m.Action, app: s.focus, layer: layer})
@@ -261,6 +268,9 @@ func runControl(s State, now Moment, c layout.Control) (State, []Effect) {
 	m, layer, ok := s.lookup(c.ID)
 	if !ok || m.Action.Type == config.Nothing {
 		return s, nil
+	}
+	if m.Action.Type == config.LaunchApp && s.swapLaunch {
+		m.Action.NewWindow = !m.Action.NewWindow // only for this press: the setup stays as it is
 	}
 	return run(s, now, job{control: c.ID, action: m.Action, app: s.focus, layer: layer})
 }

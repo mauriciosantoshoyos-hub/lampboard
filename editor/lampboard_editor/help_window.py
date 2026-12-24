@@ -80,6 +80,8 @@ TOPICS: Sequence[Topic] = (
     )),
     ("Special buttons", (
         ("Clip Stop", "Switches to the Default Layer. Press it again to go back."),
+        ("Solo", "While it's lit, Pads that launch apps do the opposite of their \u201cIf it's already open\u201d "
+         "setting. Press it again to go back."),
         ("Stop All Clips: MIDI Mode", "Leaves the controller to music software. Its light stays on, the Pads go dark, "
          "and nothing does anything in Lampboard until you press it again."),
         ("Shift", "Opens this Editor, or brings it to the front, from any app."),
