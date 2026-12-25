@@ -31,8 +31,8 @@ TOPICS: Sequence[Topic] = (
         ("Send a shortcut, such as full screen", "Click a Pad and press Record a Shortcut. Press the keys, then "
          "Done and Save."),
         ("Try it", "Press Test to run a Pad's action without leaving the Editor."),
-        ("An app that's already open", "Its Pad brings it to the front. To have it open another window each time, "
-         "change If it's already open."),
+        ("An app that's already open", "Its Pad brings it to the front. To open another window instead, press Solo "
+         "first."),
         ("Close a window with a Pad", "Give a Pad the Action Type Close Window. It closes whichever window is in "
          "front. On the bottom row, it works in every app."),
         ("Close the Editor", "Your Pads keep working. The Daemon does the work in the background."),
@@ -82,8 +82,8 @@ TOPICS: Sequence[Topic] = (
     )),
     ("Special buttons", (
         ("Clip Stop", "Switches to the Default Layer. Press it again to go back."),
-        ("Solo", "While it's lit, Pads that launch apps do the opposite of their \u201cIf it's already open\u201d "
-         "setting. Press it again to go back."),
+        ("Solo", "While it's lit, Pads that launch apps open another window if the app is already open. Press it "
+         "again to go back to bringing it to the front."),
         ("Stop All Clips: MIDI Mode", "Leaves the controller to music software. Its light stays on, the Pads go dark, "
          "and nothing does anything in Lampboard until you press it again."),
         ("Shift", "Opens this Editor, or brings it to the front, from any app."),

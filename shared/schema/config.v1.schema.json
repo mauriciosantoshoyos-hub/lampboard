@@ -56,7 +56,7 @@
       "type": "object", "additionalProperties": false, "required": ["type", "app"],
       "properties": {
         "type": { "const": "launch_app" }, "app": { "type": "string", "minLength": 1, "x-maxBytes": 256 },
-        "new_window": { "description": "Start the app again, even if it's open. Left out, an app that's open comes to the front.", "type": "boolean" }
+        "new_window": { "description": "Does nothing any more: the Solo Button decides this for every Pad. It's still allowed, so that older setups aren't refused, and the Editor leaves it out when it saves.", "type": "boolean" }
       }
     },
     "send_shortcut": {

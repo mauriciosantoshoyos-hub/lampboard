@@ -29,10 +29,10 @@ from .view_rules import Look
 WIDTH, HEIGHT = 9.3, 12.1
 """The drawing's size in Pads, with room for the labels under the Faders."""
 
-LABELS = {"clip_stop": "CLIP STOP", "launch_swap": "SOLO", "midi_mode": "MIDI", "shift": "SHIFT"}
+LABELS = {"clip_stop": "CLIP STOP", "new_window": "SOLO", "midi_mode": "MIDI", "shift": "SHIFT"}
 NOTES = {
     "clip_stop": "Switches to the Default Layer and back",
-    "launch_swap": "Swaps what Pads do with an app that's already open",
+    "new_window": "Has Pads open another window of an app that's already open",
     "midi_mode": "Leaves the controller to music software",
     "shift": "Opens this Editor, from any app",
     "scroll_switch": "Turns scrolling on or off for all Faders",

@@ -63,7 +63,7 @@ type Action struct {
 	Media   string
 	Layer   LayerID // the Layer to show
 
-	NewWindow bool // for LaunchApp: start the app even if it's open
+	NewWindow bool // for LaunchApp: start the app even if it's open. Solo sets it for one press; a setup never does
 
 	Device string // the audio output for Volume, empty for the default one
 

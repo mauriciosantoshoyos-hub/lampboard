@@ -31,10 +31,9 @@ NEED_PERMISSION = ("send_shortcut", "media_control", "lock_screen", "scroll", "c
 FIXED_NOTES = {
     "clip_stop": "Press it to switch to the Default Layer, and its light comes on. Press it again to go back. "
     "It can't be mapped.",
-    "launch_swap": "Press it, and its light comes on. Until you press it again, every Pad that launches an app does "
-    "the opposite of its \u201cIf it's already open\u201d setting: one that brings the app to the front opens "
-    "another window, and the other way around.\n\n"
-    "The Pads keep their settings, and everything else works as usual. It can't be mapped.",
+    "new_window": "Press it, and its light comes on. Until you press it again, a Pad that launches an app opens "
+    "another window if the app is already open. While it's off, the Pad brings the app to the front.\n\n"
+    "Everything else works as usual. It can't be mapped.",
     "midi_mode": "Press it to leave the controller to music software. Its light comes on, the Pads go dark, and "
     "nothing on the controller does anything in Lampboard: not the Pads, the Faders or the other Buttons. Press it "
     "again to go back.\n\nWhile this Editor is in front, a press only selects it here. It can't be mapped, and your "

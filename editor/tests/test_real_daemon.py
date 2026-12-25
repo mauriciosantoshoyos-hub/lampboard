@@ -135,7 +135,6 @@ def test_the_whole_thing(desk: Desk) -> None:
         {"control":"pad-1-1","color":"orange","action":{"type":"launch_app","app":"emacs.desktop"}},
         {"control":"pad-1-2","color":"teal","action":{"type":"launch_app","app":"notes.desktop"}},
         {"control":"pad-1-3","color":"teal","action":{"type":"launch_app","app":"gone.desktop"}},
-        {"control":"pad-1-4","action":{"type":"launch_app","app":"notes.desktop","new_window":true}},
         {"control":"pad-8-7","action":{"type":"close_window"}},
         {"control":"pad-8-1","color":"sky","action":{"type":"send_shortcut","keys":"h i Return"}},
         {"control":"pad-8-5","color":"yellow","action":{"type":"send_shortcut","name":"Redo","keys":"C-S-z"}}]},
@@ -162,13 +161,15 @@ def test_the_whole_thing(desk: Desk) -> None:
     desk.press(0)
     until("typing in Notes", lambda: (desk.home / "Notes").read_text() == "hi\n")
 
-    # Another window opens if that's asked for, and Close Window closes only that one.
+    # Another window opens while Solo is on, and Close Window closes only that one.
     def notes() -> int:
         return len(desk.run("xdotool", "search", "--class", "^Notes$").split())
 
-    time.sleep(2)
-    desk.press(59)
+    desk.press(113)
+    until("Solo's light", lambda: desk.light(113) == (0, 1))
+    desk.press(57)
     until("a second window", lambda: notes() == 2 and focused(desk) == "Notes")
+    desk.press(113)
     time.sleep(0.5)
     desk.press(6)
     until("it closing", lambda: notes() == 1)
@@ -305,10 +306,13 @@ def test_midi_mode(desk: Desk) -> None:
     until("the Notes window", lambda: focused(desk) == "Notes")
 
 
-def test_solo_swaps_front_and_another(desk: Desk) -> None:
+def test_solo_opens_another_window(desk: Desk) -> None:
     folder = desk.home / "config/lampboard/apc-mini-mk2"
     folder.mkdir(parents=True)
-    pad = {"control": "pad-1-2", "action": {"type": "launch_app", "app": "notes.desktop"}}
+    pad = {
+        "control": "pad-1-2",
+        "action": {"type": "launch_app", "app": "notes.desktop", "new_window": True},
+    }  # an old setting
     (folder / "default.json").write_text(json.dumps({"linux": {"id": "default", "mappings": [pad]}}))
     assert desk.run(str(desk.home / "bin/lampboard"), "reload") == "Accepted."
     until("the Pad", lambda: desk.light(57)[1])
@@ -322,6 +326,9 @@ def test_solo_swaps_front_and_another(desk: Desk) -> None:
 
     press_pad()
     until("the first window", lambda: windows() == 1)
+    press_pad()
+    time.sleep(1)
+    assert windows() == 1, "the old setting does nothing"
     desk.press(113)
     until("Solo's light", lambda: desk.light(113) == (0, 1))
     press_pad()

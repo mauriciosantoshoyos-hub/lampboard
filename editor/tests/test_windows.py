@@ -153,7 +153,7 @@ def test_unfinished_edits_are_kept_from_the_daemon(qtbot: QtBot, daemon: FakeDae
 def test_fixed_controls_open_no_panel(daemon: FakeDaemon, open_window: Open) -> None:
     window = open_window()
     for control, title in {
-        "side-1": "Clip Stop: switches layers", "side-2": "Solo: bring to the front, or open another", "side-8": "MIDI Mode", "shift": "Opens the Editor", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
+        "side-1": "Clip Stop: switches layers", "side-2": "Solo: open another window", "side-8": "MIDI Mode", "shift": "Opens the Editor", "fader-button-3": "Fader button: mute, or scrolling on and off", "fader-master": "Scroll switch",
     }.items():  # fmt: skip
         window.pick(control)
         assert title in [w.text() for w in window.panel.findChildren(type(window.hint))]
@@ -1319,25 +1319,20 @@ def test_a_pad_that_closes_the_window_in_front(qtbot: QtBot, daemon: FakeDaemon,
     assert saved_config(window).layer(DEFAULT).find("pad-8-7") == Mapping_("pad-8-7", Action("close_window"), "white")
 
 
-def test_what_a_pad_does_when_its_app_is_open(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+def test_an_old_setting_for_open_apps_is_dropped(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
     window = open_window()
-    window.draft = with_mapping(
-        window.draft, DEFAULT, Mapping_("pad-1-1", Action("launch_app", app="kitty.desktop"), "sky")
-    )
-    window.save()
-    window.selected = "pad-1-1"
-    window.refresh()
-
-    def box() -> QComboBox:
-        return next(b for b in window.panel.findChildren(QComboBox) if b.findText("Open another window") >= 0)
-
+    pad = Mapping_("pad-1-1", Action("launch_app", app="kitty.desktop"), "sky")
+    window.draft = with_mapping(window.draft, DEFAULT, pad)
+    assert window.save()
     file = window.store.setup_folder / "default.json"
-    assert box().currentText() == "Bring it to the front" and "new_window" not in file.read_text()
-    box().setCurrentIndex(1)
-    box().activated.emit(1)
-    assert window.save() and '"new_window": true' in file.read_text()
-    again = saved_config(window).layer(DEFAULT).find("pad-1-1")
-    assert again is not None and again.action == Action("launch_app", app="kitty.desktop", new_window=True)
+    old = file.read_text().replace('"app": "kitty.desktop"', '"app": "kitty.desktop", "new_window": true')
+    assert "new_window" in old
+    file.write_text(old)
+
+    window = open_window()
+    assert window.draft.layer(DEFAULT).find("pad-1-1") == pad and not window.dirty, "it isn't a mistake"
+    window.draft = with_mapping(window.draft, DEFAULT, Mapping_("pad-1-2", Action("nothing")))
+    assert window.save() and "new_window" not in file.read_text()
 
 
 def test_recording_from_an_empty_pad_or_a_command(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:

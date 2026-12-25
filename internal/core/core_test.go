@@ -760,10 +760,11 @@ func TestCloseWindow(t *testing.T) {
 	r.wantFail(r.press("pad-8-7"), "no_window")
 }
 
-func TestSoloSwapsWhatLaunchAppDoes(t *testing.T) {
-	const another = `default|{"control":"pad-1-6","action":{"type":"launch_app","app":"firefox.desktop","new_window":true}}`
+func TestSoloOpensAnotherWindow(t *testing.T) {
+	// A setup from before Solo did this may still say new_window. It does nothing.
+	const old = `default|{"control":"pad-1-6","action":{"type":"launch_app","app":"firefox.desktop","new_window":true}}`
 	r := newRig(t, false)
-	r.load(padApp, another, padCopy)
+	r.load(padApp, old, padCopy)
 	opensAnother := func(id string) bool {
 		t.Helper()
 		r.now += LaunchInterval
@@ -774,13 +775,13 @@ func TestSoloSwapsWhatLaunchAppDoes(t *testing.T) {
 		r.finish("")
 		return started[0].Action.NewWindow
 	}
-	check := func(swapped bool) {
+	check := func(on bool) {
 		t.Helper()
-		if opensAnother("pad-1-1") != swapped || opensAnother("pad-1-6") == swapped {
-			t.Fatalf("wrong while swapped is %v", swapped)
+		if opensAnother("pad-1-1") != on || opensAnother("pad-1-6") != on {
+			t.Fatalf("wrong while on is %v", on)
 		}
-		if lit := r.s.Lights()["side-2"].Mode == Solid; lit != swapped {
-			t.Fatalf("the light is wrong while swapped is %v", swapped)
+		if lit := r.s.Lights()["side-2"].Mode == Solid; lit != on {
+			t.Fatalf("the light is wrong while on is %v", on)
 		}
 	}
 	check(false)
