@@ -14,6 +14,8 @@ from pathlib import Path
 
 import pytest
 
+from lampboard_editor import VERSION
+
 ROOT = Path(__file__).resolve().parents[2]
 NEEDED = ("go", "Xvfb", "i3", "xterm", "xdotool", "xprop")
 pytestmark = pytest.mark.skipif(not all(map(shutil.which, NEEDED)), reason=f"needs {', '.join(NEEDED)}")
@@ -179,6 +181,9 @@ def test_the_whole_thing(desk: Desk) -> None:
     until("the Editor", lambda: focused(desk) == "lampboard-editor", 20)
     until("Mapping Mode", lambda: '"ev":"mapping_mode.on"' in desk.log("daemon"))
     assert focused(desk) == "lampboard-editor"
+
+    window = desk.run("xdotool", "getactivewindow")
+    assert desk.run("xdotool", "getwindowname", window) == f"Lampboard {VERSION}", "Qt adds nothing to it"
 
     # A second Editor hands over to the first.
     second = desk.start(str(desk.home / "bin/lampboard-editor"))

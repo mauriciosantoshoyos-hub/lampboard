@@ -26,6 +26,7 @@ from . import (
     APP_ID_LINUX,
     APP_ID_MAC,
     PROTOCOL,
+    VERSION,
     diagnostics,
     hotkeys,
     login,
@@ -117,7 +118,7 @@ class MainWindow(QWidget):
 
     def __init__(self, tools: Tools) -> None:
         super().__init__()
-        self.setWindowTitle("Lampboard")
+        self.setWindowTitle(f"Lampboard {VERSION}")
         self.tools = tools
         self.store = Store(tools.places.config, tools.shared.book, tools.now, tools.shared.apps)
         self.files = SetupFiles(Config(tools.shared.layout.id))

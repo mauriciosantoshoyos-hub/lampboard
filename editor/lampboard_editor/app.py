@@ -127,7 +127,6 @@ def main() -> int:
     # The Daemon knows the Editor's window by this name. Qt takes WM_CLASS from the program's name.
     app = QApplication([WM_CLASS, *rest])
     app.setApplicationName(WM_CLASS)
-    app.setApplicationDisplayName("Lampboard")
     app.setDesktopFileName(WM_CLASS)
     where = places(system, Path.home(), os.getuid(), os.environ)
     safe = make_safe(where.runtime)

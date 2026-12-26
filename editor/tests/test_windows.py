@@ -27,7 +27,7 @@ from PySide6.QtWidgets import (
 )
 from pytestqt.qtbot import QtBot
 
-from lampboard_editor import data, login, model, reset, rows, starter, subjects
+from lampboard_editor import VERSION, data, login, model, reset, rows, starter, subjects
 from lampboard_editor.dialogs import AppPicker, Confirm
 from lampboard_editor.files import Failure
 from lampboard_editor.keyboard import Keyboard
@@ -705,6 +705,12 @@ def test_nothing_is_cut_off_in_the_side_panel(
     assert holder is not None
     next(b for b in holder.findChildren(QPushButton) if b.text() == "Copy").click()
     assert QApplication.clipboard().text() == line.text()
+
+
+def test_the_version_is_in_the_title(daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    assert window.windowTitle() == f"Lampboard {VERSION}"
+    assert VERSION in [each.text() for each in window.header.findChildren(QLabel)]
 
 
 def test_exit(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:

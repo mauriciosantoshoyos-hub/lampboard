@@ -11,6 +11,7 @@ from PySide6.QtGui import QResizeEvent
 from PySide6.QtWidgets import QButtonGroup, QFrame, QHBoxLayout, QPushButton, QScrollArea, QVBoxLayout, QWidget
 from shiboken6 import isValid
 
+from . import VERSION
 from .model import DEFAULT
 from .status import Status
 from .tabs import Tab, nearest_slot
@@ -64,6 +65,8 @@ class Header(QWidget):
         self.exit_button = button("Exit", self.exit_wanted.emit, tip="Close the Editor. Your Pads keep working.")
         brand = words("Lampboard", "brand")
         brand.setWordWrap(False)
+        version = words(VERSION, "quiet")
+        version.setWordWrap(False)
         both = QVBoxLayout(self)
         both.setContentsMargins(20, 12, 20, 8)
         both.setSpacing(10)
@@ -71,6 +74,7 @@ class Header(QWidget):
         line.setSpacing(12)
         both.addLayout(line)
         line.addWidget(brand)
+        line.addWidget(version)
         line.addStretch(1)
         buttons = (self.start_button, self.pause_button, self.settings_button, self.help_button, self.exit_button)
         for widget in (self.scan_button, self._pill, *buttons):
