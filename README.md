@@ -1,5 +1,7 @@
 # Lampboard
 
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy_Me_a_Coffee-support-FFDD00?logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/mauriciosarr)
+
 Turns the Akai APC mini mk2 into a launcher and shortcut deck, on Linux (X11) and macOS 13 or later.
 
 What it does and why is in the spec, one folder up: `lampboard-spec.md`, with the details in `lampboard-detailed-spec.md`. Choices made while building it are in [docs/decisions.md](docs/decisions.md), along with what still has to be checked on real hardware.
