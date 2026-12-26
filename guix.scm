@@ -54,7 +54,7 @@ an X server.")
 (define-public lampboard
   (package
     (name "lampboard")
-    (version "0.1.0")
+    (version "0.2.0")
     (source (local-file %source-dir "lampboard-checkout"
                         #:recursive? #t
                         #:select? (or (git-predicate %source-dir) source-file?)))

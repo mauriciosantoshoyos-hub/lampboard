@@ -19,7 +19,7 @@ import (
 )
 
 // version is set by the build.
-var version = "0.1.0"
+var version = "0.2.0"
 
 const controllerID = "apc-mini-mk2"
 

@@ -5,13 +5,14 @@ from __future__ import annotations
 import json
 import os
 import plistlib
+import re
 from dataclasses import replace
 from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytest
 
-from lampboard_editor import data, find_apps, hotkeys, i3, logbook, login, model, profiles, starter
+from lampboard_editor import VERSION, data, find_apps, hotkeys, i3, logbook, login, model, profiles, starter
 from lampboard_editor.apps import AppFile
 from lampboard_editor.files import Backup, Failure, back_up, list_backups, stamped_name, to_delete, write_atomic
 from lampboard_editor.jsondoc import SyntaxProblem, parse, plain, pretty
@@ -581,3 +582,15 @@ def test_the_mac_starts_with_its_own_layer() -> None:
     assert opener and opener.action == Action("show_layer", layer="macos")
     first = config.layer("macos").find("pad-2-1")
     assert first and first.action.keys == "C-1"
+
+
+def test_every_part_has_the_same_version() -> None:
+    root = Path(__file__).parents[2]
+    places = {
+        "guix.scm": r'\(name "lampboard"\)\s+\(version "([^"]+)"\)',
+        "editor/pyproject.toml": r'(?m)^version = "([^"]+)"',
+        "packaging/macos/Info.plist": r"CFBundleShortVersionString</key><string>([^<]+)<",
+        "cmd/lampboard-daemon/main.go": r'(?m)^var version = "([^"]+)"',
+    }
+    found = {file: re.findall(rule, (root / file).read_text()) for file, rule in places.items()}
+    assert found == {file: [VERSION] for file in places}
