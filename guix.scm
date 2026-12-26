@@ -137,6 +137,6 @@ an X server.")
 shortcut deck.  Press a pad to open an application, send a shortcut or control
 music, and move a fader to change the volume or scroll.  A graphical editor sets
 up what each control does, by pressing the real one.")
-    (license license:expat)))
+    (license license:gpl3+)))
 
 lampboard

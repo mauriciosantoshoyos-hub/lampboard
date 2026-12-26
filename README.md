@@ -183,4 +183,4 @@ While this repository is private, only people with access to it can download a r
 | `shared/data/apps/` | one file for each app Lampboard knows, in the same form as your own setup. [How to add one](shared/data/apps/README.md) |
 | `packaging/` | Guix, Linux and Mac packaging |
 
-License: MIT.
+License: GPL-3.0-or-later. See [LICENSE](LICENSE).

@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "lampboard-editor"
 version = "0.2.0"
 description = "Set up an Akai APC mini mk2 as a launcher and shortcut deck"
-license = { text = "MIT" }
+license = { text = "GPL-3.0-or-later" }
 requires-python = ">=3.11"
 dependencies = [
   "PySide6-Essentials>=6.5",
