@@ -10,13 +10,18 @@ What it does and why is in the spec, one folder up: `lampboard-spec.md`, with th
 
     guix package -f guix.scm
 
-**Mac** (13 or later):
+**Mac** (13 or later), from the [latest release](https://github.com/mauriciosantoshoyos-hub/lampboard/releases/latest):
 
-1. Run `xcode-select --install`, unless you have Xcode.
-2. Install [Go](https://go.dev/dl) and [Python](https://www.python.org/downloads/macos) with their own installers. Homebrew works too, but not well on Intel Macs any more.
-3. Open a new terminal here, and run `make install-mac`.
+1. Download `Lampboard.zip`, and double-click it if it isn't unpacked already. Drag **Lampboard** into Applications.
+2. Open it. macOS blocks it, because it isn't registered with Apple. Close that message.
+3. Open System Settings > Privacy & Security, scroll down to Security, and click **Open Anyway**. Then enter your password. If the button isn't there, try opening Lampboard again first: it goes away after about an hour.
+4. Follow the setup. When it asks, turn Lampboard on under Privacy & Security > **Accessibility**, or pads that send keys won't work.
 
-It builds the app, puts it in Applications and opens it. Turn it on under System Settings > Privacy & Security > Accessibility, or pads that send keys won't work. After an update, run `make install-mac` again, and allow it again too: [packaging/macos/build.sh](packaging/macos/build.sh) says how a certificate avoids that.
+The release is built for Intel. A Mac with an Apple chip needs Rosetta for it, which macOS offers to install. That hasn't been tried yet.
+
+**To update on a Mac,** quit Lampboard from its icon in the menu bar, and do the same with the new zip. Replace the old app when it asks. Your setup stays. If Lampboard is already on in the Accessibility list but keys don't work, remove it from the list with the − button, then add it again.
+
+To build it yourself, see [Build and release for the Mac](#build-and-release-for-the-mac).
 
 **Other Linux:** `make install`. You need Go, the ALSA headers, Python 3.11 with PySide6 and python-xlib.
 
@@ -100,6 +105,8 @@ All but `lampboard-lock` also take `--help`.
 | Settings | `~/.config/lampboard/settings.json` |
 | Logs | `~/.local/state/lampboard/daemon.log` and `editor.log` |
 
+On a Mac, the setup and settings are in `~/Library/Application Support/Lampboard`, and the logs in `~/Library/Logs/Lampboard`.
+
 ### Adding or changing an app by hand
 
 Your setup is a folder with one file for each app. To add an app, drop its file in, then run `lampboard reload`:
@@ -132,6 +139,39 @@ Run `lampboard doctor`. It lights every pad, shows every shade, asks what you se
     make try       # run it with a pretend controller and throwaway settings
 
 Google Drive doesn't keep the mark that makes a script runnable. After downloading, run `chmod +x tools/*.sh packaging/macos/build.sh` once.
+
+### Build and release for the Mac
+
+This has to be done on a Mac. It makes an app for the kind of Mac it's built on, Intel or Apple chip.
+
+**Once, to get ready**
+
+1. Run `xcode-select --install`, unless you have Xcode. An older Xcode is fine.
+2. Install [Go](https://go.dev/dl) and [Python](https://www.python.org/downloads/macos) 3.11 or later with their own installers. Homebrew works too, but not well on Intel Macs any more.
+3. Open a new terminal in this folder.
+
+**To build**
+
+| Command | What it does |
+|---|---|
+| `make install-mac` | builds the app, puts it in Applications and opens it |
+| `make mac` | only builds it |
+
+Both make `dist/Lampboard.app`, and `dist/Lampboard.zip` to share. Share the zip, also on a thumb drive: the app is really a folder with links inside, and a drive that isn't formatted for Mac can't hold those.
+
+After each build, macOS wants Lampboard allowed under Accessibility again. To avoid that, sign it with a certificate of your own: `make mac CERTIFICATE="name"`. [packaging/macos/build.sh](packaging/macos/build.sh) says how to make one, for free. Never commit it.
+
+**To release**
+
+1. Raise the version in `guix.scm`, `editor/pyproject.toml`, `editor/lampboard_editor/__init__.py`, `cmd/lampboard-daemon/main.go` and `packaging/macos/Info.plist`. In the last one, also raise `CFBundleVersion` by 1. A test checks that they all match. Commit and push.
+2. On the Mac, run `git pull`, then `make install-mac`, and check that the app works.
+3. Publish the zip, with the new version in place of `0.2.0`:
+
+       gh release create v0.2.0 dist/Lampboard.zip --target main --title "Lampboard 0.2.0" --notes "What's new. For macOS 13 or later, built for Intel."
+
+   Without `gh`, open [a new release](https://github.com/mauriciosantoshoyos-hub/lampboard/releases/new) on GitHub, type `v0.2.0` as a new tag, attach `dist/Lampboard.zip`, and press **Publish release**.
+
+While this repository is private, only people with access to it can download a release.
 
 | Folder | What's in it |
 |---|---|
