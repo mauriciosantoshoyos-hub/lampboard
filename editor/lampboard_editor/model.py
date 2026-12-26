@@ -39,14 +39,19 @@ PRESS_TYPES = (
     "media_control", "lock_screen", "shut_down", "reboot", "show_layer", "close_window", "nothing",
 )  # fmt: skip
 PAD_TYPES = (*PRESS_TYPES, FROM_DEFAULT)
-FADER_TYPES = ("volume", "scroll", "nothing")
+FADER_TYPES = ("volume", "scroll", "range", "nothing")
 TYPES = {"pad": PAD_TYPES, "fader": FADER_TYPES}
 """The Action Types each kind of Control can have. Any other kind has PRESS_TYPES."""
+
+RANGE = (0, 255)
+"""A new Range's numbers."""
+TO_COMMAND = "command"
 
 FIELDS: Mapping[str, tuple[str, ...]] = {
     "launch_app": ("app",), "send_shortcut": ("name", "keys"), "open_url": ("url",),
     "open_file": ("path",), "run_command": ("name", "command"), "media_control": ("media",), "show_layer": ("layer",),
     "volume": ("device", "name", "dead_zone", "max_speed"), "scroll": ("dead_zone", "max_speed"),
+    "range": ("min", "max", "decimals", "send_to", "command"),
 }  # fmt: skip
 """The fields each Action Type has besides its type."""
 
@@ -64,13 +69,26 @@ class Action:
     command: str = ""
     media: str = ""
     layer: str = ""
-    """For Launch App: whether to start the app even if it's open, instead of bringing it to the front."""
     device: str = ""
     """For Volume: the sound server's name for an output. Empty is the default output."""
     dead_zone: int = 0
     """For Volume and Scroll: how far from the middle nothing happens, as a percentage. 0 is the usual 13."""
     max_speed: int = 0
     """For Volume and Scroll: how fast it goes at either end, in points or steps a second. 0 is the usual 40."""
+    min: int = 0
+    max: int = 0
+    """For Range: the numbers at the bottom and the top."""
+    decimals: int = 0
+    """For Range: how many digits come after the point."""
+    send_to: str = ""
+    """For Range: "command" to run command with the number, or "" to type it wherever the cursor is."""
+
+
+def sends_keys(action: Action) -> bool:
+    """Say whether an Action presses keys, or does something else that a Mac only allows with Accessibility."""
+    if action.type == "range":
+        return action.send_to != TO_COMMAND
+    return action.type in ("send_shortcut", "media_control", "lock_screen", "scroll", "close_window")
 
 
 @dataclass(frozen=True, slots=True)
@@ -288,6 +306,9 @@ def check_mappings(mappings: Node, path: str, app_layer: bool, layout: Layout) -
             out.append(Problem(kind.index, f"{here}/action/type", "doesn't fit this Control"))
         elif kind.text == FROM_DEFAULT and not app_layer:
             out.append(Problem(kind.index, f"{here}/action/type", "only an app's Layer can use this"))
+        action = mapping.get("action") or Node(Kind.OBJECT)
+        if kind.text == "range" and text_of(action, "send_to") == TO_COMMAND and not text_of(action, "command"):
+            out.append(Problem(action.index, f"{here}/action", "missing field command"))
     return out
 
 
@@ -336,6 +357,10 @@ def _decode_action(doc: Node) -> Action:
         device=text_of(doc, "device"),
         dead_zone=number("dead_zone"),
         max_speed=number("max_speed"),
+        min=number("min"),
+        max=number("max") if doc.get("max") or text_of(doc, "type") != "range" else RANGE[1],
+        decimals=number("decimals"),
+        send_to=TO_COMMAND if text_of(doc, "send_to") == TO_COMMAND else "",
     )
 
 
@@ -413,7 +438,10 @@ def action_json(action: Action) -> dict[str, object]:
     out: dict[str, object] = {"type": action.type}
     for name in FIELDS.get(action.type, ()):
         value: str | int = getattr(action, name)
-        if value or name not in ("name", "device", "dead_zone", "max_speed"):
+        optional = name in ("name", "device", "dead_zone", "max_speed", "decimals", "send_to") or (
+            action.type == "range" and name == "command"
+        )
+        if value or not optional:
             out[name] = value
     return out
 

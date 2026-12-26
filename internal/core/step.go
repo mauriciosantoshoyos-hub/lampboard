@@ -109,6 +109,7 @@ func withFader(s State, id layout.ControlID, f fader) State {
 func disarm(s State, id layout.ControlID, f fader) State {
 	f.armed = f.known && s.joystick(id).Rests(f.value)
 	f.moving, f.total, f.waiting = false, 0, 0
+	f.sent, f.later, f.hasNext = false, job{}, false
 	return withFader(s, id, f)
 }
 
@@ -261,6 +262,9 @@ func runControl(s State, now Moment, c layout.Control) (State, []Effect) {
 			s, token := newJob(s, job{control: c.ID, action: m.Action, app: s.focus, layer: layer})
 			return s, []Effect{ToggleMute{token, m.Action.Device}}
 		}
+		if m, _, _ := s.lookup(c.Fader); m.Action.Type == config.Range {
+			return s, nil // it doesn't move by itself, so there's nothing to turn off
+		}
 		f := s.faders[c.Fader]
 		f.scrollOn = !f.scrollOn
 		return disarm(s, c.Fader, f), nil
@@ -275,7 +279,7 @@ func runControl(s State, now Moment, c layout.Control) (State, []Effect) {
 
 // run starts one Action, after the checks that a press and a test share.
 func run(s State, now Moment, j job) (State, []Effect) {
-	if s.needsPermission(j.action.Type) {
+	if s.needsPermission(j.action) {
 		return failed(s, j, "no_accessibility", 0)
 	}
 	switch j.action.Type {

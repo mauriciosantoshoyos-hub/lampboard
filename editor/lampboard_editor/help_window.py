@@ -75,6 +75,8 @@ TOPICS: Sequence[Topic] = (
     ("Faders", (
         ("Volume", "Changes the default output, or one you pick, such as a headset."),
         ("Scroll", "Push it away from the middle to scroll. The further you push, the faster it goes."),
+        ("Range", "Turns the Fader into numbers, 0 to 255 or whichever you set. It types them into the box you clicked "
+         "in an app, or runs a command with them."),
         ("Dead zone and max speed", "Click the Fader to set how much of the middle does nothing, and how fast it "
          "gets."),
         ("The button over a Fader", "Mutes a Volume Fader's output, or turns a Scroll Fader off and on."),

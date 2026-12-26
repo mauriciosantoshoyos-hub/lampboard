@@ -47,6 +47,7 @@
         { "$ref": "#/$defs/close_window" },
         { "$ref": "#/$defs/volume" },
         { "$ref": "#/$defs/scroll" },
+        { "$ref": "#/$defs/range" },
         { "$ref": "#/$defs/nothing" },
         { "$ref": "#/$defs/default_layer" }
       ]
@@ -139,6 +140,18 @@
         "type": { "const": "scroll" },
         "dead_zone": { "$ref": "#/$defs/dead_zone" },
         "max_speed": { "$ref": "#/$defs/max_speed" }
+      }
+    },
+    "range": {
+      "description": "Turns the Fader's place into a number: min at the bottom, max at the top.",
+      "type": "object", "additionalProperties": false, "required": ["type"],
+      "properties": {
+        "type": { "const": "range" },
+        "min": { "description": "Left out, it's 0.", "type": "integer", "minimum": -1000000, "maximum": 1000000 },
+        "max": { "description": "Left out, it's 255. It can be lower than min, and then up means less.", "type": "integer", "minimum": -1000000, "maximum": 1000000 },
+        "decimals": { "description": "How many digits come after the point. Left out, it's 0.", "type": "integer", "minimum": 0, "maximum": 4 },
+        "send_to": { "description": "keys types the number wherever the cursor is, and is the usual one. command runs a command.", "enum": ["keys", "command"] },
+        "command": { "description": "For send_to command, which needs it. {value} in it becomes the number.", "type": "string", "minLength": 1, "x-maxBytes": 4096 }
       }
     },
     "nothing": { "type": "object", "additionalProperties": false, "required": ["type"], "properties": { "type": { "const": "nothing" } } },

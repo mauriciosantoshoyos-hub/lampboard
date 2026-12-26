@@ -20,6 +20,7 @@ from .model import (
     Config,
     Mapping_,
     Translations,
+    sends_keys,
     with_mapping,
     without_mapping,
 )  # fmt: skip
@@ -27,7 +28,6 @@ from .outputs import Output
 from .scan import ScanResult
 from .view_rules import Look, World, app_name, label, look, lookup
 
-NEED_PERMISSION = ("send_shortcut", "media_control", "lock_screen", "scroll", "close_window")
 FIXED_NOTES = {
     "clip_stop": "Press it to switch to the Default Layer, and its light comes on. Press it again to go back. "
     "It can't be mapped.",
@@ -41,7 +41,7 @@ FIXED_NOTES = {
     "shift": "Press it to open this Editor, or bring it to the front, from any app. It can't be mapped.",
     "fader_button": "Over a Volume Fader, it mutes that Fader's output, and its light is on while it's muted.\n\n"
     "Over a Scroll Fader, it turns scrolling on or off. The light blinks while the Fader is scrolling, is solid when "
-    "scrolling is turned off, and is off when the Fader is idle.",
+    "scrolling is turned off, and is off when the Fader is idle.\n\nOver a Range Fader, it does nothing.",
     "scroll_switch": "Above halfway, scrolling is on for all 8 Faders. Below halfway, it's off. It can't be mapped.",
 }
 """What each Control that can't be mapped does, by role."""
@@ -65,7 +65,7 @@ def with_permission(
     mapping, _ = lookup(config, layout, layer, control)
     if mapping is None:
         return shown
-    kept_out = no_permission and mapping.action.type in NEED_PERMISSION
+    kept_out = no_permission and sends_keys(mapping.action)
     return replace(shown, blocked=kept_out or bool(trouble_with(mapping.action, trouble)))
 
 
@@ -202,7 +202,7 @@ def note_for(
         )
     if shown.unavailable:
         return f"This shortcut has no match in {name}, so the Pad goes dark there."
-    if no_permission and mapping.action.type in NEED_PERMISSION:
+    if no_permission and sends_keys(mapping.action):
         return "\u26a0 This won't run until Lampboard is allowed under Accessibility."
     if why := trouble_with(mapping.action, trouble):
         return f"\u26a0 {why}"

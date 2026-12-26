@@ -33,6 +33,7 @@ from lampboard_editor.files import Failure
 from lampboard_editor.keyboard import Keyboard
 from lampboard_editor.main_window import MainWindow
 from lampboard_editor.model import DEFAULT, PRESS_TYPES, Action, Config, Layer, Mapping_, Settings, with_mapping
+from lampboard_editor.profiles import safety_list
 from lampboard_editor.recorder import Recorder
 from lampboard_editor.scan import App, ScanResult
 from lampboard_editor.status import Connection, Light
@@ -689,8 +690,8 @@ def test_nothing_is_cut_off_in_the_side_panel(
             body = scroll.widget()
             assert body is not None and body.width() <= scroll.viewport().width(), f"too wide at {width}"
 
-    for kind in (*PRESS_TYPES, "volume", "scroll"):
-        control = "fader-3" if kind in ("volume", "scroll") else "pad-3-3"
+    for kind in (*PRESS_TYPES, "volume", "scroll", "range"):
+        control = "fader-3" if kind in ("volume", "scroll", "range") else "pad-3-3"
         window.draft = with_mapping(window.saved, DEFAULT, Mapping_(control, Action(kind, app="1.desktop"), "sky"))
         window.selected = control
         window.refresh()
@@ -740,6 +741,47 @@ def test_a_scroll_faders_feel(qtbot: QtBot, daemon: FakeDaemon, open_window: Ope
     assert window.save()
     text = (window.store.setup_folder / "default.json").read_text()
     assert '{ "control": "fader-3", "action": { "type": "scroll" } }' in text, "the usual values aren't saved"
+
+
+def test_a_fader_as_a_range(qtbot: QtBot, daemon: FakeDaemon, open_window: Open) -> None:
+    window = open_window()
+    window.pick("fader-3")
+    pick_type(window, "range", qtbot)
+
+    def number(name: str) -> QSpinBox:
+        return next(w for w in window.panel.findChildren(QSpinBox) if w.accessibleName() == name)
+
+    def saved() -> Action:
+        found = saved_config(window).layer(DEFAULT).find("fader-3")
+        assert found is not None
+        return found.action
+
+    assert (number("Min").value(), number("Max").value()) == (0, 255)
+    assert window.save() and saved() == Action("range", max=255)
+    number("Min").setValue(-10)
+    number("Max").setValue(0)
+    assert window.save() and saved() == Action("range", min=-10, max=0), "0 isn't the same as left out"
+    assert window._looks(window.draft, DEFAULT)["fader-3"].label == "-10 to 0"
+    number("Decimals").setValue(3)
+    assert window.save() and saved() == Action("range", min=-10, max=0, decimals=3)
+    number("Decimals").setValue(0)
+
+    to = next(b for b in window.panel.findChildren(QComboBox) if b.findText("A command") >= 0)
+    command = next(w for w in window.panel.findChildren(QLineEdit) if w.accessibleName() == "Command")
+    assert command.isHidden() or not command.isVisible()
+    to.setCurrentIndex(1)
+    to.activated.emit(1)
+    assert not window.save(), "it needs a command"
+    type_in(window, "Command", "light {value}", qtbot)
+    assert window.save() and saved() == Action("range", min=-10, max=0, send_to="command", command="light {value}")
+    assert safety_list(window.saved) == ("Runs a command: light {value}",), "an import shows it"
+    window.pick("pad-1-1")
+    window.pick("fader-3")
+    to = next(b for b in window.panel.findChildren(QComboBox) if b.findText("A command") >= 0)
+    assert to.currentText() == "A command"
+    to.setCurrentIndex(0)
+    to.activated.emit(0)
+    assert window.save() and saved() == Action("range", min=-10, max=0)
 
 
 def drag(window: MainWindow, source: str, target: str, qtbot: QtBot, *, cancel: bool = False) -> None:

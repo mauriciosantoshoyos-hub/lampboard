@@ -161,6 +161,9 @@ func checkMappings(mappings jsondoc.Node, path string, appLayer bool, l layout.L
 		} else if !appLayer && ActionType(kind.Text) == FromDefault {
 			add(kind, "/action/type", "only an app's Layer can use this")
 		}
+		if ActionType(kind.Text) == Range && text(action, "send_to") == ToCommand && text(action, "command") == "" {
+			add(action, "/action", "missing field command")
+		}
 	}
 	return out
 }
@@ -168,7 +171,7 @@ func checkMappings(mappings jsondoc.Node, path string, appLayer bool, l layout.L
 // ActionTypesFor returns the Action Types that a kind of Control can have.
 func ActionTypesFor(kind layout.Kind) []ActionType {
 	if kind == layout.Fader {
-		return []ActionType{Volume, Scroll, Nothing}
+		return []ActionType{Volume, Scroll, Range, Nothing}
 	}
 	press := []ActionType{LaunchApp, SendShortcut, OpenURL, OpenFile, RunCommand, MediaControl, LockScreen, ShutDown, Reboot, ShowLayer, CloseWindow, Nothing}
 	if kind == layout.Pad {
@@ -201,11 +204,23 @@ func decodeLayer(n jsondoc.Node, l layout.Layout) Layer {
 	return out
 }
 
+// usualMax is a Range's highest number when its file doesn't say.
+const usualMax = 255
+
 func decodeAction(n jsondoc.Node) Action {
+	top := usualMax
+	if _, ok := n.Get("max"); ok {
+		top = number(n, "max")
+	}
+	kind := ActionType(text(n, "type"))
+	if kind != Range {
+		top = 0
+	}
 	return Action{
-		Type: ActionType(text(n, "type")), App: AppID(text(n, "app")), Keys: text(n, "keys"), Name: text(n, "name"),
+		Type: kind, App: AppID(text(n, "app")), Keys: text(n, "keys"), Name: text(n, "name"),
 		URL: text(n, "url"), Path: text(n, "path"), Command: text(n, "command"), Media: text(n, "media"),
 		Layer: LayerID(text(n, "layer")), Device: text(n, "device"), DeadZone: number(n, "dead_zone"), MaxSpeed: number(n, "max_speed"),
+		Min: number(n, "min"), Max: top, Decimals: number(n, "decimals"), To: text(n, "send_to"),
 	}
 }
 

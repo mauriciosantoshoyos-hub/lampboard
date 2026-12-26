@@ -95,6 +95,9 @@ func useFader(s State, now Moment, id layout.ControlID, keyDown bool) (State, []
 		s, out := keyHeld(s, now, id)
 		return disarm(s, id, f), out
 	}
+	if m, layer, ok := s.lookup(id); ok && m.Action.Type == config.Range {
+		return sendNumber(s, job{control: id, action: m.Action, app: s.focus, layer: layer, fader: id})
+	}
 	f.moving = s.drives(id, f)
 	if !f.moving {
 		f.total, f.waiting = 0, 0
@@ -200,8 +203,8 @@ func advance(s State, now Moment, id layout.ControlID, keyDown bool) (State, []E
 	}
 	m, layer, _ := s.lookup(id)
 	j := job{control: id, action: m.Action, app: s.focus, layer: layer, fader: id}
-	if s.needsPermission(m.Action.Type) {
-		return faderFailed(s, j, "no_accessibility")
+	if s.needsPermission(m.Action) {
+		return faderFailed(s, j, "no_accessibility", 0)
 	}
 	if m.Action.Type == config.Scroll {
 		return queueScroll(s, j, steps)
@@ -211,7 +214,7 @@ func advance(s State, now Moment, id layout.ControlID, keyDown bool) (State, []E
 
 // queueScroll adds steps to this Fader's waiting Action, or queues a new one.
 func queueScroll(s State, j job, steps int) (State, []Effect) {
-	at := slices.IndexFunc(s.queue, func(q queued) bool { return s.jobs[q.token].fader == j.fader })
+	at := slices.IndexFunc(s.queue, func(q queued) bool { return q.kind == config.Scroll && s.jobs[q.token].fader == j.fader })
 	if at < 0 {
 		return enqueue(s, j, queued{kind: config.Scroll, steps: steps})
 	}
@@ -234,6 +237,9 @@ func changeVolume(s State, j job, steps int) (State, []Effect) {
 }
 
 func faderFinished(s State, j job, e Finished) (State, []Effect) {
+	if j.action.Type == config.Range {
+		return numberSent(s, j, e)
+	}
 	f := s.faders[j.fader]
 	waiting := f.waiting
 	if j.action.Type == config.Volume {
@@ -245,7 +251,7 @@ func faderFinished(s State, j job, e Finished) (State, []Effect) {
 	s = withFader(s, j.fader, f)
 	var out []Effect
 	if e.Kind != "" {
-		s, out = faderFailed(s, j, e.Kind)
+		s, out = faderFailed(s, j, e.Kind, e.Code)
 	}
 	if j.action.Type != config.Volume || waiting == 0 || !f.moving || s.blocked() != "" {
 		return s, out
@@ -255,13 +261,13 @@ func faderFinished(s State, j job, e Finished) (State, []Effect) {
 }
 
 // faderFailed logs a Fader's failure, but not the same kind again until it works.
-func faderFailed(s State, j job, kind string) (State, []Effect) {
+func faderFailed(s State, j job, kind string, code int) (State, []Effect) {
 	f := s.faders[j.fader]
 	if f.lastErr == kind {
 		return s, nil
 	}
 	f.lastErr = kind
-	return failed(withFader(s, j.fader, f), j, kind, 0)
+	return failed(withFader(s, j.fader, f), j, kind, code)
 }
 
 // NextDeadline returns when the core next needs a Tick. ok is false if it doesn't.

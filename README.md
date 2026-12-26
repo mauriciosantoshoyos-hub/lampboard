@@ -44,6 +44,7 @@ It gets the newest code, installs it and restarts the Daemon. If a step fails, i
 - **Drag a layer's tab** to change the order of the layers. The Default Layer always comes first, and there's nothing to save.
 - **To copy, swap or clear whole rows,** right-click the swatch to a row's left. Pasting puts the row that was there on the clipboard, which is shown above the controller.
 - **To color a whole row,** click the swatch to its left. Pick a color, and whether it fades left to right or right to left. The empty swatch takes the row's color away, so you can color its pads one by one. **Color Every Row** does them all. A pad also has 8 shades of its own to pick from.
+- **A fader can change the volume, scroll, or be a range.** A range turns the fader into numbers, 0 to 255 or whichever you set, with decimals if you want. It types them into the box you clicked in an app, or puts them in a command in place of `{value}`.
 - **The button over a fader** mutes a volume fader's output, or turns a scroll fader off and on.
 - **App layers** show by themselves when that app is in front. An app you put on a pad gets one too, unless you untick the box. Take its last pad away, and the Editor asks whether its layer should go as well.
 - **To send a shortcut,** click a pad and press **Record a Shortcut**. Press the keys, then Done and Save.

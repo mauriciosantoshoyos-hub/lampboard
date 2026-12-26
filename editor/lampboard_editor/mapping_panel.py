@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (
 
 from .keyboard import Keyboard
 from .layout import Color, Control
-from .model import FADER_TYPES, FROM_DEFAULT, PRESS_TYPES, Action, Mapping_
+from .model import FADER_TYPES, FROM_DEFAULT, PRESS_TYPES, RANGE, TO_COMMAND, Action, Mapping_
 from .outputs import Output, find_saved
 from .recorder import Recorder
 from .rows import shade, split
@@ -33,7 +33,8 @@ TITLES: Mapping[str, str] = {
     "launch_app": "Launch App", "send_shortcut": "Send Shortcut", "open_url": "Open URL", "open_file": "Open File",
     "run_command": "Run Command", "media_control": "Media Control", "lock_screen": "Lock Screen",
     "shut_down": "Shut Down", "reboot": "Reboot", "show_layer": "Show Layer", "close_window": "Close Window",
-    "volume": "Volume", "scroll": "Scroll", "nothing": "Nothing", FROM_DEFAULT: "Same as the Default Layer",
+    "volume": "Volume", "scroll": "Scroll", "range": "Range", "nothing": "Nothing",
+    FROM_DEFAULT: "Same as the Default Layer",
 }  # fmt: skip
 MEDIA: Mapping[str, str] = {"play_pause": "Play/Pause", "next": "Next", "previous": "Previous"}
 NEEDS: Mapping[str, tuple[str, str]] = {
@@ -60,6 +61,8 @@ HINTS: Mapping[str, str] = {
     "scroll": "Works like a joystick. Push up or down to scroll. The further you push, the faster it goes.\n\n"
     "Dead zone: how far from the middle you can move it before anything happens.\n\n"
     "Max speed: how fast it scrolls when it's all the way up or down. One step is one click of a mouse wheel.",
+    "range": "Turns where the Fader is into a number: Min at the bottom, Max at the top. The Fader has 128 "
+    "positions, so a bigger range skips some numbers.",
     "nothing": "Does nothing. On an app's layer, this stops what it does on the Default Layer.",
     "show_layer": "Shows another layer's Pads, whatever window is in front. Press it again, or Clip Stop, to go back.",
     "close_window": "Closes the window in front, the same as its close button. An app with unsaved work can still ask "
@@ -67,6 +70,14 @@ HINTS: Mapping[str, str] = {
     "run_command": "Runs in your home folder and stops after 30 seconds. For a program that keeps running, "
     "use Launch App.",
 }
+
+RANGE_HINTS: Mapping[str, str] = {
+    "": "In an app, click the box you want and select what's in it. Moving the Fader types the number there, and "
+    "leaves it selected so that the next one takes its place. Many apps use it once you press Enter.\n\n"
+    "Blender's colors go from 0 to 1, so set Max to 1 and Decimals to 3 for those.",
+    TO_COMMAND: "{value} in the command becomes the number, such as: brightnessctl set {value}%",
+}
+"""What to know about each place a Range can send its number."""
 
 
 @dataclass(frozen=True, slots=True)
@@ -109,7 +120,8 @@ def missing_part(action: Action | None) -> str:
     """Return what's missing before an Action can be tested or saved, such as "a command", or ""."""
     if action is None:
         return "an action"
-    field, name = NEEDS.get(action.type, ("", ""))
+    kind = "run_command" if action.type == "range" and action.send_to == TO_COMMAND else action.type
+    field, name = NEEDS.get(kind, ("", ""))
     return name if field and not getattr(action, field).strip() else ""
 
 
@@ -303,6 +315,8 @@ class MappingPanel(QFrame):
                 return [*self._output_field(action, choices), *self._feel_fields(action)]
             case "scroll":
                 return self._feel_fields(action)
+            case "range":
+                return self._range_fields(action)
             case "media_control":
                 box = QComboBox()
                 for value, title in MEDIA.items():
@@ -361,6 +375,42 @@ class MappingPanel(QFrame):
             line = row(slider, number, stretch=0)
             out.append(labelled(title, line))
         return out
+
+    def _range_fields(self, action: Action) -> list[QWidget]:
+        """Return the two numbers, and where they go."""
+
+        def number(title: str, name: str, value: int, low: int = -1_000_000, high: int = 1_000_000) -> QWidget:
+            box = QSpinBox()
+            box.setRange(low, high)
+            box.setValue(value)
+            box.setButtonSymbols(QSpinBox.ButtonSymbols.NoButtons)
+            box.setAccessibleName(title)
+            box.valueChanged.connect(lambda n: self._edit(**{name: n}))
+            return labelled(title, box)
+
+        to = QComboBox()
+        to.addItem("The box you clicked in an app", "")
+        to.addItem("A command", TO_COMMAND)
+        to.setCurrentIndex(to.findData(action.send_to))
+        command = labelled("Command", self._text(action.command, "", lambda t: self._edit(command=t)))
+        how = words("", "quiet")
+
+        def show(where: str) -> None:
+            command.setVisible(where == TO_COMMAND)
+            how.setText(RANGE_HINTS[where])
+
+        def pick(i: int) -> None:
+            show(to.itemData(i))
+            self._edit(send_to=to.itemData(i), **({} if to.itemData(i) else {"command": ""}))
+
+        to.activated.connect(pick)
+        show(action.send_to)
+        numbers = row(
+            number("Min", "min", action.min),
+            number("Max", "max", action.max),
+            number("Decimals", "decimals", action.decimals, 0, 4),
+        )
+        return [numbers, labelled("Send it to", to), command, how]
 
     def _browse(self, field: QLineEdit, *, folder: bool) -> None:
         if folder:
@@ -507,7 +557,9 @@ class MappingPanel(QFrame):
                 color = "white"
             if kind == FROM_DEFAULT:
                 color = ""
-            self._draft = Mapping_(self._subject.control.id, Action(kind, media=media), color)
+            self._draft = Mapping_(
+                self._subject.control.id, Action(kind, media=media, max=RANGE[1] if kind == "range" else 0), color
+            )
         self._report()
 
     def _pick_color(self, name: str) -> None:

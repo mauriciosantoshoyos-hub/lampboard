@@ -549,6 +549,133 @@ func TestFaderMustBeArmed(t *testing.T) {
 	}
 }
 
+func TestRangeNumbers(t *testing.T) {
+	for _, c := range []struct {
+		min, max, decimals int
+		want               map[int]string
+	}{
+		{0, 255, 0, map[int]string{0: "0", 1: "2", 64: "129", 126: "253", 127: "255"}},
+		{0, 100, 0, map[int]string{0: "0", 1: "1", 127: "100"}},
+		{100, 0, 0, map[int]string{0: "100", 127: "0"}},
+		{-50, 50, 0, map[int]string{0: "-50", 63: "0", 127: "50"}},
+		{0, 1, 3, map[int]string{0: "0.000", 1: "0.008", 64: "0.504", 127: "1.000"}},
+		{-1, 1, 2, map[int]string{0: "-1.00", 60: "-0.06", 127: "1.00"}},
+		{7, 7, 0, map[int]string{0: "7", 60: "7", 127: "7"}},
+		{-1000000, 1000000, 4, map[int]string{0: "-1000000.0000", 127: "1000000.0000"}},
+	} {
+		for value, want := range c.want {
+			if got := RangeNumber(config.Action{Min: c.min, Max: c.max, Decimals: c.decimals}, value); got != want {
+				t.Errorf("%d to %d at %d: got %s, want %s", c.min, c.max, value, got, want)
+			}
+		}
+	}
+}
+
+const (
+	range1    = `default|{"control":"fader-1","action":{"type":"range"}}`
+	rangeNeg  = `default|{"control":"fader-2","action":{"type":"range","min":-10,"max":10,"decimals":1}}`
+	rangeRun  = `default|{"control":"fader-3","action":{"type":"range","max":100,"send_to":"command","command":"set {value} {value}%"}}`
+	rangeEdit = `emacs.desktop|{"control":"fader-1","action":{"type":"range","max":10}}`
+)
+
+func TestRangeTypesTheNumber(t *testing.T) {
+	r := newRig(t, false)
+	r.load(range1, rangeNeg, rangeEdit)
+	if got := sent(r.moveTo("fader-1", 127)); got != "2 5 5 S-Left S-Left S-Left" {
+		t.Fatalf("it works from anywhere, with no Dead Zone: %q", got)
+	}
+	// While that's being typed, only the newest number waits.
+	r.moveTo("fader-1", 100, 50, 4)
+	if len(r.s.queue) != 1 {
+		t.Fatalf("%d are waiting", len(r.s.queue))
+	}
+	first := r.s.sending
+	if got := sent(r.do(Finished{Token: first})); got != "8 S-Left" {
+		t.Fatalf("got %q", got)
+	}
+	r.do(Finished{Token: r.s.sending})
+	if got := sent(r.moveTo("fader-2", 0)); got != "minus 1 0 period 0 S-Left S-Left S-Left S-Left S-Left" {
+		t.Fatalf("got %q", got)
+	}
+	r.do(Finished{Token: r.s.sending})
+
+	// The same number isn't typed twice, but it is on another Layer.
+	r.do(Focus{Window: 5, App: "emacs.desktop"})
+	if got := sent(r.moveTo("fader-1", 127)); got != "1 0 S-Left S-Left" {
+		t.Fatalf("got %q", got)
+	}
+	r.do(Finished{Token: r.s.sending})
+	if got := sent(r.moveTo("fader-1", 126, 125)); got != "" {
+		t.Fatalf("got %q", got)
+	}
+	r.do(Focus{Window: 6, App: "firefox.desktop"})
+	if got := sent(r.run(time.Second, false)); got != "" {
+		t.Fatalf("nothing happens until the Fader moves: %q", got)
+	}
+
+	// Its button and the scroll switch are about other things.
+	r.press("fader-button-1")
+	r.moveTo("fader-master", 0)
+	if r.s.Lights()["fader-button-1"].Mode != Off {
+		t.Fatal("the light says nothing")
+	}
+	if got := sent(r.moveTo("fader-1", 0)); got != "0 S-Left" {
+		t.Fatalf("got %q", got)
+	}
+	r.do(Finished{Token: r.s.sending})
+	for name, event := range map[string]Event{"locked": Lock{true}, "paused": Tray{Pause: true}} {
+		r.do(event)
+		r.wantDrop(r.moveTo("fader-1", 90), name)
+		r.do(Lock{false}, Tray{Pause: false})
+	}
+}
+
+func TestRangeNeedsPermissionOnlyToType(t *testing.T) {
+	r := newRig(t, true)
+	r.load(range1, rangeRun)
+	r.do(PermissionChanged{Permission: Missing})
+	r.wantFail(r.moveTo("fader-1", 30), "no_accessibility")
+	if len(find[Start](r.moveTo("fader-3", 30))) != 1 {
+		t.Fatal("a command needs none")
+	}
+}
+
+func TestRangeRunsACommand(t *testing.T) {
+	r := newRig(t, false)
+	r.load(rangeRun)
+	ran := func(out []Effect) string {
+		t.Helper()
+		var all []string
+		for _, s := range find[Start](out) {
+			if s.Action.Type != config.RunCommand {
+				t.Fatalf("%+v", s)
+			}
+			all = append(all, s.Action.Command)
+		}
+		return strings.Join(all, "; ")
+	}
+	if got := ran(r.moveTo("fader-3", 127)); got != "set 100 100%" {
+		t.Fatalf("got %q", got)
+	}
+	if got := ran(r.moveTo("fader-3", 90, 60, 0)); got != "" {
+		t.Fatalf("one at a time: %q", got)
+	}
+	if got := ran(r.finish("")); got != "set 0 0%" {
+		t.Fatalf("then the newest: %q", got)
+	}
+	out := r.do(Finished{Token: r.s.lastToken, Kind: "exit_status", Code: 3})
+	r.wantFail(out, "exit_status")
+	if got := ran(out); got != "" {
+		t.Fatalf("nothing is waiting: %q", got)
+	}
+	r.moveTo("fader-3", 64)
+	r.moveTo("fader-3", 127)
+	r.do(Lock{true})
+	if got := ran(r.finish("")); got != "" {
+		t.Fatalf("not while the screen is locked: %q", got)
+	}
+}
+
 func TestScrollLightBlinksWhileMoving(t *testing.T) {
 	r := newRig(t, false)
 	r.load(scroll2, volume1)

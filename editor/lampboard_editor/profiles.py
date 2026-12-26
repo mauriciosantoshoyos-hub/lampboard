@@ -38,10 +38,10 @@ def imported_settings(settings: Settings, profile: Profile) -> Settings:
 def safety_list(config: Config) -> tuple[str, ...]:
     """Return every command, file and link in a setup, for checking before an import."""
     return tuple(
-        f"{_RISKY[m.action.type]}: {m.action.command or m.action.path or m.action.url}"
+        f"{_RISKY.get(m.action.type, _RISKY['run_command'])}: {m.action.command or m.action.path or m.action.url}"
         for layer in config.layers
         for m in layer.mappings
-        if m.action.type in _RISKY
+        if m.action.type in _RISKY or (m.action.type == "range" and m.action.command)
     )
 
 

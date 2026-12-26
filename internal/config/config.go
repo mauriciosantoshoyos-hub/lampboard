@@ -40,6 +40,7 @@ const (
 	CloseWindow  ActionType = "close_window" // the one in front
 	Volume       ActionType = "volume"
 	Scroll       ActionType = "scroll"
+	Range        ActionType = "range" // a Fader's place as a number
 	Nothing      ActionType = "nothing"
 
 	// FromDefault has a Pad on an app's Layer do what the Default Layer's does.
@@ -70,6 +71,27 @@ type Action struct {
 	// For Volume and Scroll. 0 means the usual one.
 	DeadZone int // how far from the middle nothing happens, as a percentage
 	MaxSpeed int // steps or percentage points a second, with the Fader all the way up or down
+
+	// For Range: the numbers at the bottom and at the top, and where they go. To
+	// "command" runs Command with {value} filled in. Otherwise they're typed.
+	Min, Max int
+	Decimals int // how many digits come after the point
+	To       string
+}
+
+// ToCommand is the To of a Range that runs a command.
+const ToCommand = "command"
+
+// SendsKeys reports whether running the Action presses keys, or does something
+// else that a Mac only allows with Accessibility.
+func (a Action) SendsKeys() bool {
+	switch a.Type {
+	case SendShortcut, MediaControl, LockScreen, Scroll, CloseWindow:
+		return true
+	case Range:
+		return a.To != ToCommand
+	}
+	return false
 }
 
 // Mapping links a Control to an Action. Color is empty when none was picked.

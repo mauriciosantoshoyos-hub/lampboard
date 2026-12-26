@@ -4,6 +4,7 @@ package link
 
 import (
 	"encoding/json"
+	"slices"
 
 	"lampboard/internal/config"
 	"lampboard/internal/jsondoc"
@@ -177,7 +178,7 @@ func parseFields(req Request, doc jsondoc.Node, rules config.Rules) (Request, Ve
 	case TestAction:
 		action, _ := doc.Get("action")
 		req.Action, ok = config.ParseAction(action, rules)
-		ok = ok && req.Action.Type != config.Volume && req.Action.Type != config.Scroll
+		ok = ok && !slices.Contains([]config.ActionType{config.Volume, config.Scroll, config.Range}, req.Action.Type)
 	case SetMappingLayer:
 		layer, _ := doc.Get("layer")
 		mappings, _ := doc.Get("mappings")

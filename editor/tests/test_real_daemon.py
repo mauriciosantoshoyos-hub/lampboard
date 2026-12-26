@@ -338,3 +338,57 @@ def test_solo_opens_another_window(desk: Desk) -> None:
     press_pad()
     time.sleep(1)
     assert windows() == 2
+
+
+BOX = """
+import sys
+from pathlib import Path
+from PySide6.QtWidgets import QApplication, QLineEdit
+app = QApplication(["Box"])
+box = QLineEdit("mine ")
+box.textChanged.connect(lambda text: Path(sys.argv[1]).write_text(text))
+box.show()
+app.exec()
+"""
+
+
+def test_a_fader_types_numbers_and_runs_a_command(desk: Desk) -> None:
+    folder = desk.home / "config/lampboard/apc-mini-mk2"
+    folder.mkdir(parents=True)
+    ran, typed = desk.home / "ran", desk.home / "typed"
+    faders = [
+        {"control": "fader-1", "action": {"type": "range"}},
+        {
+            "control": "fader-2",
+            "action": {"type": "range", "max": 100, "send_to": "command", "command": f"echo {{value}} >> {ran}"},
+        },
+    ]
+    (folder / "default.json").write_text(json.dumps({"linux": {"id": "default", "mappings": faders}}))
+    assert desk.run(str(desk.home / "bin/lampboard"), "reload") == "Accepted."
+
+    def slide(fader: int, *values: int) -> None:
+        assert desk.wire is not None
+        for value in values:
+            desk.wire.send(bytes((0xB0, 47 + fader, value)))
+            time.sleep(0.01)
+
+    def text() -> str:
+        return typed.read_text() if typed.exists() else ""
+
+    desk.start("python3", "-c", BOX, str(typed))
+    until("the box", lambda: focused(desk) == "Box")
+    desk.run("xdotool", "key", "End")
+    slide(1, *range(128))
+    until("the highest number, once", lambda: text() == "mine 255")
+    slide(1, *range(127, 63, -1))
+    until("the next one in its place", lambda: text() == "mine 129")
+    time.sleep(0.3)  # let it finish selecting the number
+    desk.run("xdotool", "key", "End", "space", "a", "b", "c")
+    time.sleep(0.3)
+    slide(1, 0)
+    until("a number that deletes nothing", lambda: text() == "mine 129 abc0")
+
+    slide(2, *range(128))
+    until("the command", lambda: ran.exists() and ran.read_text().endswith("100\n"))
+    numbers = [int(n) for n in ran.read_text().split()]
+    assert numbers == sorted(set(numbers)) and "action.failed" not in desk.log("daemon")

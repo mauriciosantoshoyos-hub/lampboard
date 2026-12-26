@@ -92,6 +92,13 @@ type fader struct {
 	used     bool
 	pending  bool // value holds a newer reading than the one that was used
 	lastErr  string
+
+	// For Range.
+	number  string // the last one that was sent
+	sent    bool
+	running bool // its command is in progress
+	later   job  // what to run after that, with the newest number, if hasNext
+	hasNext bool
 }
 
 // job is an Action in progress: what to log, and who to answer.
@@ -335,11 +342,8 @@ func (s State) blocked() string {
 }
 
 // needsPermission reports whether an Action can't run without Accessibility.
-func (s State) needsPermission(t config.ActionType) bool {
-	if !s.env.Mac || s.permission != Missing {
-		return false
-	}
-	return t == config.SendShortcut || t == config.MediaControl || t == config.LockScreen || t == config.Scroll || t == config.CloseWindow
+func (s State) needsPermission(a config.Action) bool {
+	return s.env.Mac && s.permission == Missing && a.SendsKeys()
 }
 
 // LinkState returns the state message for the Editor.
